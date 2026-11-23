@@ -1,0 +1,11 @@
+-- Créneau proposé au client dans le devis.
+--
+-- Nullable, et volontairement : les devis déjà émis n'en ont pas, et un devis
+-- peut encore être établi sans date — un client qui demande un tarif avant de
+-- savoir quand il sera disponible.
+--
+-- Le créneau est PROPOSÉ, pas réservé : aucun blocage n'est posé. Un devis
+-- peut rester sans réponse plusieurs jours, et immobiliser un créneau pour
+-- une offre non signée coûterait des rendez-vous réels. La disponibilité est
+-- donc revérifiée à la conversion.
+ALTER TABLE "Devis" ADD COLUMN "dateHeureSouhaitee" TIMESTAMP(3);

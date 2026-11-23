@@ -7,6 +7,10 @@ import { photosInitiales } from "@/lib/types";
 import { emailDevis, type ResultatEmail } from "@/lib/email";
 import { db, genToken, historiserDevis, premierEvenement, versDevis } from "@/lib/db";
 import { geocoderDansLaZone } from "@/lib/zone";
+import { creneauxDisponibles } from "@/lib/disponibilites";
+import { packAvecTarifs } from "@/lib/queries";
+import { dateParis } from "@/lib/heure";
+import { heureParis, jourParis } from "@/lib/heure";
 
 export type ResultatDevis = { ok: true } | { ok: false; error: string };
 
@@ -109,6 +113,52 @@ function diviserNom(nomComplet: string): { prenom: string; nom: string } {
 // des informations du prospect, puis un RendezVous avec le prix figé au
 // moment du devis, le tout dans une transaction. L'opérateur est ensuite
 // choisi via le moteur d'affectation, comme pour tout autre RDV.
+/**
+ * Résout le créneau proposé dans un devis, en le confrontant aux
+ * disponibilités réelles.
+ *
+ * Vit ici plutôt que dans la route : la route ne peut pas être exercée par
+ * les tests (`cookies()` exige un contexte de requête), et une règle qui
+ * engage par écrit vis-à-vis d'un client doit être couverte.
+ *
+ * Un devis sans créneau est permis — on chiffre parfois avant de savoir
+ * quand. Mais un créneau à moitié renseigné est une erreur de saisie.
+ */
+export async function resoudreCreneauSouhaite(
+  packId: string,
+  jour: unknown,
+  heure: unknown
+): Promise<
+  | { ok: true; dateHeure: Date | null }
+  | { ok: false; error: string; statut: 400 | 409; creneaux?: string[] }
+> {
+  const j = typeof jour === "string" ? jour : "";
+  const h = typeof heure === "string" ? heure : "";
+  if (!j && !h) return { ok: true, dateHeure: null };
+  if (!j || !h) {
+    return { ok: false, error: "jour et heure doivent être fournis ensemble", statut: 400 };
+  }
+
+  const pack = await packAvecTarifs(packId);
+  if (!pack) return { ok: false, error: "prestation inconnue", statut: 400 };
+
+  const libres = await creneauxDisponibles(j, pack.dureeMinMinutes);
+  if (!libres.includes(h)) {
+    // Les créneaux encore libres accompagnent le refus : le commercial en
+    // choisit un autre sans recharger la page.
+    return { ok: false, error: "Ce créneau vient d'être pris. Choisissez-en un autre.", statut: 409, creneaux: libres };
+  }
+
+  const dateHeure = dateParis(j, h);
+  if (Number.isNaN(dateHeure.getTime())) {
+    return { ok: false, error: "créneau invalide", statut: 400 };
+  }
+  return { ok: true, dateHeure };
+}
+
+/** Levée dans la transaction de conversion : le créneau n'est plus libre. */
+class CreneauIndisponible extends Error {}
+
 export async function convertirDevisEnRdv(devis: Devis, dateHeure: Date): Promise<{ ok: true; rendezVousId: string } | { ok: false; error: string }> {
   if (devis.statut !== "ACOMPTE_PAYE") {
     return { ok: false, error: "L'acompte doit être payé avant de créer le rendez-vous." };
@@ -121,6 +171,23 @@ export async function convertirDevisEnRdv(devis: Devis, dateHeure: Date): Promis
     const point = await geocoderDansLaZone(devis.adresse, devis.ville, devis.codePostal);
     const rendezVousId = await db.$transaction(async (tx) => {
       const pack = await tx.pack.findUniqueOrThrow({ where: { id: devis.packId } });
+
+      /*
+       * Le créneau est vérifié ici, et pas seulement à la saisie : rien ne
+       * l'avait réservé. Un devis peut proposer une heure qu'une
+       * réservation en ligne a prise entre-temps, et la conversion créait
+       * alors un second rendez-vous sur le même créneau, sans un mot.
+       *
+       * Même garde que la réservation publique : un verrou consultatif sur
+       * la journée, pour que deux conversions simultanées ne passent pas
+       * toutes les deux le contrôle.
+       */
+      const jour = jourParis(dateHeure);
+      const heure = heureParis(dateHeure);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`reservation:${jour}`}))`;
+      if (!(await creneauxDisponibles(jour, pack.dureeMinMinutes, tx)).includes(heure)) {
+        throw new CreneauIndisponible();
+      }
       const options = await tx.option.findMany({ where: { id: { in: devis.optionIds } } });
       const client = await tx.client.create({
         data: {
@@ -174,8 +241,16 @@ export async function convertirDevisEnRdv(devis: Devis, dateHeure: Date): Promis
       await tx.devis.update({ where: { id: devis.id }, data: { statut: "RDV_CREE", rendezVousId: rdv.id } });
       await historiserDevis(devis, "Rendez-vous créé — prêt pour affectation d'un opérateur.", tx);
       return rdv.id;
+    }).catch((e) => {
+      // Un créneau pris entre-temps n'est pas une panne : il se dit, pour
+      // que la direction en choisisse un autre au lieu de voir une erreur.
+      if (e instanceof CreneauIndisponible) return null;
+      throw e;
     });
 
+    if (rendezVousId === null) {
+      return { ok: false, error: "Ce créneau n'est plus disponible, choisissez-en un autre." };
+    }
     return { ok: true, rendezVousId };
 }
 

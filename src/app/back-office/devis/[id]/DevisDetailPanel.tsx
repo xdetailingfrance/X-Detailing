@@ -31,6 +31,7 @@ export default function DevisDetailPanel({
   acompte,
   token,
   rendezVousId,
+  creneauSouhaite,
   historique,
 }: {
   devisId: string;
@@ -46,6 +47,8 @@ export default function DevisDetailPanel({
   acompte: number;
   token: string;
   rendezVousId: string | null;
+  /** Créneau proposé au devis, au format du champ datetime-local. */
+  creneauSouhaite: string | null;
   historique: Historique[];
 }) {
   const router = useRouter();
@@ -53,7 +56,10 @@ export default function DevisDetailPanel({
   const [historiqueEtat, setHistoriqueEtat] = useState(historique);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [dateHeure, setDateHeure] = useState("");
+  // Pré-rempli avec le créneau annoncé au client : c'est celui qu'il a
+  // accepté. Il reste modifiable, et sa disponibilité est revérifiée côté
+  // serveur — rien ne l'avait réservé entre-temps.
+  const [dateHeure, setDateHeure] = useState(creneauSouhaite ?? "");
   const [envoi, setEnvoi] = useState<{ envoye: boolean; erreur?: string } | null>(null);
 
    async function envoyer() {

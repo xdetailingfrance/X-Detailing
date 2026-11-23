@@ -10,7 +10,7 @@ import { genererFacturePdf, nomFichierFacture } from "@/lib/facturePdf";
 import { ENTREPRISE, mentionsManquantes, ventilerTva } from "@/lib/entreprise";
 import { DEPART, DISTANCE_MAX_TARIFEE, RAYON_PLAUSIBLE_KM, TRANCHES_DEPLACEMENT, dansLaZonePlausible, distanceMaxTarifee, fraisDeplacement, lireTranches } from "@/lib/deplacement";
 import { assurerGeocodage } from "@/lib/clients";
-import { db, ConflitDeVersion, enregistrerRdv, historiserRdv } from "@/lib/db";
+import { db, ConflitDeVersion, enregistrerRdv, historiserRdv, versDevis } from "@/lib/db";
 import {
   calculerPrix,
   conflitsOperateur,
@@ -31,6 +31,7 @@ import { dateParis, decalerJour, jourParis, jourSemaineParis } from "@/lib/heure
 import { ANGLES_PHOTO } from "@/lib/types";
 import { semerCatalogue } from "../prisma/catalogue";
 import { POST as reserver } from "@/app/api/reservation/route";
+import { convertirDevisEnRdv, resoudreCreneauSouhaite } from "@/lib/devis";
 
 if (!/test/.test(process.env.DATABASE_URL ?? "")) {
   throw new Error("Les tests exigent une base de test : DATABASE_URL doit contenir « test ».");
@@ -947,4 +948,95 @@ test("l'acompte encaissé ne déclenche qu'un seul avis de réservation", async 
     }),
     1
   );
+});
+
+/** Devis prêt à être converti : acompte payé, créneau proposé. */
+async function devisAcomptePaye(dateHeureSouhaitee: Date) {
+  const auteur = await db.utilisateur.create({
+    data: { email: `devis-${Date.now()}@test.local`, passwordHash: "x", role: "OWNER" },
+  });
+  const ligne = await db.devis.create({
+    data: {
+      token: `tok-${Date.now()}`,
+      typeClient: "PARTICULIER",
+      nomClient: "Camille Martin",
+      telephoneClient: "0612345678",
+      adresse: "Place de la Bourse",
+      ville: "Bordeaux",
+      codePostal: "33000",
+      vehiculeDescription: "Clio",
+      categorieVehicule: "CITADINE",
+      packId: "pack-concession",
+      optionIds: [],
+      prixTotal: 149,
+      acompte: 14.9,
+      statut: "ACOMPTE_PAYE",
+      dateHeureSouhaitee,
+      creeParUtilisateurId: auteur.id,
+      historique: [],
+    },
+  });
+  return versDevis(ligne);
+}
+
+test("un devis ne peut pas être converti sur un créneau déjà pris", async () => {
+  // Le créneau était seulement PROPOSÉ, jamais réservé : une réservation en
+  // ligne a pu le prendre entre l'envoi du devis et son acceptation. La
+  // conversion créait alors un second rendez-vous sur le même créneau.
+  // Un opérateur actif est indispensable : sans lui creneauxDisponibles
+  // renvoie une liste vide, et le test passerait sans rien prouver.
+  await operateur();
+  const creneau = dateParis(prochain(2), "08:30");
+  const devis = await devisAcomptePaye(creneau);
+  await nouveauRdv(creneau);
+
+  const resultat = await convertirDevisEnRdv(devis, creneau);
+  assert.equal(resultat.ok, false);
+  assert.match(!resultat.ok ? resultat.error : "", /plus disponible/);
+
+  // Et le devis n'a pas changé d'état : il reste convertible ailleurs.
+  const apres = await db.devis.findUniqueOrThrow({ where: { id: devis.id } });
+  assert.equal(apres.statut, "ACOMPTE_PAYE");
+  assert.equal(apres.rendezVousId, null);
+});
+
+test("un devis se convertit sur un créneau encore libre", async () => {
+  await operateur();
+  const creneau = dateParis(prochain(2), "11:30");
+  const devis = await devisAcomptePaye(creneau);
+
+  const resultat = await convertirDevisEnRdv(devis, creneau);
+  assert.ok(resultat.ok, !resultat.ok ? resultat.error : "");
+  const rdv = await trouverRendezVous((resultat as { rendezVousId: string }).rendezVousId);
+  assert.equal(rdv!.dateHeure.getTime(), creneau.getTime());
+});
+
+test("le créneau proposé dans un devis est confronté aux disponibilités réelles", async () => {
+  await operateur();
+  const jour = prochain(2);
+  await nouveauRdv(dateParis(jour, "08:30"));
+
+  // Créneau occupé : refusé, et le refus porte les créneaux encore libres.
+  const occupe = await resoudreCreneauSouhaite("pack-concession", jour, "08:30");
+  assert.equal(occupe.ok, false);
+  if (!occupe.ok) {
+    assert.equal(occupe.statut, 409);
+    assert.ok(!occupe.creneaux?.includes("08:30"));
+    assert.ok((occupe.creneaux?.length ?? 0) > 0, "aucun créneau de repli proposé");
+  }
+
+  // Créneau libre : accepté, à l'instant exact attendu.
+  const libre = await resoudreCreneauSouhaite("pack-concession", jour, "11:30");
+  assert.ok(libre.ok);
+  assert.equal(libre.ok && libre.dateHeure?.getTime(), dateParis(jour, "11:30").getTime());
+
+  // Pas de créneau : permis, on chiffre parfois avant de savoir quand.
+  const sans = await resoudreCreneauSouhaite("pack-concession", undefined, undefined);
+  assert.ok(sans.ok);
+  assert.equal(sans.ok && sans.dateHeure, null);
+
+  // Moitié renseigné : erreur de saisie, pas un devis sans date.
+  const moitie = await resoudreCreneauSouhaite("pack-concession", jour, "");
+  assert.equal(moitie.ok, false);
+  assert.equal(!moitie.ok && moitie.statut, 400);
 });

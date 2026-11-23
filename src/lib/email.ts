@@ -289,6 +289,15 @@ export async function emailDevis(devis: Devis) {
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Véhicule</td><td>${devis.vehiculeDescription}</td></tr>
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Lieu</td><td>${devis.adresse}, ${devis.ville}</td></tr>
       ${
+        // Le créneau proposé n'est pas réservé : le dire, sinon le client
+        // croit son heure acquise et la découvre prise en acceptant.
+        devis.dateHeureSouhaitee
+          ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Créneau proposé</td><td><strong>${quand(
+              devis.dateHeureSouhaitee
+            )}</strong><br><span style="color:#6b6b78;font-size:13px">Sous réserve de disponibilité à votre acceptation.</span></td></tr>`
+          : ""
+      }
+      ${
         Number(devis.remisePourcent) > 0
           ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Remise</td><td>${devis.remisePourcent} %</td></tr>`
           : ""

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import ChoixCreneau, { type Creneau } from "./ChoixCreneau";
 import { useRouter } from "next/navigation";
 
 type Pack = {
@@ -28,6 +29,7 @@ export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; op
   const [echecEnvoi, setEchecEnvoi] = useState<{ id: string; erreur: string } | null>(null);
   const [remise, setRemise] = useState(0);
   const [avecAcompte, setAvecAcompte] = useState(true);
+  const [creneau, setCreneau] = useState<Creneau>(null);
   const [envoyer, setEnvoyer] = useState(true);
   const [route, setRoute] = useState<
     { distanceKm: number; frais: number | null; horsBareme: boolean; distanceMaxKm?: number; depuis?: string } | null
@@ -89,6 +91,10 @@ export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; op
          remisePourcent: remise,
          fraisDeplacement: frais,
          avecAcompte,
+         // Transmis séparément : le serveur revalide le créneau contre les
+         // disponibilités réelles avant de l'inscrire au devis.
+         jour: creneau?.jour,
+         heure: creneau?.heure,
          envoyer,
        };
 
@@ -102,6 +108,9 @@ export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; op
        if (!res.ok) {
          const data = await res.json().catch(() => ({}));
          setErreur(data.error ?? "Erreur lors de la création du devis");
+         // Le créneau retenu vient d'être pris : on le retire pour que le
+         // commercial en choisisse un autre au lieu de renvoyer le même.
+         if (res.status === 409) setCreneau(null);
          return;
        }
 
@@ -254,6 +263,11 @@ export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; op
             ))}
           </div>
         )}
+
+      {/* Après la prestation : la durée du pack décide des créneaux
+          affichés, un intérieur + extérieur n'ouvre pas les mêmes heures
+          qu'un intérieur seul. */}
+      <ChoixCreneau packId={packId} valeur={creneau} onChange={setCreneau} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="flex flex-col gap-1 text-sm">

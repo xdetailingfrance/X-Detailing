@@ -391,6 +391,11 @@ model Devis {
   /// Supplément de route, calculé depuis le point de départ à la saisie de
   /// l'adresse. Figé au devis : le barème peut changer, pas une offre émise.
   fraisDeplacement     Decimal           @default(0) @db.Decimal(10, 2)
+  /// Créneau proposé au client, choisi parmi ceux réellement libres au
+  /// moment de l'établissement du devis. Il est PROPOSÉ, pas réservé : rien
+  /// ne le bloque, car un devis peut rester sans réponse plusieurs jours.
+  /// La disponibilité est revérifiée à la conversion en rendez-vous.
+  dateHeureSouhaitee   DateTime?
   /// La direction peut émettre un devis sans acompte.
   avecAcompte          Boolean           @default(true)
   prixTotal            Decimal           @db.Decimal(10, 2)

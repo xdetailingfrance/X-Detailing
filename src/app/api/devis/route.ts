@@ -5,7 +5,7 @@ import { getSession } from "@/lib/session";
 import { calculerPrix } from "@/lib/rendezVous";
 import { CATEGORIES_VEHICULE } from "@/lib/clients";
 import { journaliser } from "@/lib/audit";
-import { envoyerDevis, trouverDevis } from "@/lib/devis";
+import { envoyerDevis, resoudreCreneauSouhaite, trouverDevis } from "@/lib/devis";
 
 // Création d'un devis par le commercial ou le directeur. Le prix n'est
 // jamais reçu du client : il est recalculé côté serveur depuis la grille
@@ -43,6 +43,18 @@ export async function POST(request: Request) {
   const fraisDeplacement = Math.max(0, Number(body.fraisDeplacement) || 0);
   const avecAcompte = body.avecAcompte !== false;
 
+  // Créneau proposé, confronté aux disponibilités réelles : le navigateur a
+  // pu afficher une liste vieille de plusieurs minutes, et promettre par
+  // écrit une heure déjà prise se paie en réorganisation.
+  const creneau = await resoudreCreneauSouhaite(String(body.packId), body.jour, body.heure);
+  if (!creneau.ok) {
+    return NextResponse.json(
+      { error: creneau.error, ...(creneau.creneaux ? { creneaux: creneau.creneaux } : {}) },
+      { status: creneau.statut }
+    );
+  }
+  const dateHeureSouhaitee = creneau.dateHeure;
+
   const arrondi = (v: number) => Math.round(v * 100) / 100;
   const base = prix.valeur.prixTotal;
   const prixTotal = arrondi(base * (1 - remisePourcent / 100) + fraisDeplacement);
@@ -62,6 +74,7 @@ export async function POST(request: Request) {
       vehiculeDescription: body.vehiculeDescription || "",
       categorieVehicule: body.categorieVehicule,
       packId: body.packId,
+      dateHeureSouhaitee,
       optionIds,
       remisePourcent,
       fraisDeplacement,

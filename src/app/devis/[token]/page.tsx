@@ -50,7 +50,20 @@ export default async function DevisPublicPage({
                 {devis.raisonSociale && <Info titre="Société" valeur={devis.raisonSociale} />}
                 <Info titre="Adresse" valeur={`${devis.adresse}, ${devis.ville}`} />
                 <Info titre="Véhicule" valeur={`${devis.vehiculeDescription || "—"} (${devis.categorieVehicule})`} />
+                {devis.dateHeureSouhaitee && (
+                  <Info
+                    titre="Créneau proposé"
+                    valeur={formatParis(devis.dateHeureSouhaitee, { dateStyle: "long", timeStyle: "short" })}
+                  />
+                )}
               </div>
+              {/* Le créneau n'est pas bloqué par le devis : l'annoncer comme
+                  acquis exposerait le client à le perdre en acceptant. */}
+              {devis.dateHeureSouhaitee && (
+                <p className="text-xs text-[var(--muted)]">
+                  Le créneau proposé reste sous réserve de disponibilité au moment de votre acceptation.
+                </p>
+              )}
 
               <div className="flex flex-col gap-2 text-sm">
                 <div className="flex items-center justify-between">

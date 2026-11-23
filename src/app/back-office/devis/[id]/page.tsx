@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { devisAvecRelations } from "@/lib/queries";
 import DevisDetailPanel from "./DevisDetailPanel";
+import { heureParis, jourParis } from "@/lib/heure";
 import RetourArriere from "@/components/backoffice/RetourArriere";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,11 @@ export default async function DevisDetailPage({ params }: { params: Promise<{ id
         acompte={devis.acompte}
         token={devis.token}
         rendezVousId={devis.rendezVousId}
+        creneauSouhaite={
+          devis.dateHeureSouhaitee
+            ? `${jourParis(devis.dateHeureSouhaitee)}T${heureParis(devis.dateHeureSouhaitee)}`
+            : null
+        }
         historique={devis.historique.map((h) => ({ horodatage: h.horodatage.toISOString(), libelle: h.libelle}))}
       />
     </div>
