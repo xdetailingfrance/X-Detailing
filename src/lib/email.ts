@@ -6,6 +6,8 @@ import { ENTREPRISE } from "@/lib/entreprise";
 import { factureParId } from "@/lib/facturation";
 import { genererFacturePdf, nomFichierFacture } from "@/lib/facturePdf";
 import { factureDemo } from "@/lib/factureDemo";
+import { creneauxDisponibles } from "@/lib/disponibilites";
+import { heureParis, jourParis } from "@/lib/heure";
 import type { Devis, RendezVous } from "@/lib/types";
 
 /**
@@ -241,6 +243,96 @@ export async function emailNouvelleReservation(rdv: RendezVous) {
     entite: "RendezVous",
     entiteId: rdv.id,
     rendezVous: rdv,
+  });
+}
+
+/* ── Devis : ce que l'entreprise doit savoir ───────────────────────────── */
+
+/** Lignes communes aux deux avis de devis. */
+function ficheDevis(devis: Devis, creneau: string) {
+  const ligne = (etiquette: string, valeur: string) =>
+    `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78;white-space:nowrap">${etiquette}</td><td>${valeur}</td></tr>`;
+  return `
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
+      ${ligne("Client", `<strong>${devis.nomClient}</strong>`)}
+      ${devis.raisonSociale ? ligne("Société", devis.raisonSociale) : ""}
+      ${ligne("Téléphone", `<a href="tel:${devis.telephoneClient}" style="color:#6425e0">${devis.telephoneClient}</a>`)}
+      ${devis.emailClient ? ligne("E-mail", `<a href="mailto:${devis.emailClient}" style="color:#6425e0">${devis.emailClient}</a>`) : ""}
+      ${ligne("Lieu", `${devis.adresse}, ${devis.ville}`)}
+      ${ligne("Véhicule", `${devis.vehiculeDescription || "—"} (${devis.categorieVehicule})`)}
+      ${ligne("Total", euros(devis.prixTotal))}
+      ${ligne("Acompte", devis.avecAcompte ? euros(devis.acompte) : "<em>sans acompte</em>")}
+      ${ligne("Créneau proposé", creneau)}
+    </table>`;
+}
+
+/**
+ * Le client vient d'accepter son devis.
+ *
+ * Rien ne le disait : l'acceptation se lisait dans le journal d'audit, ou
+ * en rouvrant le devis par hasard.
+ */
+export async function emailDevisAccepte(devis: Devis) {
+  if (!ENTREPRISE.email) return { envoye: false, erreur: "aucune adresse de contact configurée" };
+
+  const creneau = devis.dateHeureSouhaitee ? quand(devis.dateHeureSouhaitee) : "<em>aucun</em>";
+  const suite = devis.avecAcompte
+    ? "Reste l'acompte à régler : le client en a le lien sur sa page de devis."
+    : "Ce devis est sans acompte : le rendez-vous peut être créé dès maintenant.";
+
+  return envoyerEmail({
+    destinataire: ENTREPRISE.email,
+    nom: NOM_EXPEDITEUR,
+    sujet: `Devis accepté — ${devis.nomClient}`,
+    html: gabarit(
+      "Devis accepté",
+      `<p>${devis.nomClient} vient d'accepter son devis.</p>${ficheDevis(devis, creneau)}<p style="margin-top:20px">${suite}</p>`,
+      { libelle: "Ouvrir le devis", href: `${origineSite()}/back-office/devis/${devis.id}` }
+    ),
+    action: "EMAIL_DEVIS_ACCEPTE",
+    entite: "Devis",
+    entiteId: devis.id,
+  });
+}
+
+/**
+ * L'acompte du devis est encaissé : c'est le moment où il devient un
+ * chantier, et celui où une action est attendue — créer le rendez-vous.
+ *
+ * Le créneau du devis n'ayant jamais été réservé, sa disponibilité est
+ * relue ici : annoncer « plus que ça à faire » alors que l'heure est partie
+ * ferait perdre le temps qu'on cherche à gagner.
+ */
+export async function emailAcompteDevisPaye(devis: Devis) {
+  if (!ENTREPRISE.email) return { envoye: false, erreur: "aucune adresse de contact configurée" };
+
+  let creneau = "<em>aucun</em>";
+  let alerte = "";
+  if (devis.dateHeureSouhaitee) {
+    creneau = quand(devis.dateHeureSouhaitee);
+    const pack = await db.pack.findUnique({ where: { id: devis.packId } });
+    if (pack) {
+      const libres = await creneauxDisponibles(jourParis(devis.dateHeureSouhaitee), pack.dureeMinMinutes);
+      if (!libres.includes(heureParis(devis.dateHeureSouhaitee))) {
+        creneau += ' — <strong style="color:#b4541a">ce créneau n\'est plus libre</strong>';
+        alerte =
+          "<p style=\"margin-top:16px\">Le créneau annoncé au client a été pris entre-temps. Rappelez-le pour convenir d'une autre heure.</p>";
+      }
+    }
+  }
+
+  return envoyerEmail({
+    destinataire: ENTREPRISE.email,
+    nom: NOM_EXPEDITEUR,
+    sujet: `Acompte reçu — ${devis.nomClient}`,
+    html: gabarit(
+      "Acompte encaissé",
+      `<p>L'acompte de ${euros(devis.acompte)} est réglé. Le rendez-vous reste à créer.</p>${ficheDevis(devis, creneau)}${alerte}`,
+      { libelle: "Créer le rendez-vous", href: `${origineSite()}/back-office/devis/${devis.id}` }
+    ),
+    action: "EMAIL_ACOMPTE_DEVIS_PAYE",
+    entite: "Devis",
+    entiteId: devis.id,
   });
 }
 

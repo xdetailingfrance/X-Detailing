@@ -20,7 +20,7 @@ import {
   trouverRendezVous,
 } from "@/lib/rendezVous";
 import { creneauxDisponibles, DELAI_MINIMUM_MINUTES } from "@/lib/disponibilites";
-import { DUREE_BLOCAGE_MINUTES, enregistrerPaiement, libererReservation, soldeDu } from "@/lib/paiement";
+import { DUREE_BLOCAGE_MINUTES, enregistrerPaiement, enregistrerPaiementDevis, libererReservation, soldeDu } from "@/lib/paiement";
 import { appliquerActionWorkflow } from "@/lib/workflow";
 import { appliquerAffectation, notifierAffectation } from "@/lib/rendezVous";
 import { diagnostiquerAbsenceDeCandidat, evaluerCandidats } from "@/lib/affectation";
@@ -31,7 +31,8 @@ import { dateParis, decalerJour, jourParis, jourSemaineParis } from "@/lib/heure
 import { ANGLES_PHOTO } from "@/lib/types";
 import { semerCatalogue } from "../prisma/catalogue";
 import { POST as reserver } from "@/app/api/reservation/route";
-import { convertirDevisEnRdv, resoudreCreneauSouhaite } from "@/lib/devis";
+import { accepterDevis, convertirDevisEnRdv, resoudreCreneauSouhaite } from "@/lib/devis";
+import { emailAcompteDevisPaye } from "@/lib/email";
 
 if (!/test/.test(process.env.DATABASE_URL ?? "")) {
   throw new Error("Les tests exigent une base de test : DATABASE_URL doit contenir « test ».");
@@ -950,14 +951,17 @@ test("l'acompte encaissé ne déclenche qu'un seul avis de réservation", async 
   );
 });
 
-/** Devis prêt à être converti : acompte payé, créneau proposé. */
-async function devisAcomptePaye(dateHeureSouhaitee: Date) {
+/** Devis dans l'état demandé, avec un créneau proposé facultatif. */
+async function nouveauDevis(
+  statut: "ENVOYE" | "ACCEPTE" | "ACOMPTE_PAYE" = "ACOMPTE_PAYE",
+  dateHeureSouhaitee: Date | null = null
+) {
   const auteur = await db.utilisateur.create({
     data: { email: `devis-${Date.now()}@test.local`, passwordHash: "x", role: "OWNER" },
   });
   const ligne = await db.devis.create({
     data: {
-      token: `tok-${Date.now()}`,
+      token: `tok-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       typeClient: "PARTICULIER",
       nomClient: "Camille Martin",
       telephoneClient: "0612345678",
@@ -970,7 +974,7 @@ async function devisAcomptePaye(dateHeureSouhaitee: Date) {
       optionIds: [],
       prixTotal: 149,
       acompte: 14.9,
-      statut: "ACOMPTE_PAYE",
+      statut,
       dateHeureSouhaitee,
       creeParUtilisateurId: auteur.id,
       historique: [],
@@ -987,7 +991,7 @@ test("un devis ne peut pas être converti sur un créneau déjà pris", async ()
   // renvoie une liste vide, et le test passerait sans rien prouver.
   await operateur();
   const creneau = dateParis(prochain(2), "08:30");
-  const devis = await devisAcomptePaye(creneau);
+  const devis = await nouveauDevis("ACOMPTE_PAYE", creneau);
   await nouveauRdv(creneau);
 
   const resultat = await convertirDevisEnRdv(devis, creneau);
@@ -1003,7 +1007,7 @@ test("un devis ne peut pas être converti sur un créneau déjà pris", async ()
 test("un devis se convertit sur un créneau encore libre", async () => {
   await operateur();
   const creneau = dateParis(prochain(2), "11:30");
-  const devis = await devisAcomptePaye(creneau);
+  const devis = await nouveauDevis("ACOMPTE_PAYE", creneau);
 
   const resultat = await convertirDevisEnRdv(devis, creneau);
   assert.ok(resultat.ok, !resultat.ok ? resultat.error : "");
@@ -1039,4 +1043,73 @@ test("le créneau proposé dans un devis est confronté aux disponibilités rée
   const moitie = await resoudreCreneauSouhaite("pack-concession", jour, "");
   assert.equal(moitie.ok, false);
   assert.equal(!moitie.ok && moitie.statut, 400);
+});
+
+test("l'acceptation d'un devis par le client prévient l'entreprise", async () => {
+  // Elle ne se lisait que dans le journal d'audit, ou en rouvrant le devis
+  // par hasard.
+  const devis = await nouveauDevis("ENVOYE");
+  assert.ok((await accepterDevis(devis)).ok);
+
+  const avis = await db.journalAudit.findFirst({
+    where: { entiteId: devis.id, action: { startsWith: "EMAIL_DEVIS_ACCEPTE" } },
+  });
+  assert.ok(avis, "aucun avis d'acceptation journalisé");
+  assert.equal((avis!.details as { destinataire?: string }).destinataire, ENTREPRISE.email);
+});
+
+test("l'acompte d'un devis encaissé prévient l'entreprise, une seule fois", async () => {
+  await operateur();
+  const devis = await nouveauDevis("ACCEPTE", dateParis(prochain(2), "11:30"));
+
+  // Retour du client et webhook Stripe arrivent souvent ensemble : la garde
+  // d'idempotence doit couvrir l'avis comme elle couvre la bascule d'état.
+  await Promise.all([
+    enregistrerPaiementDevis(devis.id, "cs_devis"),
+    enregistrerPaiementDevis(devis.id, "cs_devis"),
+  ]);
+
+  assert.equal(
+    await db.journalAudit.count({
+      where: { entiteId: devis.id, action: { startsWith: "EMAIL_ACOMPTE_DEVIS_PAYE" } },
+    }),
+    1
+  );
+  assert.equal((await db.devis.findUniqueOrThrow({ where: { id: devis.id } })).statut, "ACOMPTE_PAYE");
+});
+
+test("l'avis d'acompte signale un créneau devenu indisponible", async () => {
+  // Le créneau du devis n'a jamais été réservé. Annoncer « plus qu'à créer
+  // le rendez-vous » alors que l'heure est partie ferait perdre le temps
+  // qu'on cherche à gagner.
+  await operateur();
+  const creneau = dateParis(prochain(2), "11:30");
+  const devis = await nouveauDevis("ACOMPTE_PAYE", creneau);
+
+  // Brevo n'est pas configuré en test : on branche une capture le temps de
+  // l'appel, pour lire le corps du message sans rien envoyer.
+  const fetchOrigine = globalThis.fetch;
+  const envois: { htmlContent: string }[] = [];
+  process.env.BREVO_API_KEY = "factice";
+  process.env.BREVO_EMAIL_SENDER = "factice@test.local";
+  globalThis.fetch = (async (_u: unknown, init: { body: string }) => {
+    envois.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({}) } as unknown as Response;
+  }) as unknown as typeof fetch;
+
+  try {
+    // Créneau encore libre : aucune alerte.
+    await emailAcompteDevisPaye(devis);
+    assert.ok(!envois[0].htmlContent.includes("plus libre"), "alerte à tort");
+
+    // Le créneau est pris : l'alerte apparaît.
+    await nouveauRdv(creneau);
+    await emailAcompteDevisPaye(devis);
+    assert.match(envois[1].htmlContent, /n&#39;est plus libre|n'est plus libre/);
+    assert.match(envois[1].htmlContent, /convenir d'une autre heure|convenir d&#39;une autre heure/);
+  } finally {
+    globalThis.fetch = fetchOrigine;
+    delete process.env.BREVO_API_KEY;
+    delete process.env.BREVO_EMAIL_SENDER;
+  }
 });

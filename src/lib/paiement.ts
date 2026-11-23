@@ -10,10 +10,10 @@
 // annulé et le créneau libéré.
 import Stripe from "stripe";
 import type { Devis, RendezVous } from "@/lib/types";
-import { db, enregistrerRdv, historiserDevis, historiserRdv, versRdv } from "@/lib/db";
+import { db, enregistrerRdv, historiserDevis, historiserRdv, versDevis, versRdv } from "@/lib/db";
 import { changerStatut, trouverRendezVous } from "@/lib/rendezVous";
 import { appliquerActionWorkflow } from "@/lib/workflow";
-import { emailConfirmationReservation, emailFacture, emailNouvelleReservation } from "@/lib/email";
+import { emailAcompteDevisPaye, emailConfirmationReservation, emailFacture, emailNouvelleReservation } from "@/lib/email";
 import { MODELES_SMS, smsAuClient } from "@/lib/sms";
 import { journaliser } from "@/lib/audit";
 
@@ -184,6 +184,12 @@ export async function enregistrerPaiementDevis(devisId: string, sessionId: strin
   const devis = await db.devis.findUniqueOrThrow({ where: { id: devisId } });
   await historiserDevis({ id: devis.id, historique: [] }, `Acompte de ${devis.acompte.toNumber()} € payé (Stripe)— prêt pour le rendez-vous.`);
   await journaliser({ acteur: "stripe", action: "ACOMPTE_DEVIS_PAYE", entite: "Devis", entiteId: devisId, details: { sessionId } });
+  // Sous la garde d'idempotence (bascule.count === 0 plus haut) : le retour
+  // du client et le webhook Stripe arrivent souvent ensemble, l'avis ne part
+  // qu'une fois.
+  await emailAcompteDevisPaye(versDevis(devis)).catch((e) =>
+    console.error("Avis d'acompte de devis non envoyé", e)
+  );
 }
 
 // Retour du client sur /devis/[token] après Stripe : la session est relue

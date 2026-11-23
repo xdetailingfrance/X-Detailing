@@ -4,7 +4,7 @@
 // client) et reste figé jusqu'à conversion en RDV.
 import type { Devis } from "@/lib/types";
 import { photosInitiales } from "@/lib/types";
-import { emailDevis, type ResultatEmail } from "@/lib/email";
+import { emailDevis, emailDevisAccepte, type ResultatEmail } from "@/lib/email";
 import { db, genToken, historiserDevis, premierEvenement, versDevis } from "@/lib/db";
 import { geocoderDansLaZone } from "@/lib/zone";
 import { creneauxDisponibles } from "@/lib/disponibilites";
@@ -100,6 +100,10 @@ export async function accepterDevis(devis: Devis): Promise<ResultatDevis> {
   devis.accepteAt = new Date();
   await enregistrer(devis);
   await historiserDevis(devis, "Devis accepté par le client.");
+  // L'entreprise est prévenue : l'acceptation ne se lisait jusqu'ici que
+  // dans le journal d'audit. Son échec ne remet pas l'acceptation en cause,
+  // qui est un acte du client.
+  await emailDevisAccepte(devis).catch((e) => console.error("Avis d'acceptation non envoyé", e));
   return { ok: true };
 }
 
