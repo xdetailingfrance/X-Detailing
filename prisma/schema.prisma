@@ -472,3 +472,12 @@ model JournalAudit {
     @@index([createdAt])
 }
 
+/// Compteur de numérotation des factures, une ligne par année.
+///
+/// Incrémenté dans la transaction qui attribue le numéro : un échec
+/// d'enregistrement annule l'incrément, pour qu'aucun numéro ne manque dans
+/// la séquence. C'est l'exigence de l'article 242 nonies A du CGI.
+model CompteurFacture {
+  annee   Int @id
+  dernier Int @default(0)
+}

@@ -7,7 +7,7 @@
 // d'un rendez-vous — jamais un statut envoyé "tel quel" par le client.
 import type { AnglePhoto, ModePaiement, RendezVous } from "@/lib/types";
 import { libellePhoto } from "@/lib/types";
-import { db, enregistrerRdv, historiserRdv, versRdv } from "@/lib/db";
+import { db, enregistrerRdv, historiserRdv, versRdv, type Tx } from "@/lib/db";
 import { composantesParis } from "@/lib/heure";
 
 export type ActionWorkflow =
@@ -26,11 +26,36 @@ export type ActionWorkflow =
   | { type: "ENVOYER_LIEN_PAIEMENT" }
   | { type: "CONFIRMER_PAIEMENT" };
 
-export type ResultatWorkflow = { ok: true } | { ok: false; error: string };
+/**
+ * `facturer` : la transition a clôturé le dossier et un numéro de facture
+ * reste à attribuer. Il ne l'est pas dans la transition elle-même, qui est
+ * synchrone et sans accès à la base — allouer un numéro de séquence demande
+ * une transaction, sous peine de laisser un trou quand l'enregistrement
+ * échoue ensuite.
+ */
+export type ResultatWorkflow = { ok: true; facturer?: boolean } | { ok: false; error: string };
 
-function genererNumeroFacture(rdv: RendezVous): string {
-  const annee = composantesParis(new Date()).annee;
-  return `XD-${annee}-${rdv.id.slice(-6).toUpperCase()}`;
+/**
+ * Attribue le prochain numéro de facture de l'année.
+ *
+ * Les numéros étaient dérivés de l'identifiant du rendez-vous
+ * (`XD-2026-A3F9C1`) : lisibles et uniques, mais sans ordre. L'article
+ * 242 nonies A du CGI impose une séquence chronologique continue — c'est
+ * la première chose qu'un contrôle vérifie.
+ *
+ * L'incrément et la lecture sont une seule instruction atomique, et elle
+ * s'exécute dans la transaction de l'appelant : deux clôtures simultanées
+ * obtiennent deux numéros distincts, et un échec d'enregistrement annule
+ * l'incrément plutôt que de laisser un trou.
+ */
+export async function attribuerNumeroFacture(tx: Tx, maintenant = new Date()): Promise<string> {
+  const annee = composantesParis(maintenant).annee;
+  const [ligne] = await tx.$queryRaw<{ dernier: number }[]>`
+    INSERT INTO "CompteurFacture" ("annee", "dernier") VALUES (${annee}, 1)
+    ON CONFLICT ("annee") DO UPDATE SET "dernier" = "CompteurFacture"."dernier" + 1
+    RETURNING "dernier"
+  `;
+  return `XD-${annee}-${String(ligne.dernier).padStart(4, "0")}`;
 }
 
 // Applique l'action au RDV puis l'enregistre (verrou optimiste) et ajoute
@@ -41,7 +66,19 @@ export async function appliquerActionWorkflow(rdv: RendezVous, action: ActionWor
   const evenements: string[] = [];
   const resultat = transition(rdv, action, (libelle) => evenements.push(libelle));
   if (!resultat.ok) return resultat;
-  await enregistrerRdv(rdv);
+
+  // Numéro et enregistrement dans la même transaction : si le verrou
+  // optimiste rejette l'écriture, l'incrément du compteur est annulé avec
+  // elle. Sans cela, chaque conflit de version créerait un trou dans une
+  // séquence qui doit être continue.
+  await db.$transaction(async (tx) => {
+    if (resultat.facturer && !rdv.numeroFacture) {
+      rdv.numeroFacture = await attribuerNumeroFacture(tx);
+      evenements.push(`Facture ${rdv.numeroFacture} émise.`);
+    }
+    await enregistrerRdv(rdv, tx);
+  });
+
   for (const libelle of evenements) await historiserRdv(rdv, libelle);
   return resultat;
 }
@@ -182,7 +219,6 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
           // au terminal ou en Tap to Pay. Exiger l'envoi d'un lien inutile
           // obligeait l'opérateur à en expédier un pour débloquer le bouton.
           rdv.paiementConfirmeAt = new Date();
-          rdv.numeroFacture = genererNumeroFacture(rdv);
           rdv.statut = "TERMINE";
           const moyen =
             rdv.modePaiement === "ESPECES"
@@ -190,8 +226,10 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
               : rdv.lienPaiementEnvoyeAt
                 ? "par carte (lien de paiement)"
                 : "par carte sur place";
-          historiser(`Paiement confirmé ${moyen} — facture ${rdv.numeroFacture} — dossier clôturé.`);
-          return { ok: true };
+          // Le numéro est attribué par l'appelant, dans une transaction :
+          // il n'est donc pas encore connu ici.
+          historiser(`Paiement confirmé ${moyen} — dossier clôturé.`);
+          return { ok: true, facturer: true };
         }
 
         default:

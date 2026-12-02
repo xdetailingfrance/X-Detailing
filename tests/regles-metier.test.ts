@@ -21,7 +21,7 @@ import {
 } from "@/lib/rendezVous";
 import { creneauxDisponibles, DELAI_MINIMUM_MINUTES } from "@/lib/disponibilites";
 import { DUREE_BLOCAGE_MINUTES, enregistrerPaiement, enregistrerPaiementDevis, libererReservation, soldeDu } from "@/lib/paiement";
-import { appliquerActionWorkflow } from "@/lib/workflow";
+import { appliquerActionWorkflow, attribuerNumeroFacture } from "@/lib/workflow";
 import { appliquerAffectation, notifierAffectation } from "@/lib/rendezVous";
 import { diagnostiquerAbsenceDeCandidat, evaluerCandidats } from "@/lib/affectation";
 import { emailNouvelleReservation, emailOperateurEnRoute } from "@/lib/email";
@@ -42,7 +42,7 @@ if (!/test/.test(process.env.DATABASE_URL ?? "")) {
 async function viderDonnees() {
   // Secteur en fait partie : les périmètres créés par un test fausseraient
   // l'attribution et les barèmes du suivant.
-  const tables = ["JournalAudit", "Sms", "AffectationCandidat", "RendezVousOption", "Devis", "RendezVous", "Vehicule", "Adresse", "Client", "Utilisateur", "Operateur", "Secteur"];
+  const tables = ["JournalAudit", "Sms", "AffectationCandidat", "RendezVousOption", "Devis", "RendezVous", "Vehicule", "Adresse", "Client", "Utilisateur", "Operateur", "Secteur", "CompteurFacture"];
   await db.$executeRawUnsafe(`TRUNCATE ${tables.map(table).join(", ")} CASCADE`);
 }
 
@@ -671,7 +671,9 @@ test("un opérateur ne reçoit jamais de SMS : seuls les clients en reçoivent",
     }
 });
 
-test("la facture PDF jointe à l'e-mail est un vrai PDF, nommé d'après son numéro", async () => {
+test("le PDF proposé au téléchargement est un vrai PDF, nommé d'après son numéro", async () => {
+  // Il n'est plus joint au message — la pièce jointe faisait partir la
+  // facture en indésirables — mais il doit rester un document valide.
   const op = await operateur();
   const client = await clientAvecVehicule("SUV");
   const options = await db.option.findMany({ take: 2 });
@@ -1237,4 +1239,71 @@ test("une photo porte l'étiquette de l'opérateur, pas un cadrage imposé", asy
   // Le nombre reste exigé : trois photos ne débloquent pas le lavage.
   const troisSeulement = await appliquerActionWorkflow(rdv, { type: "PASSER_LAVAGE" });
   assert.equal(troisSeulement.ok, false);
+});
+
+/** Amène un rendez-vous jusqu'à l'étape de paiement, prêt à être clôturé. */
+async function pretAEncaisser() {
+  const cree = await nouveauRdv();
+  await db.rendezVous.update({
+    where: { id: cree.id },
+    data: { statut: "PAIEMENT", modePaiement: "ESPECES", version: { increment: 1 } },
+  });
+  return (await trouverRendezVous(cree.id))!;
+}
+
+test("les numéros de facture se suivent, sans trou", async () => {
+  // Ils étaient dérivés de l'identifiant du rendez-vous : uniques, mais sans
+  // ordre. L'article 242 nonies A du CGI impose une séquence continue.
+  const annee = new Date().getUTCFullYear();
+
+  const premier = await pretAEncaisser();
+  assert.ok((await appliquerActionWorkflow(premier, { type: "CONFIRMER_PAIEMENT" })).ok);
+  assert.equal(premier.numeroFacture, `XD-${annee}-0001`);
+
+  const second = await pretAEncaisser();
+  assert.ok((await appliquerActionWorkflow(second, { type: "CONFIRMER_PAIEMENT" })).ok);
+  assert.equal(second.numeroFacture, `XD-${annee}-0002`);
+
+  // Le numéro est inscrit à l'historique : c'est lui qu'on retrouve en cas
+  // de contestation.
+  const relu = (await trouverRendezVous(second.id))!;
+  assert.equal(relu.numeroFacture, `XD-${annee}-0002`);
+  assert.ok(relu.historique.some((e) => e.libelle.includes(`XD-${annee}-0002`)));
+});
+
+test("deux clôtures simultanées obtiennent deux numéros distincts", async () => {
+  const a = await pretAEncaisser();
+  const b = await pretAEncaisser();
+  await Promise.all([
+    appliquerActionWorkflow(a, { type: "CONFIRMER_PAIEMENT" }),
+    appliquerActionWorkflow(b, { type: "CONFIRMER_PAIEMENT" }),
+  ]);
+  assert.ok(a.numeroFacture);
+  assert.ok(b.numeroFacture);
+  assert.notEqual(a.numeroFacture, b.numeroFacture);
+});
+
+test("un enregistrement rejeté ne consomme pas de numéro", async () => {
+  // Sans transaction, chaque conflit de version aurait creusé un trou dans
+  // la séquence — exactement ce qu'un contrôle demande d'expliquer.
+  const annee = new Date().getUTCFullYear();
+  const rdv = await pretAEncaisser();
+
+  // Quelqu'un d'autre a modifié le dossier entre-temps : le verrou optimiste
+  // refusera l'écriture.
+  await db.rendezVous.update({ where: { id: rdv.id }, data: { version: { increment: 1 } } });
+  await assert.rejects(() => appliquerActionWorkflow(rdv, { type: "CONFIRMER_PAIEMENT" }), ConflitDeVersion);
+
+  // Le compteur n'a pas bougé : la facture suivante prend bien le 0001.
+  const suivant = await pretAEncaisser();
+  assert.ok((await appliquerActionWorkflow(suivant, { type: "CONFIRMER_PAIEMENT" })).ok);
+  assert.equal(suivant.numeroFacture, `XD-${annee}-0001`);
+});
+
+test("chaque année repart à 0001", async () => {
+  const numero = await attribuerNumeroFacture(db, new Date("2030-03-15T12:00:00Z"));
+  assert.equal(numero, "XD-2030-0001");
+  assert.equal(await attribuerNumeroFacture(db, new Date("2030-11-02T12:00:00Z")), "XD-2030-0002");
+  // Une autre année a son propre compteur.
+  assert.equal(await attribuerNumeroFacture(db, new Date("2031-01-02T12:00:00Z")), "XD-2031-0001");
 });
