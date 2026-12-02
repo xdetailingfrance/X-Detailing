@@ -46,7 +46,18 @@ export default async function FactureClientPage({ params }: { params: Promise<{ 
           <Link href={`/suivi/${token}`} className="text-sm underline">
             ← Revenir au suivi
           </Link>
-          <BoutonImprimer />
+          <div className="flex flex-wrap gap-2">
+            {/* Le vrai PDF, désormais tiré au lieu d'être poussé en pièce
+                jointe — c'est elle qui faisait partir la facture en
+                indésirables. */}
+            <a
+              href={`/suivi/${token}/facture/pdf`}
+              className="rounded-md bg-black px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800"
+            >
+              Télécharger le PDF
+            </a>
+            <BoutonImprimer />
+          </div>
         </div>
         <FactureImprimable facture={facture} />
       </div>

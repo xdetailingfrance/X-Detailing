@@ -3,8 +3,6 @@ import { db, historiserRdv } from "@/lib/db";
 import { dureeLisible, formatParis } from "@/lib/heure";
 import { titrePrestation } from "@/lib/prestationsPubliques";
 import { ENTREPRISE } from "@/lib/entreprise";
-import { factureParId } from "@/lib/facturation";
-import { genererFacturePdf, nomFichierFacture } from "@/lib/facturePdf";
 import { factureDemo } from "@/lib/factureDemo";
 import { creneauxDisponibles } from "@/lib/disponibilites";
 import { heureParis, jourParis } from "@/lib/heure";
@@ -73,7 +71,13 @@ export async function envoyerEmail(params: {
   entite: string;
   entiteId: string;
   rendezVous?: Pick<RendezVous, "id" | "historique"> | null;
-  /** Fichiers joints, encodés par Brevo depuis leur contenu binaire. */
+  /**
+   * Fichiers joints, encodés par Brevo depuis leur contenu binaire.
+   *
+   * Plus aucun message n'en utilise : la facture en pièce jointe partait en
+   * indésirables. Le paramètre reste pour pouvoir y revenir si le diagnostic
+   * se révélait faux — mais ce chemin n'est plus exercé.
+   */
   pieces?: { nom: string; contenu: Uint8Array }[];
 }): Promise<ResultatEmail> {
   const config = configuration();
@@ -502,23 +506,23 @@ export async function emailFacture(rdv: RendezVous) {
   const { client, adresse, pack } = await contexte(rdv);
   if (!client?.email) return { envoye: false, erreur: "client sans adresse e-mail" };
 
-  // Le PDF est joint au message : le client garde sa facture sans avoir à
-  // cliquer. Si sa génération échoue, l'e-mail part quand même avec le lien
-  // — une facture consultable vaut mieux qu'un message jamais envoyé.
-  let piece: { nom: string; contenu: Uint8Array } | null = null;
-  const complete = await factureParId(rdv.id);
-  if (complete) {
-    try {
-      piece = { nom: nomFichierFacture(complete), contenu: await genererFacturePdf(complete) };
-    } catch (e) {
-      console.error("Génération du PDF de facture impossible", e);
-    }
-  }
+  /*
+   * Aucune pièce jointe.
+   *
+   * Le PDF attaché faisait partir ce message — et lui seul — en
+   * indésirables : un fichier joint expédié depuis un domaine jeune sur IP
+   * partagée est un déclencheur classique, alors que le lien de paiement,
+   * sans pièce jointe, arrivait normalement. Les clients ne trouvaient donc
+   * pas leur facture et ne laissaient pas d'avis.
+   *
+   * Le PDF n'a pas disparu : il se télécharge depuis la page de facture,
+   * que le bouton de ce message ouvre.
+   */
 
   const prestation = pack ? titrePrestation(pack.id, pack.nom) : "votre prestation";
   const corps = `
     <p>Bonjour ${client.prenom},</p>
-    <p>Votre prestation est terminée. Votre facture est jointe à ce message.</p>
+    <p>Votre prestation est terminée. Votre facture est disponible en ligne.</p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Facture</td><td><strong>${rdv.numeroFacture ?? ""}</strong></td></tr>
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Prestation</td><td>${prestation}</td></tr>
@@ -528,8 +532,8 @@ export async function emailFacture(rdv: RendezVous) {
       ${ligneDeplacement(rdv)}
     </table>
     <p style="margin-top:20px">
-      Elle reste également consultable en ligne depuis le bouton ci-dessous, avec les photos avant et après la
-      prestation.
+      Le bouton ci-dessous ouvre votre facture, avec les photos avant et après la prestation. Vous pouvez
+      la télécharger en PDF depuis cette page.
     </p>
     <!-- L'appel à l'avis était un lien texte noyé dans un paragraphe : les
          clients ne le voyaient pas, même en le cherchant sur un téléphone.
@@ -558,7 +562,6 @@ export async function emailFacture(rdv: RendezVous) {
     entite: "RendezVous",
     entiteId: rdv.id,
     rendezVous: rdv,
-    pieces: piece ? [piece] : undefined,
   });
 }
 
@@ -669,13 +672,8 @@ export async function emailAffectationOperateur(rdv: RendezVous) {
  */
 export async function emailFactureTest(destinataire: string) {
   const facture = factureDemo();
-  let piece: { nom: string; contenu: Uint8Array } | null = null;
-  let erreurPdf: string | null = null;
-  try {
-    piece = { nom: nomFichierFacture(facture), contenu: await genererFacturePdf(facture) };
-  } catch (e) {
-    erreurPdf = e instanceof Error ? e.message : String(e);
-  }
+  // Sans pièce jointe, comme le message réel : un envoi de contrôle qui ne
+  // reproduit pas ce que reçoit le client ne contrôle rien.
 
   const lienSuivi = `${origineSite()}/suivi/${facture.suiviToken}`;
   const corps = `
@@ -690,7 +688,8 @@ export async function emailFactureTest(destinataire: string) {
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Dont déplacement</td><td>${euros(facture.fraisDeplacement)} (19 km)</td></tr>
     </table>
     <p style="margin-top:20px">
-      ${piece ? "La facture en PDF est jointe à ce message." : `<strong>Le PDF n'a pas pu être produit (${erreurPdf}).</strong>`}
+      La facture n'est plus jointe au message : elle se télécharge depuis la page, ce qui évite de la faire
+      classer en indésirables.
     </p>
     <p style="margin-top:16px">
       Le lien d'avis d'un vrai client ressemble à celui-ci :
@@ -706,6 +705,5 @@ export async function emailFactureTest(destinataire: string) {
     action: "EMAIL_TEST",
     entite: "Systeme",
     entiteId: "test",
-    pieces: piece ? [piece] : undefined,
   });
 }
