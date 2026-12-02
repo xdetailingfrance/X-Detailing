@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ConflitDeVersion } from "@/lib/db";
-import { ajusterSupplement, trouverRendezVous } from "@/lib/rendezVous";
+import { ajouterAjustement, retirerAjustement, trouverRendezVous } from "@/lib/rendezVous";
 import { getSession } from "@/lib/session";
 import { journaliser } from "@/lib/audit";
 import { emailFacture } from "@/lib/email";
@@ -30,25 +30,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   const body = await request.json().catch(() => null);
-  const montant = Number(body?.montant);
-  const motif = typeof body?.motif === "string" ? body.motif : "";
 
   try {
-    const resultat = await ajusterSupplement(rdv, montant, motif);
+    // Deux opérations sur la même route : poser une correction, ou retirer
+    // celle qu'on vient de poser par erreur.
+    const resultat =
+      typeof body?.retirer === "number"
+        ? await retirerAjustement(rdv, body.retirer)
+        : await ajouterAjustement(
+            rdv,
+            Number(body?.montant),
+            typeof body?.motif === "string" ? body.motif : ""
+          );
     if (!resultat.ok) return NextResponse.json({ error: resultat.error }, { status: 400 });
 
     await journaliser({
       acteur: session,
-      action: "SUPPLEMENT_AJUSTE",
+      action: "MONTANT_CORRIGE",
       entite: "RendezVous",
       entiteId: id,
-      details: { montant: rdv.supplementMontant, motif: rdv.supplementMotif, ancienTotal: resultat.ancienTotal, nouveauTotal: rdv.prixTotal },
+      details: { ajustements: rdv.ajustements.length, ancienTotal: resultat.ancienTotal, nouveauTotal: rdv.prixTotal },
     });
 
     // Dossier déjà clôturé : la facture émise est devenue fausse, elle est
     // réémise sans attendre qu'on y pense.
     const envoi = rdv.numeroFacture ? await emailFacture(rdv) : null;
-    return NextResponse.json({ prixTotal: rdv.prixTotal, supplementMontant: rdv.supplementMontant, factureRenvoyee: envoi });
+    return NextResponse.json({ prixTotal: rdv.prixTotal, ajustements: rdv.ajustements, factureRenvoyee: envoi });
   } catch (e) {
     if (e instanceof ConflitDeVersion) {
       return NextResponse.json({ error: "Le dossier a changé entre-temps, rechargez la page." }, { status: 409 });

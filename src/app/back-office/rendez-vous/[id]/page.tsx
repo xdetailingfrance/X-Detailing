@@ -132,8 +132,7 @@ export default async function RendezVousPage({
         <CorrectionMontant
           rendezVousId={rendezVous.id}
           prixTotal={rendezVous.prixTotal}
-          supplementMontant={rendezVous.supplementMontant}
-          supplementMotif={rendezVous.supplementMotif}
+          ajustements={rendezVous.ajustements}
           factureEmise={rendezVous.numeroFacture != null}
         />
 

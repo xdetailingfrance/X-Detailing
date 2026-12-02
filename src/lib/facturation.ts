@@ -7,7 +7,7 @@
  * et une facture qui ne dit pas la même chose que le dossier qu'elle
  * facture ne vaut rien.
  */
-import { db, sansDecimal } from "@/lib/db";
+import { db, lireAjustements, sansDecimal } from "@/lib/db";
 import { ENTREPRISE } from "@/lib/entreprise";
 
 const INCLUDE_FACTURE = {
@@ -34,7 +34,9 @@ export async function listerFactures(limite = 200) {
 export async function factureParId(id: string) {
   const ligne = await db.rendezVous.findUnique({ where: { id }, include: INCLUDE_FACTURE });
   if (!ligne || !ligne.numeroFacture) return null;
-  return sansDecimal(ligne);
+  // Les corrections de montant sont décodées ici : la facture en fait une
+  // ligne chacune, elle ne peut pas se contenter du JSON brut.
+  return { ...sansDecimal(ligne), ajustements: lireAjustements(ligne.ajustements) };
 }
 
 export type Facture = NonNullable<Awaited<ReturnType<typeof factureParId>>>;
@@ -59,13 +61,13 @@ export function lignesFacture(facture: Facture): LigneFacture[] {
   // remise remise en place — elle a été déduite du total, elle doit
   // réapparaître en ligne pour que le client voie ce qu'on lui a accordé.
   const remise = Math.round(facture.remiseMontant * 100) / 100;
-  // Le supplément est retranché comme les options : sans cela il gonflerait
-  // la ligne de prestation, et un client comparant avec son devis verrait un
-  // tarif qu'on ne lui a jamais annoncé.
-  const supplement = Math.round(facture.supplementMontant * 100) / 100;
+  // Les corrections sont retranchées comme les options : sans cela elles
+  // gonfleraient la ligne de prestation, et un client comparant avec son
+  // devis verrait un tarif qu'on ne lui a jamais annoncé.
+  const ajustements = Math.round(facture.ajustements.reduce((s, a) => s + a.montant, 0) * 100) / 100;
   const prestation =
     Math.round(
-      (facture.prixTotal + remise - totalOptions - supplement - facture.fraisDeplacement) * 100
+      (facture.prixTotal + remise - totalOptions - ajustements - facture.fraisDeplacement) * 100
     ) / 100;
 
   const lignes: LigneFacture[] = [
@@ -81,13 +83,11 @@ export function lignesFacture(facture: Facture): LigneFacture[] {
       total: -remise,
     });
   }
-  if (supplement !== 0) {
-    lignes.push({
-      libelle: facture.supplementMotif?.trim() || "Supplément",
-      quantite: 1,
-      prixUnitaire: supplement,
-      total: supplement,
-    });
+  // Une ligne par correction, avec son motif : « temps supplémentaire » et
+  // « cuirs non traités » sont deux choses, les fondre en un net rendrait la
+  // facture indéfendable.
+  for (const a of facture.ajustements) {
+    lignes.push({ libelle: a.motif, quantite: 1, prixUnitaire: a.montant, total: a.montant });
   }
   if (facture.fraisDeplacement > 0) {
     const distance = facture.distanceKm != null ? ` (${Math.round(facture.distanceKm)} km)` : "";

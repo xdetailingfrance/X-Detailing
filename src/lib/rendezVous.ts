@@ -200,58 +200,83 @@ export async function changerStatut(rdv: RendezVous, statut: StatutRendezVous, t
   await historiserRdv(rdv, libelles[statut] ?? `Statut : ${statut}.`, tx);
 }
 
+/** Somme des corrections de montant portées par un rendez-vous. */
+export function totalAjustements(rdv: Pick<RendezVous, "ajustements">): number {
+  return Math.round(rdv.ajustements.reduce((s, a) => s + a.montant, 0) * 100) / 100;
+}
+
 /**
- * Corrige le montant d'un rendez-vous par un supplément.
+ * Ajoute une correction de montant au rendez-vous.
  *
- * Le cas réel : une prestation annoncée 99 € dure plus longtemps que prévu,
- * le client accepte de payer 20 € de plus. L'opérateur encaissait alors 120 €
- * au terminal, mais la facture partait à 99 € — l'écart se retrouvait dans la
- * comptabilité sans pièce pour le justifier.
+ * Les deux cas réels, sur la même prestation : elle a duré plus longtemps
+ * que prévu et le client accepte 21 € de plus ; les cuirs annoncés n'ont
+ * pas été traités et on lui retire 25 €. Deux raisons distinctes, donc deux
+ * lignes — les fondre en « −4 € » rendrait la facture indéfendable.
  *
- * Le supplément est conservé à part de prixTotal pour apparaître en ligne
- * distincte sur la facture, et le motif est exigé : une facture corrigée sans
- * raison écrite ne se défend ni devant un client ni devant un contrôle.
- *
- * Applicable aussi après la clôture : la facture est reconstruite depuis le
- * dossier, la corriger et la réémettre produit un document juste. C'est à
- * l'appelant de la renvoyer.
+ * Le motif est exigé : une facture corrigée sans raison écrite ne se
+ * défend ni devant un client ni devant un contrôle.
  */
-export async function ajusterSupplement(
+export async function ajouterAjustement(
   rdv: RendezVous,
   montant: number,
   motif: string,
   tx: Tx = db
 ): Promise<{ ok: true; ancienTotal: number } | { ok: false; error: string }> {
   if (!Number.isFinite(montant)) return { ok: false, error: "Montant invalide." };
-  const nouveau = Math.round(montant * 100) / 100;
-  const libelle = motif.trim();
-  if (nouveau !== 0 && libelle.length < 3) {
-    return { ok: false, error: "Indiquez la raison du supplément." };
-  }
+  const valeur = Math.round(montant * 100) / 100;
+  if (valeur === 0) return { ok: false, error: "Montant nul." };
+  const libelle = motif.trim().slice(0, 80);
+  if (libelle.length < 3) return { ok: false, error: "Indiquez la raison de la correction." };
   if (rdv.statut === "ANNULE") return { ok: false, error: "Rendez-vous annulé." };
 
   const ancienTotal = rdv.prixTotal;
-  const total = Math.round((ancienTotal - rdv.supplementMontant + nouveau) * 100) / 100;
-  if (total <= 0) return { ok: false, error: "Le total doit rester positif." };
-  // Un acompte déjà encaissé ne se rembourse pas par une ligne de facture :
-  // laisser le total passer sous l'acompte créerait un solde négatif que rien
-  // dans le système ne sait rendre.
-  if (rdv.acompteStatut === "PAYE" && total < rdv.acompte) {
-    return { ok: false, error: `Le total ne peut pas descendre sous l'acompte déjà encaissé (${rdv.acompte} €).` };
-  }
+  const total = Math.round((ancienTotal + valeur) * 100) / 100;
+  const garde = verifierTotal(rdv, total);
+  if (garde) return { ok: false, error: garde };
 
-  rdv.supplementMontant = nouveau;
-  rdv.supplementMotif = nouveau === 0 ? null : libelle;
+  rdv.ajustements = [...rdv.ajustements, { montant: valeur, motif: libelle, poseAt: new Date() }];
   rdv.prixTotal = total;
   await enregistrerRdv(rdv, tx);
   await historiserRdv(
     rdv,
-    nouveau === 0
-      ? `Supplément retiré — total ramené à ${total} €.`
-      : `Supplément de ${nouveau} € (${libelle}) — total porté de ${ancienTotal} € à ${total} €.`,
+    `${valeur > 0 ? "Supplément" : "Réduction"} de ${Math.abs(valeur)} € (${libelle}) — total porté de ${ancienTotal} € à ${total} €.`,
     tx
   );
   return { ok: true, ancienTotal };
+}
+
+/** Retire une correction posée par erreur, par son rang dans la liste. */
+export async function retirerAjustement(
+  rdv: RendezVous,
+  index: number,
+  tx: Tx = db
+): Promise<{ ok: true; ancienTotal: number } | { ok: false; error: string }> {
+  const ligne = rdv.ajustements[index];
+  if (!ligne) return { ok: false, error: "Correction introuvable." };
+  if (rdv.statut === "ANNULE") return { ok: false, error: "Rendez-vous annulé." };
+
+  const ancienTotal = rdv.prixTotal;
+  const total = Math.round((ancienTotal - ligne.montant) * 100) / 100;
+  const garde = verifierTotal(rdv, total);
+  if (garde) return { ok: false, error: garde };
+
+  rdv.ajustements = rdv.ajustements.filter((_, i) => i !== index);
+  rdv.prixTotal = total;
+  await enregistrerRdv(rdv, tx);
+  await historiserRdv(rdv, `Correction retirée (${ligne.motif}) — total ramené à ${total} €.`, tx);
+  return { ok: true, ancienTotal };
+}
+
+/** Garde-fous communs, ou null si le total proposé tient debout. */
+function verifierTotal(rdv: RendezVous, total: number): string | null {
+  if (total <= 0) return "Le total doit rester positif.";
+  // Un acompte encaissé ne se rembourse pas par une ligne de facture :
+  // laisser le total passer dessous créerait un solde négatif que rien dans
+  // le système ne sait rendre.
+  if (rdv.acompteStatut === "PAYE" && total < rdv.acompte) {
+    return `Le total ne peut pas descendre sous l'acompte déjà encaissé (${rdv.acompte} €).`;
+  }
+  return null;
 }
 
 // Déplace le RDV et l'enregistre.

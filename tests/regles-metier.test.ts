@@ -32,7 +32,7 @@ import { ANGLES_PHOTO, libellePhoto } from "@/lib/types";
 import { semerCatalogue } from "../prisma/catalogue";
 import { POST as reserver } from "@/app/api/reservation/route";
 import { accepterDevis, convertirDevisEnRdv, resoudreCreneauSouhaite } from "@/lib/devis";
-import { ajusterSupplement } from "@/lib/rendezVous";
+import { ajouterAjustement, retirerAjustement, totalAjustements } from "@/lib/rendezVous";
 import { emailAcompteDevisPaye } from "@/lib/email";
 
 if (!/test/.test(process.env.DATABASE_URL ?? "")) {
@@ -1115,16 +1115,18 @@ test("l'avis d'acompte signale un créneau devenu indisponible", async () => {
   }
 });
 
-test("un supplément apparaît en ligne distincte et ne gonfle pas la prestation", async () => {
-  // Le cas réel : prestation annoncée 99 €, elle dure plus longtemps, le
-  // client accepte 20 € de plus. L'opérateur encaissait 120 € au terminal
-  // mais la facture partait au tarif d'origine.
+test("supplément et réduction coexistent, chacun sur sa ligne de facture", async () => {
+  // Le cas de Mathieu : la prestation a débordé (+21 €) mais les cuirs
+  // annoncés n'ont pas été traités (−25 €). Deux raisons distinctes : les
+  // fondre en « −4 € » rendrait la facture indéfendable.
   const rdv = await nouveauRdv();
   const avant = rdv.prixTotal;
 
-  const r = await ajusterSupplement(rdv, 21, "Temps supplémentaire");
-  assert.ok(r.ok, !r.ok ? r.error : "");
-  assert.equal(rdv.prixTotal, avant + 21);
+  assert.ok((await ajouterAjustement(rdv, 21, "Temps supplémentaire")).ok);
+  assert.ok((await ajouterAjustement(rdv, -25, "Cuirs non traités")).ok);
+
+  assert.equal(totalAjustements(rdv), -4);
+  assert.equal(rdv.prixTotal, Math.round((avant - 4) * 100) / 100);
 
   await db.rendezVous.update({
     where: { id: rdv.id },
@@ -1133,46 +1135,56 @@ test("un supplément apparaît en ligne distincte et ne gonfle pas la prestation
   const facture = (await factureParId(rdv.id))!;
   const lignes = lignesFacture(facture);
 
-  const supplement = lignes.find((l) => l.libelle === "Temps supplémentaire");
-  assert.ok(supplement, "aucune ligne de supplément");
-  assert.equal(supplement!.total, 21);
+  const plus = lignes.find((l) => l.libelle === "Temps supplémentaire");
+  const moins = lignes.find((l) => l.libelle === "Cuirs non traités");
+  assert.equal(plus?.total, 21);
+  assert.equal(moins?.total, -25);
 
-  // La prestation garde son tarif d'origine : c'est tout l'intérêt de la
-  // colonne dédiée.
-  const prestation = lignes[0];
-  assert.equal(prestation.total, avant - facture.fraisDeplacement);
+  // La prestation garde son tarif d'origine : tout l'intérêt des lignes
+  // séparées est là.
+  assert.equal(lignes[0].total, avant - facture.fraisDeplacement);
 
   // Et la somme des lignes retombe sur le total.
   assert.equal(Math.round(lignes.reduce((s, l) => s + l.total, 0) * 100) / 100, rdv.prixTotal);
 });
 
-test("un supplément exige une raison, et ne peut pas rendre le total négatif", async () => {
+test("une correction exige une raison, et ne peut pas rendre le total négatif", async () => {
   const rdv = await nouveauRdv();
 
-  const sansMotif = await ajusterSupplement(rdv, 20, "");
+  const sansMotif = await ajouterAjustement(rdv, 20, "");
   assert.equal(sansMotif.ok, false);
   assert.match(!sansMotif.ok ? sansMotif.error : "", /raison/i);
 
-  const tropBas = await ajusterSupplement(rdv, -rdv.prixTotal - 1, "Erreur de saisie");
+  const nul = await ajouterAjustement(rdv, 0, "Rien");
+  assert.equal(nul.ok, false);
+
+  const tropBas = await ajouterAjustement(rdv, -rdv.prixTotal - 1, "Erreur de saisie");
   assert.equal(tropBas.ok, false);
 
   // Un acompte encaissé pose un plancher : descendre dessous créerait un
   // solde négatif que rien ne sait rendre.
   await db.rendezVous.update({ where: { id: rdv.id }, data: { acompteStatut: "PAYE", version: { increment: 1 } } });
   const paye = (await trouverRendezVous(rdv.id))!;
-  const sousAcompte = await ajusterSupplement(paye, -(paye.prixTotal - paye.acompte) - 1, "Geste commercial");
+  const sousAcompte = await ajouterAjustement(paye, -(paye.prixTotal - paye.acompte) - 1, "Geste commercial");
   assert.equal(sousAcompte.ok, false);
   assert.match(!sousAcompte.ok ? sousAcompte.error : "", /acompte/i);
 });
 
-test("retirer le supplément ramène le total et efface la ligne", async () => {
+test("une correction posée par erreur se retire, et le total revient", async () => {
   const rdv = await nouveauRdv();
   const avant = rdv.prixTotal;
-  assert.ok((await ajusterSupplement(rdv, 21, "Temps supplémentaire")).ok);
-  assert.ok((await ajusterSupplement(rdv, 0, "")).ok);
+  assert.ok((await ajouterAjustement(rdv, 21, "Temps supplémentaire")).ok);
+  assert.ok((await ajouterAjustement(rdv, -25, "Cuirs non traités")).ok);
 
+  // On retire la seconde : la première doit survivre intacte.
+  assert.ok((await retirerAjustement(rdv, 1)).ok);
+  assert.equal(rdv.ajustements.length, 1);
+  assert.equal(rdv.ajustements[0].motif, "Temps supplémentaire");
+  assert.equal(rdv.prixTotal, avant + 21);
+
+  assert.ok((await retirerAjustement(rdv, 0)).ok);
   assert.equal(rdv.prixTotal, avant);
-  assert.equal(rdv.supplementMotif, null);
+
   await db.rendezVous.update({
     where: { id: rdv.id },
     data: { statut: "TERMINE", numeroFacture: "XD-TEST-0002", paiementConfirmeAt: new Date(), version: { increment: 1 } },

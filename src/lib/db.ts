@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { PrismaClient, Prisma } from "@/generated/prisma/client";
 import type * as Db from "@/generated/prisma/client";
 import { adaptateurPg, table } from "@/lib/connexion";
-import type { Devis, EvenementHistorique, PhotoPrestation, RendezVous, SansDecimal } from "@/lib/types";
+import type { Ajustement, Devis, EvenementHistorique, PhotoPrestation, RendezVous, SansDecimal } from "@/lib/types";
 
 export type Tx = Prisma.TransactionClient;
 
@@ -47,6 +47,24 @@ function lireHistorique(json: Prisma.JsonValue): EvenementHistorique[] {
   });
 }
 
+export function lireAjustements(json: Prisma.JsonValue): Ajustement[] {
+  if (!Array.isArray(json)) return [];
+  return json
+    .map((a) => {
+      const brut = a as { montant?: unknown; motif?: unknown; poseAt?: unknown };
+      const montant = Number(brut.montant);
+      // Une entrée illisible est écartée plutôt que comptée à zéro : elle
+      // fausserait le total affiché sans que rien ne le signale.
+      if (!Number.isFinite(montant) || montant === 0) return null;
+      return {
+        montant,
+        motif: typeof brut.motif === "string" ? brut.motif : "Ajustement",
+        poseAt: brut.poseAt ? new Date(String(brut.poseAt)) : new Date(0),
+      };
+    })
+    .filter((a): a is Ajustement => a !== null);
+}
+
 function lirePhotos(json: Prisma.JsonValue): PhotoPrestation[] {
   if (!Array.isArray(json)) return [];
   return json.map((p) => {
@@ -66,8 +84,9 @@ function lirePhotos(json: Prisma.JsonValue): PhotoPrestation[] {
   });
 }
 
-type AvecJsonRdv<T> = Omit<SansDecimal<T>, "historique" | "photosAvant" | "photosApres"> & {
+type AvecJsonRdv<T> = Omit<SansDecimal<T>, "historique" | "photosAvant" | "photosApres" | "ajustements"> & {
   historique: EvenementHistorique[];
+  ajustements: Ajustement[];
   photosAvant: PhotoPrestation[];
   photosApres: PhotoPrestation[];
 };
@@ -76,6 +95,7 @@ export function versRdv<T extends Db.RendezVous>(ligne: T): AvecJsonRdv<T> {
   return {
     ...sansDecimal(ligne),
     historique: lireHistorique(ligne.historique),
+    ajustements: lireAjustements(ligne.ajustements),
     photosAvant: lirePhotos(ligne.photosAvant),
     photosApres: lirePhotos(ligne.photosApres),
   } as AvecJsonRdv<T>;
@@ -109,8 +129,6 @@ const CHAMPS_RDV = [
   "acompte",
   "remisePourcent",
   "remiseMontant",
-  "supplementMontant",
-  "supplementMotif",
   "fraisDeplacement",
   "distanceKm",
   "statut",
@@ -140,6 +158,7 @@ const CHAMPS_RDV = [
 // rien n'est écrasé et ConflitDeVersion est levée.
 export async function enregistrerRdv(rdv: RendezVous, tx: Tx = db) {
   const data = Object.fromEntries(CHAMPS_RDV.map((champ) => [champ, rdv[champ]])) as Record<string, unknown>;
+  data.ajustements = rdv.ajustements as unknown as Prisma.InputJsonValue;
   data.photosAvant = rdv.photosAvant as unknown as Prisma.InputJsonValue;
   data.photosApres = rdv.photosApres as unknown as Prisma.InputJsonValue;
   const resultat = await tx.rendezVous.updateMany({

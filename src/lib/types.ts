@@ -90,6 +90,21 @@ export function photosInitiales(): PhotoPrestation[] {
   return ANGLES_PHOTO.map((angle) => ({ angle, libelle: null, prise: false, prisAt: null, chemin: null }));
 }
 
+/**
+ * Correction de montant décidée pendant ou après la prestation.
+ *
+ * Positive (temps supplémentaire, option ajoutée sur place) ou négative
+ * (prestation annoncée mais non réalisée, geste commercial). Chacune
+ * apparaît en ligne distincte sur la facture avec son motif : un client qui
+ * compare avec son devis doit retrouver d'où vient chaque euro, et un
+ * comptable aussi.
+ */
+export type Ajustement = {
+  montant: number;
+  motif: string;
+  poseAt: Date;
+};
+
 export type EvenementHistorique = {
   horodatage: Date;
   libelle: string;
@@ -109,8 +124,12 @@ export type AffectationCandidat = Db.AffectationCandidat;
 export type DepensesMensuelles = SansDecimal<Db.DepensesMensuelles>;
 export type Sms = Db.Sms;
 
-export type RendezVous = Omit<SansDecimal<Db.RendezVous>, "historique" | "photosAvant" | "photosApres"> & {
+export type RendezVous = Omit<
+  SansDecimal<Db.RendezVous>,
+  "historique" | "photosAvant" | "photosApres" | "ajustements"
+> & {
   historique: EvenementHistorique[];
+  ajustements: Ajustement[];
   photosAvant: PhotoPrestation[];
   photosApres: PhotoPrestation[];
 };

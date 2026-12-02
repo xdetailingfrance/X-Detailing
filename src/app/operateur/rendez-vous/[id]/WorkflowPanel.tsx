@@ -100,7 +100,9 @@ export default function WorkflowPanel({
   // router.refresh() ait reconstruit la page — devant le client, un montant
   // qui met deux secondes à bouger fait douter.
   const [resteLocal, setResteLocal] = useState<number | null>(null);
-  const [supplementOuvert, setSupplementOuvert] = useState(false);
+  // Deux boutons plutôt qu'un signe moins à saisir : sur le pavé numérique
+  // d'un téléphone, devant un client, taper « -25 » est une source d'erreur.
+  const [sens, setSens] = useState<"plus" | "moins" | null>(null);
   const [supplementMontant, setSupplementMontant] = useState("");
   const [supplementMotif, setSupplementMotif] = useState("");
   const [enCours, setEnCours] = useState(false);
@@ -142,22 +144,32 @@ export default function WorkflowPanel({
    * l'encaissement : c'est ce qui manquait, le montant encaissé au terminal
    * ne correspondait pas à la facture émise.
    */
-  async function poserSupplement() {
+  /**
+   * Correction de montant posée devant le client, avant d'encaisser.
+   *
+   * Positive quand la prestation a débordé, négative quand une partie n'a
+   * pas été faite. Chaque correction est une ligne de facture à part : les
+   * fondre ferait disparaître la raison.
+   */
+  async function poserCorrection() {
+    const valeur = Number(supplementMontant.replace(",", ".")) || 0;
+    if (valeur <= 0) return;
+    const signe = sens === "moins" ? -valeur : valeur;
     setEnCours(true);
     setErreur(null);
     const res = await fetch(`/api/operateur/rendez-vous/${rendezVousId}/supplement`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ montant: Number(supplementMontant.replace(",", ".")), motif: supplementMotif }),
+      body: JSON.stringify({ montant: signe, motif: supplementMotif }),
     });
     const data = await res.json().catch(() => ({}));
     setEnCours(false);
     if (!res.ok) {
-      setErreur(data.error ?? "Supplément impossible.");
+      setErreur(data.error ?? "Correction impossible.");
       return;
     }
-    setResteLocal(reste + Number(supplementMontant.replace(",", ".")));
-    setSupplementOuvert(false);
+    setResteLocal(reste + signe);
+    setSens(null);
     setSupplementMontant("");
     setSupplementMotif("");
     router.refresh();
@@ -380,17 +392,18 @@ export default function WorkflowPanel({
             {/* Posé AVANT l'encaissement : c'est le moment où le client
                 annonce qu'il ajoute quelque chose. Après, le montant au
                 terminal et la facture ne concordent plus. */}
-            {supplementOuvert ? (
+            {sens ? (
               <div className="flex flex-col gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-2)] p-3">
                 <label className="flex flex-col gap-1 text-sm">
-                  Montant en plus (€)
+                  {sens === "plus" ? "Montant à ajouter (€)" : "Montant à retirer (€)"}
                   <input
                     type="number"
                     inputMode="decimal"
                     step="0.01"
+                    min="0"
                     value={supplementMontant}
                     onChange={(e) => setSupplementMontant(e.target.value)}
-                    placeholder="20"
+                    placeholder={sens === "plus" ? "20" : "25"}
                     className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base"
                   />
                 </label>
@@ -399,20 +412,24 @@ export default function WorkflowPanel({
                   <input
                     value={supplementMotif}
                     onChange={(e) => setSupplementMotif(e.target.value)}
-                    placeholder="Temps supplémentaire"
+                    placeholder={sens === "plus" ? "Temps supplémentaire" : "Cuirs non traités"}
                     className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base"
                   />
                 </label>
                 <div className="flex gap-2">
                   <button
-                    onClick={poserSupplement}
-                    disabled={enCours || !supplementMontant || supplementMotif.trim().length < 3}
+                    onClick={poserCorrection}
+                    disabled={
+                      enCours ||
+                      !(Number(supplementMontant.replace(",", ".")) > 0) ||
+                      supplementMotif.trim().length < 3
+                    }
                     className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium transition hover:bg-[var(--accent-2)] disabled:opacity-50"
                   >
                     {enCours ? "…" : "Appliquer"}
                   </button>
                   <button
-                    onClick={() => setSupplementOuvert(false)}
+                    onClick={() => setSens(null)}
                     disabled={enCours}
                     className="rounded-md border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-50"
                   >
@@ -421,13 +438,22 @@ export default function WorkflowPanel({
                 </div>
               </div>
             ) : (
-              <button
-                onClick={() => setSupplementOuvert(true)}
-                disabled={enCours}
-                className="self-start rounded-md border border-[var(--border)] px-4 py-2 text-sm transition hover:bg-[var(--surface-2)] disabled:opacity-50"
-              >
-                + Ajouter un supplément
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setSens("plus")}
+                  disabled={enCours}
+                  className="rounded-md border border-[var(--border)] px-4 py-2 text-sm transition hover:bg-[var(--surface-2)] disabled:opacity-50"
+                >
+                  + Ajouter
+                </button>
+                <button
+                  onClick={() => setSens("moins")}
+                  disabled={enCours}
+                  className="rounded-md border border-[var(--border)] px-4 py-2 text-sm transition hover:bg-[var(--surface-2)] disabled:opacity-50"
+                >
+                  − Retirer
+                </button>
+              </div>
             )}
 
             {!etat.modePaiement && (
