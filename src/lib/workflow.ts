@@ -36,28 +36,49 @@ export type ActionWorkflow =
  */
 export type ResultatWorkflow = { ok: true; facturer?: boolean } | { ok: false; error: string };
 
+/** Les trois séries numérotées, chacune continue et indépendante. */
+export const SERIES = {
+  FACTURE: { prefixe: "XD", serie: "FACTURE" },
+  AVOIR: { prefixe: "AV", serie: "AVOIR" },
+  DEVIS: { prefixe: "DV", serie: "DEVIS" },
+} as const;
+
+export type Serie = keyof typeof SERIES;
+
 /**
- * Attribue le prochain numéro de facture de l'année.
+ * Attribue le prochain numéro d'une série, pour l'année en cours.
  *
- * Les numéros étaient dérivés de l'identifiant du rendez-vous
+ * Les numéros de facture étaient dérivés de l'identifiant du rendez-vous
  * (`XD-2026-A3F9C1`) : lisibles et uniques, mais sans ordre. L'article
  * 242 nonies A du CGI impose une séquence chronologique continue — c'est
  * la première chose qu'un contrôle vérifie.
  *
  * L'incrément et la lecture sont une seule instruction atomique, et elle
- * s'exécute dans la transaction de l'appelant : deux clôtures simultanées
- * obtiennent deux numéros distincts, et un échec d'enregistrement annule
- * l'incrément plutôt que de laisser un trou.
+ * s'exécute dans la transaction de l'appelant : deux attributions
+ * simultanées obtiennent deux numéros distincts, et un échec
+ * d'enregistrement annule l'incrément plutôt que de laisser un trou.
+ *
+ * Les séries ne se mélangent pas : un avoir glissé dans la suite des
+ * factures y créerait un numéro ne correspondant à aucune vente.
  */
-export async function attribuerNumeroFacture(tx: Tx, maintenant = new Date()): Promise<string> {
+export async function attribuerNumero(
+  tx: Tx,
+  serie: Serie = "FACTURE",
+  maintenant = new Date()
+): Promise<string> {
   const annee = composantesParis(maintenant).annee;
+  const { prefixe, serie: cle } = SERIES[serie];
   const [ligne] = await tx.$queryRaw<{ dernier: number }[]>`
-    INSERT INTO "CompteurFacture" ("annee", "dernier") VALUES (${annee}, 1)
-    ON CONFLICT ("annee") DO UPDATE SET "dernier" = "CompteurFacture"."dernier" + 1
+    INSERT INTO "Compteur" ("serie", "annee", "dernier") VALUES (${cle}, ${annee}, 1)
+    ON CONFLICT ("serie", "annee") DO UPDATE SET "dernier" = "Compteur"."dernier" + 1
     RETURNING "dernier"
   `;
-  return `XD-${annee}-${String(ligne.dernier).padStart(4, "0")}`;
+  return `${prefixe}-${annee}-${String(ligne.dernier).padStart(4, "0")}`;
 }
+
+/** Raccourci historique : le numéro de facture. */
+export const attribuerNumeroFacture = (tx: Tx, maintenant = new Date()) =>
+  attribuerNumero(tx, "FACTURE", maintenant);
 
 // Applique l'action au RDV puis l'enregistre (verrou optimiste) et ajoute
 // les événements à son historique. Rejette toute action dont la

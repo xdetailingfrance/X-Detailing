@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { aLaPermission } from "@/lib/permissions";
 import { etatEnvoiFactures, listerFactures } from "@/lib/facturation";
-import { mentionsManquantes } from "@/lib/entreprise";
+import { listerAvoirs } from "@/lib/avoir";
 import { formatParis } from "@/lib/heure";
+import { mentionsManquantes } from "@/lib/entreprise";
 import TestEnvoiFacture from "./TestEnvoiFacture";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export default async function FacturationPage() {
 
   const factures = await listerFactures();
   const envois = await etatEnvoiFactures(factures.map((f) => f.id));
+  const avoirs = await listerAvoirs();
   const manquantes = mentionsManquantes();
   const nonRecues = factures.filter((f) => envois.get(f.id)?.envoye !== true).length;
   const total = factures.reduce((s, f) => s + f.prixTotal, 0);
@@ -111,6 +113,55 @@ export default async function FacturationPage() {
           </tbody>
         </table>
       </div>
+
+      {/* Registre des avoirs, tenu à part : un avoir n'est pas une facture
+          négative, c'est un document distinct avec sa propre séquence. Le
+          présenter dans la même liste ferait croire à un trou dans la
+          numérotation des factures. */}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--muted)]">
+          Avoirs émis
+        </h2>
+        <div className="bo-panneau overflow-x-auto rounded-2xl">
+          <table className="w-full min-w-[620px] text-sm">
+            <thead className="text-left text-[var(--muted)]">
+              <tr>
+                <th className="px-4 py-3 font-medium">Numéro</th>
+                <th className="px-4 py-3 font-medium">Date</th>
+                <th className="px-4 py-3 font-medium">Facture annulée</th>
+                <th className="px-4 py-3 font-medium">Client</th>
+                <th className="px-4 py-3 font-medium">Motif</th>
+                <th className="px-4 py-3 text-right font-medium">Montant</th>
+              </tr>
+            </thead>
+            <tbody>
+              {avoirs.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-6 text-center text-[var(--muted)]">
+                    Aucun avoir émis.
+                  </td>
+                </tr>
+              )}
+              {avoirs.map((a) => (
+                <tr key={a.numero} className="border-t border-[var(--border)]">
+                  <td className="px-4 py-2 font-medium tabular-nums">{a.numero}</td>
+                  <td className="px-4 py-2 tabular-nums text-[var(--muted)]">
+                    {formatParis(a.createdAt, { dateStyle: "short" })}
+                  </td>
+                  <td className="px-4 py-2 tabular-nums">{a.numeroFacture}</td>
+                  <td className="px-4 py-2">
+                    {a.rendezVous.client.prenom} {a.rendezVous.client.nom}
+                  </td>
+                  <td className="px-4 py-2 text-[var(--muted)]">{a.motif}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-[var(--danger)]">
+                    − {a.montant} €
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

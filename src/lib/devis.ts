@@ -5,9 +5,10 @@
 import type { Devis } from "@/lib/types";
 import { photosInitiales } from "@/lib/types";
 import { emailDevis, emailDevisAccepte, type ResultatEmail } from "@/lib/email";
-import { db, genToken, historiserDevis, premierEvenement, versDevis } from "@/lib/db";
+import { db, genToken, historiserDevis, premierEvenement, versDevis, type Tx } from "@/lib/db";
 import { geocoderDansLaZone } from "@/lib/zone";
 import { creneauxDisponibles } from "@/lib/disponibilites";
+import { attribuerNumero } from "@/lib/workflow";
 import { packAvecTarifs } from "@/lib/queries";
 import { dateParis } from "@/lib/heure";
 import { heureParis, jourParis } from "@/lib/heure";
@@ -24,11 +25,12 @@ export type ResultatEnvoiDevis =
   | { ok: true; envoi: ResultatEmail }
   | { ok: false; error: string };
 
-async function enregistrer(devis: Devis) {
-  await db.devis.update({
+async function enregistrer(devis: Devis, tx: Tx = db) {
+  await tx.devis.update({
     where: { id: devis.id },
     data: {
       statut: devis.statut,
+      numeroDevis: devis.numeroDevis,
       envoyeAt: devis.envoyeAt,
       consulteAt: devis.consulteAt,
       accepteAt: devis.accepteAt,
@@ -50,9 +52,21 @@ export async function devisParToken(token: string) {
 
 export async function envoyerDevis(devis: Devis): Promise<ResultatEnvoiDevis> {
   if (devis.statut !== "BROUILLON") return { ok: false, error: "Le devis a déjà été envoyé." };
+
+  /*
+   * Le numéro est attribué ici et non à la création : un brouillon jamais
+   * envoyé consommerait un numéro, et la séquence des devis doit être
+   * continue au même titre que celle des factures.
+   *
+   * Attribution et enregistrement dans la même transaction : si l'écriture
+   * échoue, l'incrément est annulé avec elle.
+   */
   devis.statut = "ENVOYE";
   devis.envoyeAt = new Date();
-  await enregistrer(devis);
+  await db.$transaction(async (tx) => {
+    if (!devis.numeroDevis) devis.numeroDevis = await attribuerNumero(tx, "DEVIS");
+    await enregistrer(devis, tx);
+  });
 
   const courriel = await emailDevis(devis);
   await historiserDevis(

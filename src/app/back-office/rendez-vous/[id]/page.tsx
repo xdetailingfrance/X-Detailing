@@ -3,11 +3,14 @@ import { dureeLisible, formatParis, heureParis, jourParis } from "@/lib/heure";
 import { rendezVousAvecRelations } from "@/lib/queries";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { aLaPermission } from "@/lib/permissions";
 import { suppressionDefinitivePossible } from "@/lib/rendezVous";
 import AffectationPanel from "./AffectationPanel";
 import GestionPanel from "./GestionPanel";
 import CorrectionMontant from "./CorrectionMontant";
 import ReleveIntervention from "./ReleveIntervention";
+import Avoirs from "./Avoirs";
+import { avoirsDuRendezVous } from "@/lib/avoir";
 import RetourArriere from "@/components/backoffice/RetourArriere";
 
 const LIBELLE_STATUT: Record<string, string> = {
@@ -33,6 +36,8 @@ export default async function RendezVousPage({
   const { id } = await params;
   const rendezVous = await rendezVousAvecRelations(id);
   if (!rendezVous) notFound();
+
+  const avoirs = rendezVous.numeroFacture ? await avoirsDuRendezVous(rendezVous.id) : [];
   const session = await getSession();
   // Le choix d'un opérateur n'a de sens qu'à plusieurs. Avec un seul actif,
   // tout lui revient automatiquement : afficher un comparateur de candidats
@@ -142,6 +147,20 @@ export default async function RendezVousPage({
             signatureControleAt={rendezVous.signatureControleAt}
             signatureFinDataUrl={rendezVous.signatureFinDataUrl}
             signatureFinAt={rendezVous.signatureFinAt}
+          />
+        )}
+
+        {rendezVous.numeroFacture && aLaPermission(session?.role ?? "OPERATEUR", "finances") && (
+          <Avoirs
+            rendezVousId={rendezVous.id}
+            numeroFacture={rendezVous.numeroFacture}
+            prixTotal={rendezVous.prixTotal}
+            avoirs={avoirs.map((a) => ({
+              numero: a.numero,
+              montant: a.montant,
+              motif: a.motif,
+              createdAt: a.createdAt.toISOString(),
+            }))}
           />
         )}
 

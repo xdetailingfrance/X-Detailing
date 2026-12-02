@@ -12,6 +12,7 @@ import {
 } from "@/lib/rendezVous";
 import { getSession } from "@/lib/session";
 import { journaliser } from "@/lib/audit";
+import { contrepasserFacture } from "@/lib/avoir";
 import { emailRendezVousAnnule, emailRendezVousDecale } from "@/lib/email";
 import { MODELES_SMS, smsAuClient } from "@/lib/sms";
 import { formatParis } from "@/lib/heure";
@@ -119,6 +120,21 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       }
     }
     if (body.statut != null && body.statut !== rendezVous.statut) {
+      /*
+       * Annuler un rendez-vous déjà facturé ne suffit pas : la facture est
+       * partie chez le client et le montant est dans la comptabilité. Un
+       * avoir est émis d'office sur ce qui reste à annuler — sans lui, la
+       * contrepassation n'existe nulle part.
+       */
+      if (body.statut === "ANNULE") {
+        const avoir = await contrepasserFacture(
+          rendezVous,
+          typeof body.motif === "string" ? body.motif : "",
+          session.email
+        );
+        if (avoir && !avoir.ok) return NextResponse.json({ error: avoir.error }, { status: 400 });
+        if (avoir?.ok) envois.avoir = { numero: avoir.numero, montant: avoir.montant };
+      }
       await changerStatut(rendezVous, body.statut);
       await journaliser({ acteur: session, action: `RDV_${body.statut}`, entite: "RendezVous", entiteId: id });
       if (body.statut === "ANNULE" && body.notifier !== false) {

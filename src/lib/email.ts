@@ -382,6 +382,11 @@ export async function emailDevis(devis: Devis) {
     <p>Bonjour ${devis.nomClient},</p>
     <p>Voici votre devis pour le nettoyage de votre véhicule.</p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
+      ${
+        devis.numeroDevis
+          ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Devis n°</td><td><strong>${devis.numeroDevis}</strong></td></tr>`
+          : ""
+      }
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Véhicule</td><td>${devis.vehiculeDescription}</td></tr>
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Lieu</td><td>${devis.adresse}, ${devis.ville}</td></tr>
       ${

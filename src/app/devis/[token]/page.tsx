@@ -45,6 +45,7 @@ export default async function DevisPublicPage({
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-sm border-t border-b border-[var(--border)] py-4">
+                {devis.numeroDevis && <Info titre="Devis n°" valeur={devis.numeroDevis} />}
                 <Info titre="Client" valeur={devis.nomClient} />
                 <Info titre="Téléphone" valeur={devis.telephoneClient} />
                 {devis.raisonSociale && <Info titre="Société" valeur={devis.raisonSociale} />}

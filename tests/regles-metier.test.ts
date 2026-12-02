@@ -21,7 +21,8 @@ import {
 } from "@/lib/rendezVous";
 import { creneauxDisponibles, DELAI_MINIMUM_MINUTES } from "@/lib/disponibilites";
 import { DUREE_BLOCAGE_MINUTES, enregistrerPaiement, enregistrerPaiementDevis, libererReservation, soldeDu } from "@/lib/paiement";
-import { appliquerActionWorkflow, attribuerNumeroFacture } from "@/lib/workflow";
+import { appliquerActionWorkflow, attribuerNumero, attribuerNumeroFacture } from "@/lib/workflow";
+import { contrepasserFacture, etablirAvoir, totalAvoirs } from "@/lib/avoir";
 import { indicateurs } from "@/lib/indicateurs";
 import { etatSimple } from "@/lib/statutLisible";
 import { appliquerAffectation, notifierAffectation } from "@/lib/rendezVous";
@@ -44,7 +45,7 @@ if (!/test/.test(process.env.DATABASE_URL ?? "")) {
 async function viderDonnees() {
   // Secteur en fait partie : les périmètres créés par un test fausseraient
   // l'attribution et les barèmes du suivant.
-  const tables = ["JournalAudit", "Sms", "AffectationCandidat", "RendezVousOption", "Devis", "RendezVous", "Vehicule", "Adresse", "Client", "Utilisateur", "Operateur", "Secteur", "CompteurFacture"];
+  const tables = ["JournalAudit", "Sms", "AffectationCandidat", "RendezVousOption", "Devis", "RendezVous", "Vehicule", "Adresse", "Client", "Utilisateur", "Avoir", "Operateur", "Secteur", "Compteur"];
   await db.$executeRawUnsafe(`TRUNCATE ${tables.map(table).join(", ")} CASCADE`);
 }
 
@@ -1364,4 +1365,67 @@ test("les douze statuts du workflow se lisent en quatre états", async () => {
   }
   assert.equal(etatSimple("TERMINE"), "TERMINE");
   assert.equal(etatSimple("ANNULE"), "ANNULE");
+});
+
+/** Rendez-vous clôturé, donc facturé. */
+async function facture() {
+  const rdv = await pretAEncaisser();
+  assert.ok((await appliquerActionWorkflow(rdv, { type: "CONFIRMER_PAIEMENT" })).ok);
+  return rdv;
+}
+
+test("factures, avoirs et devis ont chacun leur séquence", async () => {
+  // Mélanger les séries créerait dans la suite des factures des numéros ne
+  // correspondant à aucune vente.
+  const annee = new Date().getUTCFullYear();
+  assert.equal(await attribuerNumero(db, "FACTURE"), `XD-${annee}-0001`);
+  assert.equal(await attribuerNumero(db, "AVOIR"), `AV-${annee}-0001`);
+  assert.equal(await attribuerNumero(db, "DEVIS"), `DV-${annee}-0001`);
+  // Chacune avance de son côté.
+  assert.equal(await attribuerNumero(db, "AVOIR"), `AV-${annee}-0002`);
+  assert.equal(await attribuerNumero(db, "FACTURE"), `XD-${annee}-0002`);
+});
+
+test("annuler une prestation facturée émet un avoir d'office", async () => {
+  // Sans lui, la facture reste chez le client et le montant en
+  // comptabilité, sans aucune trace de la contrepassation.
+  const rdv = await facture();
+  const avoir = await contrepasserFacture(rdv, "Client absent", "direction@test.local");
+  assert.ok(avoir?.ok);
+
+  const avoirs = await db.avoir.findMany({ where: { rendezVousId: rdv.id } });
+  assert.equal(avoirs.length, 1);
+  assert.equal(avoirs[0].montant.toNumber(), rdv.prixTotal);
+  assert.equal(avoirs[0].numeroFacture, rdv.numeroFacture);
+  assert.match(avoirs[0].numero, /^AV-\d{4}-\d{4}$/);
+  assert.equal(avoirs[0].motif, "Client absent");
+
+  // Une seconde annulation ne contrepasse rien : tout l'est déjà.
+  assert.equal(await contrepasserFacture(rdv, "Encore", null), null);
+});
+
+test("le cumul des avoirs ne dépasse jamais le montant facturé", async () => {
+  // Rendre plus que ce qui a été facturé ne s'explique pas devant un
+  // contrôle.
+  const rdv = await facture();
+  assert.ok((await etablirAvoir(rdv, 40, "Prestation partielle", "test@local")).ok);
+  assert.equal(await totalAvoirs(rdv.id), 40);
+
+  const trop = await etablirAvoir(rdv, rdv.prixTotal, "Encore", "test@local");
+  assert.equal(trop.ok, false);
+  assert.match(!trop.ok ? trop.error : "", /dépasse/i);
+
+  // Le solde exact passe, et ferme la facture.
+  const reste = Math.round((rdv.prixTotal - 40) * 100) / 100;
+  assert.ok((await etablirAvoir(rdv, reste, "Solde annulé", "test@local")).ok);
+  const apres = await etablirAvoir(rdv, 1, "Une fois de trop", "test@local");
+  assert.equal(apres.ok, false);
+  assert.match(!apres.ok ? apres.error : "", /entièrement annulée/i);
+});
+
+test("un avoir n'existe pas sans facture", async () => {
+  const rdv = await nouveauRdv();
+  const sansFacture = await etablirAvoir(rdv, 10, "Geste", null);
+  assert.equal(sansFacture.ok, false);
+  assert.match(!sansFacture.ok ? sansFacture.error : "", /facture/i);
 });

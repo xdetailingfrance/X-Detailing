@@ -108,7 +108,21 @@ export async function indicateurs(f: Filtres) {
    * restait devant. Réservé + réalisé vaut désormais le total de la période.
    */
   const caReserve = somme(rdvs.filter((r) => r.statut !== "TERMINE").map((r) => r.prixTotal));
-  const caRealise = somme(termines.map((r) => r.prixTotal));
+  /*
+   * Les avoirs viennent en déduction : un montant contrepassé n'est plus du
+   * chiffre d'affaires. Un rendez-vous annulé sort déjà du calcul, mais un
+   * avoir partiel sur une prestation maintenue laisserait sinon le CA
+   * surévalué.
+   */
+  const avoirs = somme(
+    (
+      await db.avoir.findMany({
+        where: { createdAt: { gte: debut, lt: fin } },
+        select: { montant: true },
+      })
+    ).map((a) => a.montant.toNumber())
+  );
+  const caRealise = Math.round((somme(termines.map((r) => r.prixTotal)) - avoirs) * 100) / 100;
   const encaisseVerifie = somme(rdvs.map(acompteVerifie));
   const declareEspeces = somme(declareParMode("ESPECES"));
   const declareCarte = somme(declareParMode("CARTE"));
@@ -131,6 +145,7 @@ export async function indicateurs(f: Filtres) {
     periode: { debut, fin, libelle: libellePeriode(f, debut, fin) },
     caReserve,
     caRealise,
+    avoirs,
     encaisseVerifie,
     declareEspeces,
     declareCarte,

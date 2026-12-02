@@ -322,6 +322,7 @@ model RendezVous {
     lienPaiementEnvoyeAt     DateTime?
     paiementConfirmeAt       DateTime?
     numeroFacture            String?               @unique
+    avoirs                   Avoir[]
     // Journal des événements du RDV : [{ horodatage, libelle }].
     historique               Json
     noteClient               Int?
@@ -404,6 +405,9 @@ model Devis {
   /// moment de l'établissement du devis. Il est PROPOSÉ, pas réservé : rien
   /// ne le bloque, car un devis peut rester sans réponse plusieurs jours.
   /// La disponibilité est revérifiée à la conversion en rendez-vous.
+  /// Numéro du devis, attribué à l'envoi. Un brouillon jamais envoyé n'en
+  /// consomme pas : cela trouerait la séquence.
+  numeroDevis          String?           @unique
   dateHeureSouhaitee   DateTime?
   /// La direction peut émettre un devis sans acompte.
   avecAcompte          Boolean           @default(true)
@@ -472,12 +476,39 @@ model JournalAudit {
     @@index([createdAt])
 }
 
-/// Compteur de numérotation des factures, une ligne par année.
+/// Compteurs de numérotation, une ligne par série et par année.
+///
+/// Trois séries indépendantes : FACTURE, AVOIR, DEVIS. Les mélanger
+/// créerait dans la suite des factures des numéros ne correspondant à
+/// aucune vente.
 ///
 /// Incrémenté dans la transaction qui attribue le numéro : un échec
 /// d'enregistrement annule l'incrément, pour qu'aucun numéro ne manque dans
 /// la séquence. C'est l'exigence de l'article 242 nonies A du CGI.
-model CompteurFacture {
-  annee   Int @id
-  dernier Int @default(0)
+model Compteur {
+  serie   String
+  annee   Int
+  dernier Int    @default(0)
+
+  @@id([serie, annee])
+}
+
+/// Avoir : document annulant tout ou partie d'une facture émise.
+///
+/// Une facture remise au client ne se supprime pas et ne se corrige pas en
+/// silence. Le numéro de la facture annulée est copié, non référencé : il
+/// doit rester lisible même si le dossier évolue ensuite.
+model Avoir {
+  id            String     @id @default(cuid())
+  numero        String     @unique
+  rendezVousId  String
+  rendezVous    RendezVous @relation(fields: [rendezVousId], references: [id])
+  numeroFacture String
+  montant       Decimal    @db.Decimal(10, 2)
+  motif         String
+  /// Adresse de l'auteur, pour que l'émission soit imputable.
+  emisPar       String?
+  createdAt     DateTime   @default(now())
+
+  @@index([rendezVousId])
 }
