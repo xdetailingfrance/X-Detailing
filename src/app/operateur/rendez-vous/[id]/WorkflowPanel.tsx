@@ -95,10 +95,20 @@ export default function WorkflowPanel({
     historique,
   });
   const [especesVerifiees, setEspecesVerifiees] = useState(false);
+  // Le reste à payer vient du serveur. Après un supplément, la valeur
+  // renvoyée par l'API s'affiche tout de suite, sans attendre que
+  // router.refresh() ait reconstruit la page — devant le client, un montant
+  // qui met deux secondes à bouger fait douter.
+  const [resteLocal, setResteLocal] = useState<number | null>(null);
+  const [supplementOuvert, setSupplementOuvert] = useState(false);
+  const [supplementMontant, setSupplementMontant] = useState("");
+  const [supplementMotif, setSupplementMotif] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
-   async function envoyer(action: Record<string, unknown>) {
+   const reste = resteLocal ?? resteAPayer;
+
+  async function envoyer(action: Record<string, unknown>) {
      setEnCours(true);
      setErreur(null);
      const res = await fetch(`/api/operateur/rendez-vous/${rendezVousId}/workflow`, {
@@ -126,6 +136,32 @@ export default function WorkflowPanel({
      });
      router.refresh();
    }
+
+  /**
+   * Supplément accepté par le client en fin de prestation. Il part avant
+   * l'encaissement : c'est ce qui manquait, le montant encaissé au terminal
+   * ne correspondait pas à la facture émise.
+   */
+  async function poserSupplement() {
+    setEnCours(true);
+    setErreur(null);
+    const res = await fetch(`/api/operateur/rendez-vous/${rendezVousId}/supplement`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ montant: Number(supplementMontant.replace(",", ".")), motif: supplementMotif }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setEnCours(false);
+    if (!res.ok) {
+      setErreur(data.error ?? "Supplément impossible.");
+      return;
+    }
+    setResteLocal(reste + Number(supplementMontant.replace(",", ".")));
+    setSupplementOuvert(false);
+    setSupplementMontant("");
+    setSupplementMotif("");
+    router.refresh();
+  }
 
   /**
    * Envoi d'une photo réelle. L'image part en multipart vers une route dédiée
@@ -178,7 +214,7 @@ export default function WorkflowPanel({
         <Info titre="Véhicule" valeur={vehicule} />
         <Info titre="Pack" valeur={`${pack} (${dureeLisible(dureeMinutes)})`} />
         <Info titre="Options" valeur={options.length > 0 ? options.join(", ") : "Aucune"} />
-        <Info titre="Reste à payer" valeur={`${resteAPayer.toFixed(2)} €`} />
+        <Info titre="Reste à payer" valeur={`${reste.toFixed(2)} €`} />
         <Info
           titre="Lien de suivi client"
           valeur={`/suivi/${suiviToken}`}
@@ -316,7 +352,60 @@ export default function WorkflowPanel({
       )}
 
         {etat.statut === "PAIEMENT" && (
-          <Etape titre={`Paiement — ${resteAPayer.toFixed(2)} € à encaisser`}>
+          <Etape titre={`Paiement — ${reste.toFixed(2)} € à encaisser`}>
+            {/* Posé AVANT l'encaissement : c'est le moment où le client
+                annonce qu'il ajoute quelque chose. Après, le montant au
+                terminal et la facture ne concordent plus. */}
+            {supplementOuvert ? (
+              <div className="flex flex-col gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                <label className="flex flex-col gap-1 text-sm">
+                  Montant en plus (€)
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    value={supplementMontant}
+                    onChange={(e) => setSupplementMontant(e.target.value)}
+                    placeholder="20"
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  Raison (elle apparaît sur la facture)
+                  <input
+                    value={supplementMotif}
+                    onChange={(e) => setSupplementMotif(e.target.value)}
+                    placeholder="Temps supplémentaire"
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base"
+                  />
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    onClick={poserSupplement}
+                    disabled={enCours || !supplementMontant || supplementMotif.trim().length < 3}
+                    className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium transition hover:bg-[var(--accent-2)] disabled:opacity-50"
+                  >
+                    {enCours ? "…" : "Appliquer"}
+                  </button>
+                  <button
+                    onClick={() => setSupplementOuvert(false)}
+                    disabled={enCours}
+                    className="rounded-md border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-50"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                onClick={() => setSupplementOuvert(true)}
+                disabled={enCours}
+                className="self-start rounded-md border border-[var(--border)] px-4 py-2 text-sm transition hover:bg-[var(--surface-2)] disabled:opacity-50"
+              >
+                + Ajouter un supplément
+              </button>
+            )}
+
             {!etat.modePaiement && (
             <div className="flex gap-2">
               <button
@@ -347,10 +436,10 @@ export default function WorkflowPanel({
                 disabled={enCours}
                 className="self-start rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium transition hover:bg-[var(--accent-2)] disabled:opacity-50"
               >
-                {enCours ? "…" : `Encaissé sur place — ${resteAPayer.toFixed(2)} €`}
+                {enCours ? "…" : `Encaissé sur place — ${reste.toFixed(2)} €`}
               </button>
               <p className="text-xs text-[var(--muted)]">
-                Tap to Pay, terminal bancaire : encaissez les {resteAPayer.toFixed(2)} € puis validez ici. Le
+                Tap to Pay, terminal bancaire : encaissez les {reste.toFixed(2)} € puis validez ici. Le
                 dossier se clôture et la facture part au client.
               </p>
 
@@ -379,7 +468,7 @@ export default function WorkflowPanel({
                   checked={especesVerifiees}
                   onChange={(e) => setEspecesVerifiees(e.target.checked)}
                 />
-                Espèces comptées et vérifiées ({resteAPayer.toFixed(2)} €)
+                Espèces comptées et vérifiées ({reste.toFixed(2)} €)
               </label>
               <button
                 onClick={() => envoyer({ type: "CONFIRMER_PAIEMENT" })}

@@ -276,6 +276,14 @@ model RendezVous {
     /// que le reconstituer par division ferait dériver la facture d'un
     /// centime : ici la somme des lignes retombe exactement sur le total.
     remiseMontant            Decimal               @default(0) @db.Decimal(10, 2)
+    /// Supplément encaissé en fin de prestation (temps additionnel, état du
+    /// véhicule, geste du client). Compris dans prixTotal, conservé à part
+    /// pour apparaître en ligne distincte sur la facture au lieu de gonfler
+    /// silencieusement le tarif de la prestation.
+    supplementMontant        Decimal               @default(0) @db.Decimal(10, 2)
+    /// Raison du supplément, écrite sur la facture. Obligatoire quand un
+    /// supplément est posé : une correction sans motif ne se défend pas.
+    supplementMotif          String?
     /// Supplément de route, compris dans prixTotal. Conservé à part pour que
     /// la facture puisse en faire une ligne : un total sans détail se
     /// conteste.

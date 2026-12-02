@@ -32,6 +32,7 @@ import { ANGLES_PHOTO } from "@/lib/types";
 import { semerCatalogue } from "../prisma/catalogue";
 import { POST as reserver } from "@/app/api/reservation/route";
 import { accepterDevis, convertirDevisEnRdv, resoudreCreneauSouhaite } from "@/lib/devis";
+import { ajusterSupplement } from "@/lib/rendezVous";
 import { emailAcompteDevisPaye } from "@/lib/email";
 
 if (!/test/.test(process.env.DATABASE_URL ?? "")) {
@@ -1112,4 +1113,70 @@ test("l'avis d'acompte signale un créneau devenu indisponible", async () => {
     delete process.env.BREVO_API_KEY;
     delete process.env.BREVO_EMAIL_SENDER;
   }
+});
+
+test("un supplément apparaît en ligne distincte et ne gonfle pas la prestation", async () => {
+  // Le cas réel : prestation annoncée 99 €, elle dure plus longtemps, le
+  // client accepte 20 € de plus. L'opérateur encaissait 120 € au terminal
+  // mais la facture partait au tarif d'origine.
+  const rdv = await nouveauRdv();
+  const avant = rdv.prixTotal;
+
+  const r = await ajusterSupplement(rdv, 21, "Temps supplémentaire");
+  assert.ok(r.ok, !r.ok ? r.error : "");
+  assert.equal(rdv.prixTotal, avant + 21);
+
+  await db.rendezVous.update({
+    where: { id: rdv.id },
+    data: { statut: "TERMINE", numeroFacture: "XD-TEST-0001", paiementConfirmeAt: new Date(), version: { increment: 1 } },
+  });
+  const facture = (await factureParId(rdv.id))!;
+  const lignes = lignesFacture(facture);
+
+  const supplement = lignes.find((l) => l.libelle === "Temps supplémentaire");
+  assert.ok(supplement, "aucune ligne de supplément");
+  assert.equal(supplement!.total, 21);
+
+  // La prestation garde son tarif d'origine : c'est tout l'intérêt de la
+  // colonne dédiée.
+  const prestation = lignes[0];
+  assert.equal(prestation.total, avant - facture.fraisDeplacement);
+
+  // Et la somme des lignes retombe sur le total.
+  assert.equal(Math.round(lignes.reduce((s, l) => s + l.total, 0) * 100) / 100, rdv.prixTotal);
+});
+
+test("un supplément exige une raison, et ne peut pas rendre le total négatif", async () => {
+  const rdv = await nouveauRdv();
+
+  const sansMotif = await ajusterSupplement(rdv, 20, "");
+  assert.equal(sansMotif.ok, false);
+  assert.match(!sansMotif.ok ? sansMotif.error : "", /raison/i);
+
+  const tropBas = await ajusterSupplement(rdv, -rdv.prixTotal - 1, "Erreur de saisie");
+  assert.equal(tropBas.ok, false);
+
+  // Un acompte encaissé pose un plancher : descendre dessous créerait un
+  // solde négatif que rien ne sait rendre.
+  await db.rendezVous.update({ where: { id: rdv.id }, data: { acompteStatut: "PAYE", version: { increment: 1 } } });
+  const paye = (await trouverRendezVous(rdv.id))!;
+  const sousAcompte = await ajusterSupplement(paye, -(paye.prixTotal - paye.acompte) - 1, "Geste commercial");
+  assert.equal(sousAcompte.ok, false);
+  assert.match(!sousAcompte.ok ? sousAcompte.error : "", /acompte/i);
+});
+
+test("retirer le supplément ramène le total et efface la ligne", async () => {
+  const rdv = await nouveauRdv();
+  const avant = rdv.prixTotal;
+  assert.ok((await ajusterSupplement(rdv, 21, "Temps supplémentaire")).ok);
+  assert.ok((await ajusterSupplement(rdv, 0, "")).ok);
+
+  assert.equal(rdv.prixTotal, avant);
+  assert.equal(rdv.supplementMotif, null);
+  await db.rendezVous.update({
+    where: { id: rdv.id },
+    data: { statut: "TERMINE", numeroFacture: "XD-TEST-0002", paiementConfirmeAt: new Date(), version: { increment: 1 } },
+  });
+  const lignes = lignesFacture((await factureParId(rdv.id))!);
+  assert.ok(!lignes.some((l) => l.libelle === "Temps supplémentaire"));
 });

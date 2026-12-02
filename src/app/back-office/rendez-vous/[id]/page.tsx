@@ -6,6 +6,7 @@ import { getSession } from "@/lib/session";
 import { suppressionDefinitivePossible } from "@/lib/rendezVous";
 import AffectationPanel from "./AffectationPanel";
 import GestionPanel from "./GestionPanel";
+import CorrectionMontant from "./CorrectionMontant";
 import RetourArriere from "@/components/backoffice/RetourArriere";
 
 const LIBELLE_STATUT: Record<string, string> = {
@@ -127,6 +128,14 @@ export default async function RendezVousPage({
           }}
         />
         )}
+
+        <CorrectionMontant
+          rendezVousId={rendezVous.id}
+          prixTotal={rendezVous.prixTotal}
+          supplementMontant={rendezVous.supplementMontant}
+          supplementMotif={rendezVous.supplementMotif}
+          factureEmise={rendezVous.numeroFacture != null}
+        />
 
         <GestionPanel
           rendezVousId={rendezVous.id}

@@ -109,6 +109,8 @@ const CHAMPS_RDV = [
   "acompte",
   "remisePourcent",
   "remiseMontant",
+  "supplementMontant",
+  "supplementMotif",
   "fraisDeplacement",
   "distanceKm",
   "statut",

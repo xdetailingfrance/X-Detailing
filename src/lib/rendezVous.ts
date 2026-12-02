@@ -200,6 +200,60 @@ export async function changerStatut(rdv: RendezVous, statut: StatutRendezVous, t
   await historiserRdv(rdv, libelles[statut] ?? `Statut : ${statut}.`, tx);
 }
 
+/**
+ * Corrige le montant d'un rendez-vous par un supplément.
+ *
+ * Le cas réel : une prestation annoncée 99 € dure plus longtemps que prévu,
+ * le client accepte de payer 20 € de plus. L'opérateur encaissait alors 120 €
+ * au terminal, mais la facture partait à 99 € — l'écart se retrouvait dans la
+ * comptabilité sans pièce pour le justifier.
+ *
+ * Le supplément est conservé à part de prixTotal pour apparaître en ligne
+ * distincte sur la facture, et le motif est exigé : une facture corrigée sans
+ * raison écrite ne se défend ni devant un client ni devant un contrôle.
+ *
+ * Applicable aussi après la clôture : la facture est reconstruite depuis le
+ * dossier, la corriger et la réémettre produit un document juste. C'est à
+ * l'appelant de la renvoyer.
+ */
+export async function ajusterSupplement(
+  rdv: RendezVous,
+  montant: number,
+  motif: string,
+  tx: Tx = db
+): Promise<{ ok: true; ancienTotal: number } | { ok: false; error: string }> {
+  if (!Number.isFinite(montant)) return { ok: false, error: "Montant invalide." };
+  const nouveau = Math.round(montant * 100) / 100;
+  const libelle = motif.trim();
+  if (nouveau !== 0 && libelle.length < 3) {
+    return { ok: false, error: "Indiquez la raison du supplément." };
+  }
+  if (rdv.statut === "ANNULE") return { ok: false, error: "Rendez-vous annulé." };
+
+  const ancienTotal = rdv.prixTotal;
+  const total = Math.round((ancienTotal - rdv.supplementMontant + nouveau) * 100) / 100;
+  if (total <= 0) return { ok: false, error: "Le total doit rester positif." };
+  // Un acompte déjà encaissé ne se rembourse pas par une ligne de facture :
+  // laisser le total passer sous l'acompte créerait un solde négatif que rien
+  // dans le système ne sait rendre.
+  if (rdv.acompteStatut === "PAYE" && total < rdv.acompte) {
+    return { ok: false, error: `Le total ne peut pas descendre sous l'acompte déjà encaissé (${rdv.acompte} €).` };
+  }
+
+  rdv.supplementMontant = nouveau;
+  rdv.supplementMotif = nouveau === 0 ? null : libelle;
+  rdv.prixTotal = total;
+  await enregistrerRdv(rdv, tx);
+  await historiserRdv(
+    rdv,
+    nouveau === 0
+      ? `Supplément retiré — total ramené à ${total} €.`
+      : `Supplément de ${nouveau} € (${libelle}) — total porté de ${ancienTotal} € à ${total} €.`,
+    tx
+  );
+  return { ok: true, ancienTotal };
+}
+
 // Déplace le RDV et l'enregistre.
 export async function deplacerRendezVous(rdv: RendezVous, dateHeure: Date) {
   const avant = rdv.dateHeure;

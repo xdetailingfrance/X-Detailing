@@ -59,8 +59,14 @@ export function lignesFacture(facture: Facture): LigneFacture[] {
   // remise remise en place — elle a été déduite du total, elle doit
   // réapparaître en ligne pour que le client voie ce qu'on lui a accordé.
   const remise = Math.round(facture.remiseMontant * 100) / 100;
+  // Le supplément est retranché comme les options : sans cela il gonflerait
+  // la ligne de prestation, et un client comparant avec son devis verrait un
+  // tarif qu'on ne lui a jamais annoncé.
+  const supplement = Math.round(facture.supplementMontant * 100) / 100;
   const prestation =
-    Math.round((facture.prixTotal + remise - totalOptions - facture.fraisDeplacement) * 100) / 100;
+    Math.round(
+      (facture.prixTotal + remise - totalOptions - supplement - facture.fraisDeplacement) * 100
+    ) / 100;
 
   const lignes: LigneFacture[] = [
     { libelle: `${facture.pack.nom} — ${facture.categorieVehicule.toLowerCase()}`, quantite: 1, prixUnitaire: prestation, total: prestation },
@@ -73,6 +79,14 @@ export function lignesFacture(facture: Facture): LigneFacture[] {
       quantite: 1,
       prixUnitaire: -remise,
       total: -remise,
+    });
+  }
+  if (supplement !== 0) {
+    lignes.push({
+      libelle: facture.supplementMotif?.trim() || "Supplément",
+      quantite: 1,
+      prixUnitaire: supplement,
+      total: supplement,
     });
   }
   if (facture.fraisDeplacement > 0) {

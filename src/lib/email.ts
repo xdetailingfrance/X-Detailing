@@ -531,11 +531,20 @@ export async function emailFacture(rdv: RendezVous) {
       Elle reste également consultable en ligne depuis le bouton ci-dessous, avec les photos avant et après la
       prestation.
     </p>
-    <p style="margin-top:24px;padding:16px;background:#f6f4ff;border-radius:10px">
-      <strong>Votre avis compte.</strong><br />
-      Quelques mots sur Google aident beaucoup une jeune entreprise, et ne prennent qu'une minute :
-      <a href="${ENTREPRISE.avisGoogle}" style="color:#6d3cf5;font-weight:600">laisser un avis Google</a>.
-    </p>`;
+    <!-- L'appel à l'avis était un lien texte noyé dans un paragraphe : les
+         clients ne le voyaient pas, même en le cherchant sur un téléphone.
+         C'est un vrai bouton, de la taille du bouton principal. -->
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-top:28px;background:#f6f4ff;border-radius:12px">
+      <tr><td style="padding:20px;text-align:center">
+        <p style="margin:0 0 14px;font-size:16px;font-weight:600;color:#0c0c11">Votre avis compte</p>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#44444f">
+          Quelques mots sur Google aident beaucoup une jeune entreprise, et ne prennent qu'une minute.
+        </p>
+        <a href="${ENTREPRISE.avisGoogle}" style="display:inline-block;background:#ffffff;border:2px solid #7b3cff;color:#6425e0;text-decoration:none;padding:14px 28px;border-radius:999px;font-weight:600;font-size:15px">
+          ⭐ Laisser un avis Google
+        </a>
+      </td></tr>
+    </table>`;
 
   return envoyerEmail({
     destinataire: client.email,
