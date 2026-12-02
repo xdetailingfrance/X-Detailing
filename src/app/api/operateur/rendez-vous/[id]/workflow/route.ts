@@ -37,6 +37,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
    let action: ActionWorkflow;
    switch (body.type) {
+     case "ETIQUETER_PHOTO": {
+       // Renommer une photo déjà prise : l'opérateur s'aperçoit souvent
+       // après coup que l'étiquette ne décrit pas le bon cliché.
+       if (body.etape !== "avant" && body.etape !== "apres") {
+         return NextResponse.json({ error: "étape invalide" }, { status: 400 });
+       }
+       if (!ANGLES_VALIDES.includes(String(body.angle))) {
+         return NextResponse.json({ error: "photo inconnue" }, { status: 400 });
+       }
+       action = {
+         type: "ETIQUETER_PHOTO",
+         etape: body.etape,
+         angle: body.angle,
+         libelle: String(body.libelle ?? ""),
+       };
+       break;
+     }
      case "DEMARRER_ROUTE":
      case "CONFIRMER_ARRIVEE":
      case "PASSER_PHOTOS_AVANT":

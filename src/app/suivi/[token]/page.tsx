@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { rendezVousParToken } from "@/lib/workflow";
 import { rendezVousAvecRelations } from "@/lib/queries";
 import { formatParis } from "@/lib/heure";
-import { LIBELLE_ANGLE_PHOTO, type PhotoPrestation } from "@/lib/types";
+import { libellePhoto, type PhotoPrestation } from "@/lib/types";
 import SuiviTrajet from "@/components/SuiviTrajet";
 import NoteClient from "./NoteClient";
 import { ENTREPRISE } from "@/lib/entreprise";
@@ -139,11 +139,11 @@ function Galerie({
             {/* eslint-disable-next-line @next/next/no-img-element -- flux privé, pas d'optimisation possible */}
             <img
               src={`/api/photos/${rdvId}/${etape}/${photo.angle.toLowerCase()}?token=${encodeURIComponent(token)}`}
-              alt={`${LIBELLE_ANGLE_PHOTO[photo.angle]} — ${titre.toLowerCase()}`}
+              alt={`${libellePhoto(photo)} — ${titre.toLowerCase()}`}
               className="w-full rounded object-cover"
             />
             <figcaption className="text-xs text-[var(--muted)]">
-              {LIBELLE_ANGLE_PHOTO[photo.angle]}
+              {libellePhoto(photo)}
             </figcaption>
           </figure>
         ))}

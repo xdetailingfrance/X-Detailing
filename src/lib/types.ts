@@ -29,8 +29,23 @@ export type SansDecimal<T> = T extends Prisma.Decimal
         ? { [K in keyof T]: SansDecimal<T[K]> }
         : T;
 
+/**
+ * Identifiant d'emplacement, et non cadrage imposé.
+ *
+ * Les quatre valeurs étaient à l'origine quatre angles obligatoires. En
+ * pratique l'opérateur avait besoin de photographier ce qui comptait sur ce
+ * véhicule-là — un coffre, un moteur, une rayure — et se retrouvait à
+ * remplir des cases qui ne décrivaient pas ses clichés.
+ *
+ * Elles ne servent plus que de clés : quatre emplacements, un chemin de
+ * stockage stable, et c'est `libelle` qui dit ce que montre la photo. Les
+ * noms sont conservés tels quels pour que les prestations déjà en base
+ * restent lisibles sans migration de leur JSON.
+ */
 export type AnglePhoto = "AVANT" | "ARRIERE" | "COTE_GAUCHE" | "COTE_DROIT";
 export const ANGLES_PHOTO: AnglePhoto[] = ["AVANT", "ARRIERE", "COTE_GAUCHE", "COTE_DROIT"];
+
+/** Libellé proposé par défaut sur chaque emplacement. L'opérateur le remplace. */
 export const LIBELLE_ANGLE_PHOTO: Record<AnglePhoto, string> = {
   AVANT: "Avant",
   ARRIERE: "Arrière",
@@ -38,8 +53,26 @@ export const LIBELLE_ANGLE_PHOTO: Record<AnglePhoto, string> = {
   COTE_DROIT: "Côté droit",
 };
 
+/**
+ * Ce que montre la photo : la saisie de l'opérateur si elle existe, sinon le
+ * libellé proposé par défaut.
+ *
+ * Une photo sans étiquette ne prouve rien en cas de litige — on sait qu'elle
+ * a été prise, pas ce qu'elle cadre. Le repli garantit qu'il y en a toujours
+ * une, y compris sur les prestations antérieures à ce champ.
+ */
+export function libellePhoto(photo: { angle: AnglePhoto; libelle?: string | null }): string {
+  return photo.libelle?.trim() || LIBELLE_ANGLE_PHOTO[photo.angle];
+}
+
 export type PhotoPrestation = {
+  /** Emplacement, pas cadrage : voir AnglePhoto. */
   angle: AnglePhoto;
+  /**
+   * Ce que montre la photo, saisi par l'opérateur. `null` tant qu'il n'a
+   * rien écrit, et sur les prestations antérieures à ce champ.
+   */
+  libelle?: string | null;
   prise: boolean;
   prisAt: Date | null;
   /**
@@ -54,7 +87,7 @@ export type PhotoPrestation = {
 };
 
 export function photosInitiales(): PhotoPrestation[] {
-  return ANGLES_PHOTO.map((angle) => ({ angle, prise: false, prisAt: null, chemin: null }));
+  return ANGLES_PHOTO.map((angle) => ({ angle, libelle: null, prise: false, prisAt: null, chemin: null }));
 }
 
 export type EvenementHistorique = {

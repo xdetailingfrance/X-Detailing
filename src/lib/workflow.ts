@@ -6,6 +6,7 @@
 // transitions d'état côté serveur, seule source de vérité pour le statut
 // d'un rendez-vous — jamais un statut envoyé "tel quel" par le client.
 import type { AnglePhoto, ModePaiement, RendezVous } from "@/lib/types";
+import { libellePhoto } from "@/lib/types";
 import { db, enregistrerRdv, historiserRdv, versRdv } from "@/lib/db";
 import { composantesParis } from "@/lib/heure";
 
@@ -14,10 +15,11 @@ export type ActionWorkflow =
   | { type: "CONFIRMER_ARRIVEE" }
   | { type: "SIGNATURE_CONTROLE"; dataUrl: string }
   | { type: "PASSER_PHOTOS_AVANT" }
-  | { type: "PHOTO_AVANT"; angle: AnglePhoto; chemin?: string }
+  | { type: "PHOTO_AVANT"; angle: AnglePhoto; chemin?: string; libelle?: string }
   | { type: "PASSER_LAVAGE" }
   | { type: "TERMINER_LAVAGE" }
-  | { type: "PHOTO_APRES"; angle: AnglePhoto; chemin?: string }
+  | { type: "PHOTO_APRES"; angle: AnglePhoto; chemin?: string; libelle?: string }
+  | { type: "ETIQUETER_PHOTO"; etape: "avant" | "apres"; angle: AnglePhoto; libelle: string }
   | { type: "SIGNATURE_FIN"; dataUrl: string }
   | { type: "PASSER_PAIEMENT" }
   | { type: "CHOISIR_MODE_PAIEMENT"; mode: ModePaiement }
@@ -85,12 +87,31 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
         photo.prise = true;
         photo.prisAt = new Date();
         photo.chemin = action.chemin ?? null;
-        historiser(`Photo avant prise (${action.angle}).`);
+        // L'étiquette dit ce que montre le cliché. Sans elle, on sait
+        // qu'une photo existe, pas ce qu'elle cadre — et elle ne prouve rien.
+        if (action.libelle?.trim()) photo.libelle = action.libelle.trim().slice(0, 60);
+        historiser(`Photo avant prise (${libellePhoto(photo)}).`);
+        return { ok: true };
+      }
+
+      case "ETIQUETER_PHOTO": {
+        if (rdv.statut === "TERMINE" || rdv.statut === "ANNULE") {
+          return { ok: false, error: "Dossier clôturé." };
+        }
+        const liste = action.etape === "avant" ? rdv.photosAvant : rdv.photosApres;
+        const photo = liste.find((p) => p.angle === action.angle);
+        if (!photo) return { ok: false, error: "Photo inconnue." };
+        const libelle = action.libelle.trim().slice(0, 60);
+        if (libelle.length < 2) return { ok: false, error: "Étiquette trop courte." };
+        photo.libelle = libelle;
+        historiser(`Photo ${action.etape} renommée « ${libelle} ».`);
         return { ok: true };
       }
 
     case "PASSER_LAVAGE": {
       if (rdv.statut !== "PHOTOS_AVANT") return { ok: false, error: "Étape photos avant non active." };
+      // Le nombre reste exigé, le cadrage non : l'opérateur photographie ce
+      // qui compte sur ce véhicule-là, et l'étiquette dit quoi.
       if (!rdv.photosAvant.every((p) => p.prise)) return { ok: false, error: "Les 4 photos avant sont obligatoires." };
       rdv.statut = "LAVAGE";
       rdv.lavageDemarreAt = new Date();
@@ -112,7 +133,10 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
         photo.prise = true;
         photo.prisAt = new Date();
         photo.chemin = action.chemin ?? null;
-        historiser(`Photo après prise (${action.angle}).`);
+        // L'étiquette dit ce que montre le cliché. Sans elle, on sait
+        // qu'une photo existe, pas ce qu'elle cadre — et elle ne prouve rien.
+        if (action.libelle?.trim()) photo.libelle = action.libelle.trim().slice(0, 60);
+        historiser(`Photo après prise (${libellePhoto(photo)}).`);
         return { ok: true };
       }
 

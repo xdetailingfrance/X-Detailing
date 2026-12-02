@@ -34,6 +34,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const etape = String(formulaire.get("etape") ?? "");
   const angle = String(formulaire.get("angle") ?? "");
   const fichier = formulaire.get("fichier");
+  // Ce que montre le cliché, saisi par l'opérateur avant de déclencher.
+  const libelle = String(formulaire.get("libelle") ?? "");
 
   if (etape !== "avant" && etape !== "apres") {
     return NextResponse.json({ error: "étape invalide" }, { status: 400 });
@@ -53,6 +55,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       type: etape === "avant" ? "PHOTO_AVANT" : "PHOTO_APRES",
       angle: angle as AnglePhoto,
       chemin: depot.chemin,
+      libelle,
     });
     if (!resultat.ok) return NextResponse.json({ error: resultat.error }, { status: 400 });
   } catch (e) {

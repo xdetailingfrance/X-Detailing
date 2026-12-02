@@ -28,7 +28,7 @@ import { emailNouvelleReservation, emailOperateurEnRoute } from "@/lib/email";
 import { attribuerAutomatiquement, operateursCouvrant } from "@/lib/attribution";
 import { baremePour, secteurCouvrant } from "@/lib/bareme";
 import { dateParis, decalerJour, jourParis, jourSemaineParis } from "@/lib/heure";
-import { ANGLES_PHOTO } from "@/lib/types";
+import { ANGLES_PHOTO, libellePhoto } from "@/lib/types";
 import { semerCatalogue } from "../prisma/catalogue";
 import { POST as reserver } from "@/app/api/reservation/route";
 import { accepterDevis, convertirDevisEnRdv, resoudreCreneauSouhaite } from "@/lib/devis";
@@ -1179,4 +1179,50 @@ test("retirer le supplément ramène le total et efface la ligne", async () => {
   });
   const lignes = lignesFacture((await factureParId(rdv.id))!);
   assert.ok(!lignes.some((l) => l.libelle === "Temps supplémentaire"));
+});
+
+test("une photo porte l'étiquette de l'opérateur, pas un cadrage imposé", async () => {
+  // Mathieu voulait photographier le coffre et l'extérieur ; les quatre
+  // emplacements annonçaient avant / arrière / côté gauche / côté droit, et
+  // il remplissait des cases qui ne décrivaient pas ses clichés.
+  const cree = await nouveauRdv();
+  await db.rendezVous.update({
+    where: { id: cree.id },
+    data: { statut: "PHOTOS_AVANT", version: { increment: 1 } },
+  });
+  const rdv = (await trouverRendezVous(cree.id))!;
+
+  const pose = await appliquerActionWorkflow(rdv, {
+    type: "PHOTO_AVANT",
+    angle: "COTE_GAUCHE",
+    chemin: "x/y.jpg",
+    libelle: "Coffre",
+  });
+  assert.ok(pose.ok, !pose.ok ? pose.error : "");
+
+  const photo = rdv.photosAvant.find((p) => p.angle === "COTE_GAUCHE")!;
+  assert.equal(photo.libelle, "Coffre");
+  assert.equal(libellePhoto(photo), "Coffre");
+
+  // Renommage après coup : on s'aperçoit souvent ensuite que l'étiquette
+  // ne décrit pas le bon cliché.
+  assert.ok(
+    (await appliquerActionWorkflow(rdv, {
+      type: "ETIQUETER_PHOTO",
+      etape: "avant",
+      angle: "COTE_GAUCHE",
+      libelle: "Coffre ouvert",
+    })).ok
+  );
+  assert.equal(rdv.photosAvant.find((p) => p.angle === "COTE_GAUCHE")!.libelle, "Coffre ouvert");
+
+  // Sans étiquette, le libellé proposé par défaut tient lieu de repli : une
+  // photo sans aucune description ne prouverait rien.
+  const sansEtiquette = rdv.photosAvant.find((p) => p.angle === "AVANT")!;
+  assert.equal(sansEtiquette.libelle ?? null, null);
+  assert.equal(libellePhoto(sansEtiquette), "Avant");
+
+  // Le nombre reste exigé : trois photos ne débloquent pas le lavage.
+  const troisSeulement = await appliquerActionWorkflow(rdv, { type: "PASSER_LAVAGE" });
+  assert.equal(troisSeulement.ok, false);
 });

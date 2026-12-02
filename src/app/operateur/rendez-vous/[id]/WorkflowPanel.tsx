@@ -172,11 +172,14 @@ export default function WorkflowPanel({
    * Rend le message d'erreur plutôt que de le poser dans l'état global : il
    * s'affiche sous la tuile concernée, là où l'opérateur regarde.
    */
-  async function envoyerPhoto(etape: "avant" | "apres", angle: AnglePhoto, fichier: File) {
+  async function envoyerPhoto(etape: "avant" | "apres", angle: AnglePhoto, fichier: File, libelle: string) {
     const formulaire = new FormData();
     formulaire.append("etape", etape);
     formulaire.append("angle", angle);
     formulaire.append("fichier", fichier);
+    // L'étiquette part avec la photo : une photo arrivée sans elle oblige à
+    // un second aller-retour, sur un réseau de chantier souvent mauvais.
+    formulaire.append("libelle", libelle);
 
     const res = await fetch(`/api/operateur/rendez-vous/${rendezVousId}/photo`, {
       method: "POST",
@@ -188,6 +191,25 @@ export default function WorkflowPanel({
     setEtat((precedent) => ({
       ...precedent,
       statut: data.statut,
+      photosAvant: data.photosAvant,
+      photosApres: data.photosApres,
+      historique: data.historique,
+    }));
+    router.refresh();
+    return null;
+  }
+
+  /** Renomme une photo déjà envoyée. */
+  async function etiqueterPhoto(etape: "avant" | "apres", angle: AnglePhoto, libelle: string) {
+    const res = await fetch(`/api/operateur/rendez-vous/${rendezVousId}/workflow`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "ETIQUETER_PHOTO", etape, angle, libelle }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return data.error ?? "Renommage impossible.";
+    setEtat((precedent) => ({
+      ...precedent,
       photosAvant: data.photosAvant,
       photosApres: data.photosApres,
       historique: data.historique,
@@ -292,7 +314,8 @@ export default function WorkflowPanel({
             photos={etat.photosAvant}
             rdvId={rendezVousId}
             etape="avant"
-            onPhoto={(angle, fichier) => envoyerPhoto("avant", angle, fichier)}
+            onPhoto={(angle, fichier, libelle) => envoyerPhoto("avant", angle, fichier, libelle)}
+              onEtiquette={(angle, libelle) => etiqueterPhoto("avant", angle, libelle)}
             disabled={enCours}
           />
           {toutesPhotosAvant && (
@@ -326,7 +349,8 @@ export default function WorkflowPanel({
             photos={etat.photosApres}
             rdvId={rendezVousId}
             etape="apres"
-            onPhoto={(angle, fichier) => envoyerPhoto("apres", angle, fichier)}
+            onPhoto={(angle, fichier, libelle) => envoyerPhoto("apres", angle, fichier, libelle)}
+              onEtiquette={(angle, libelle) => etiqueterPhoto("apres", angle, libelle)}
             disabled={enCours}
           />
           {toutesPhotosApres && !etat.signatureFinDataUrl && (
