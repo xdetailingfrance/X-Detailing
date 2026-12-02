@@ -99,7 +99,15 @@ export async function indicateurs(f: Filtres) {
    const declareParMode = (mode: "CARTE" | "ESPECES") =>
      declares.filter((r) => r.modePaiement === mode).map((r) => r.prixTotal - acompteVerifie(r));
 
-  const caReserve = somme(rdvs.map((r) => r.prixTotal));
+  /*
+   * CA réservé = ce qui reste à réaliser.
+   *
+   * Il additionnait auparavant TOUS les rendez-vous de la période, clôturés
+   * compris : une prestation faite comptait deux fois à l'écran, une fois en
+   * réservé et une fois en réalisé, et « réservé » ne disait plus ce qu'il
+   * restait devant. Réservé + réalisé vaut désormais le total de la période.
+   */
+  const caReserve = somme(rdvs.filter((r) => r.statut !== "TERMINE").map((r) => r.prixTotal));
   const caRealise = somme(termines.map((r) => r.prixTotal));
   const encaisseVerifie = somme(rdvs.map(acompteVerifie));
   const declareEspeces = somme(declareParMode("ESPECES"));

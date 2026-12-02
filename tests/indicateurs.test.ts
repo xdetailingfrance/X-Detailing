@@ -57,8 +57,14 @@ after(async () => {
 
 test("réservé, réalisé, encaissé vérifié, déclaré et reste à recevoir", async () => {
   const k = await indicateurs({ periode: "jour" });
-  assert.equal(k.caReserve, 400);
+  // Réservé = ce qui reste à réaliser : seul le RDV 4, encore à venir. Les
+  // trois prestations clôturées comptaient auparavant dans les deux
+  // colonnes à la fois, si bien que « réservé » ne disait plus ce qu'il
+  // restait devant.
+  assert.equal(k.caReserve, 100);
   assert.equal(k.caRealise, 300);
+  // Réservé + réalisé vaut le total de la période, hors annulé.
+  assert.equal(k.caReserve + k.caRealise, 400);
   assert.equal(k.encaisseVerifie, 20); // acomptes Stripe des RDV 1 et 4
   assert.equal(k.declareEspeces, 90); // 100 − acompte payé
   assert.equal(k.declareCarte, 100);

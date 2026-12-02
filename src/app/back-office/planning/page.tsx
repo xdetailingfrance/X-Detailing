@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { dateParis, debutSemaineParis, decalerJour, formatParis, jourParis } from "@/lib/heure";
+import { HEURES_CRENEAUX } from "@/lib/disponibilites";
+import PlanningSemaine from "@/components/backoffice/PlanningSemaine";
 import { listerRendezVousAvecRelations } from "@/lib/queries";
 
 const LIBELLE_STATUT: Record<string, string> = {
@@ -82,37 +84,16 @@ export default async function PlanningPage({
       {vueJour ? (
         <ParOperateur rendezVous={rendezVous} operateurs={operateurs} />
       ) : (
-        /* Téléphone : les jours s'empilent ; ordinateur : sept colonnes. */
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-          {jours.map((j) => {
-            const duJour = rendezVous
-              .filter((r) => jourParis(r.dateHeure) === j)
-              .sort((a, b) => a.dateHeure.getTime() - b.dateHeure.getTime());
-            return (
-              <div
-                key={j}
-                className={`rounded-lg border bg-[var(--surface)] flex flex-col ${
-                  j === aujourdhui ? "border-[var(--accent)]" : "border-[var(--border)]"
-                }`}
-              >
-                <div className="px-3 py-2 border-b border-[var(--border)] text-sm">
-                  <span className="font-medium first-letter:uppercase">
-                    {formatParis(dateParis(j, "12:00"), { weekday: "short" })}
-                  </span>{" "}
-                  <span className="text-[var(--muted)]">
-                    {formatParis(dateParis(j, "12:00"), { day: "numeric", month: "short" })}
-                  </span>
-                </div>
-                <div className="flex flex-col divide-y divide-[var(--border)]">
-                  {duJour.length === 0 && <p className="px-3 py-3 text-xs text-[var(--muted)]">—</p>}
-                  {duJour.map((r) => (
-                    <Carte key={r.id} rdv={r} avecOperateur />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        /* Même grille horaire que la vue d'ensemble : deux calendriers
+           différents dans un même outil obligent à réapprendre à lire. La
+           vue par opérateur reste accessible en vue jour, elle répond à une
+           autre question — qui fait quoi. */
+        <PlanningSemaine
+          jours={jours}
+          heures={HEURES_CRENEAUX}
+          rendezVous={rendezVous}
+          aujourdhui={aujourdhui}
+        />
       )}
     </div>
   );

@@ -160,6 +160,31 @@ a {
 }
 .bo-stat {
   animation: bo-apparition 0.4s ease-out both;
+  position: relative;
+  overflow: hidden;
+}
+/* Filet violet en haut de carte : il signale une carte de chiffre sans
+   ajouter de bordure colorée, qui alourdirait une rangée de six. */
+.bo-stat::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(155, 92, 246, 0.5), transparent);
+}
+.bo-stat-lien {
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+.bo-stat-lien:hover {
+  border-color: rgba(155, 92, 246, 0.55);
+  transform: translateY(-1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bo-stat-lien:hover {
+    transform: none;
+  }
 }
 @keyframes bo-apparition {
   from {
@@ -187,3 +212,39 @@ a {
   outline-offset: 1px;
 }
 
+/* Rendez-vous posé sur la grille du planning. La teinte vient de l'état,
+   passée en variable par le composant : une bordure gauche colorée se lit
+   d'un coup d'œil là où un texte de statut demande de lire. */
+.bo-creneau {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--teinte, var(--accent));
+  background: linear-gradient(180deg, #191921, #14141c);
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+.bo-creneau:hover {
+  border-color: var(--teinte, var(--accent));
+  background: linear-gradient(180deg, #1f1f2a, #17171f);
+}
+
+/* Bouton discret du back-office : navigation de planning, bascules de vue. */
+.bo-bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  min-width: 2rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+.bo-bouton:hover {
+  border-color: rgba(155, 92, 246, 0.55);
+  background: var(--surface-2);
+}

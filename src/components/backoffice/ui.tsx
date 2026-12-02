@@ -30,8 +30,15 @@ export function Panneau({ children, className = "" }: { children: ReactNode; cla
   return <div className={`bo-panneau rounded-2xl p-4 md:p-5 ${className}`}>{children}</div>;
 }
 
-// Carte statistique. ton = « estimation » ou « indisponible » pour qu'une
-// estimation ne soit jamais lue comme un montant définitif.
+/**
+ * Carte statistique.
+ *
+ * `ton` distingue l'estimation du montant acquis : une estimation lue comme
+ * définitive est le genre d'erreur qui se découvre en fin d'exercice.
+ *
+ * `accent` est réservé au chiffre que la carte met en avant. En mettre
+ * plusieurs sur une même rangée annule l'effet : plus rien ne ressort.
+ */
 export function Stat({
   titre,
   valeur,
@@ -42,35 +49,46 @@ export function Stat({
   titre: string;
   valeur: string;
   detail?: string;
-  ton?: "normal" | "accent" | "estimation" | "indisponible";
+  ton?: "normal" | "accent" | "estimation" | "indisponible" | "positif" | "negatif";
   href?: string;
 }) {
+  const couleurValeur =
+    ton === "indisponible"
+      ? "text-[var(--muted)] text-lg md:text-lg"
+      : ton === "accent"
+        ? "text-[var(--accent-clair)]"
+        : ton === "positif"
+          ? "text-[var(--success)]"
+          : ton === "negatif"
+            ? "text-[var(--danger)]"
+            : "";
+
   const contenu = (
     <>
-      <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--muted)]">{titre}</p>
-      <p
-        className={`mt-2 text-2xl font-semibold tabular-nums md:text-[1.7rem] ${
-          ton === "indisponible" ? "text-[var(--muted)] text-lg md:text-lg" : ton === "accent" ? "text-[var(--accent-clair)]" : ""
-        }`}
-      >
+      <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--muted)] md:text-[11px]">
+        {titre}
+      </p>
+      {/* Chiffres tabulaires : sans eux les montants d'une même colonne ne
+          s'alignent pas, et une rangée d'indicateurs devient illisible. */}
+      <p className={`mt-1.5 text-xl font-semibold tabular-nums leading-tight md:mt-2 md:text-[1.6rem] ${couleurValeur}`}>
         {valeur}
       </p>
-      {detail && <p className="mt-1 text-xs text-[var(--muted)]">{detail}</p>}
+      {detail && <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">{detail}</p>}
       {ton === "estimation" && (
-        <span className="mt-2 inline-block rounded-full border border-[var(--warning)]/40 px-2 py-0.5 text-[10px]uppercase tracking-wide text-[var(--warning)]">
+        <span className="mt-2 inline-block rounded-full border border-[var(--warning)]/40 px-2 py-0.5 text-[10px] uppercase tracking-wide text-[var(--warning)]">
           Estimation
         </span>
       )}
-      </>
-    );
-    const classes = `bo-stat rounded-2xl p-4 ${href ? "transition hover:border-[var(--accent)]/60" : ""}`;
-    return href ? (
-      <a href={href} className={classes}>
-        {contenu}
-      </a>
-    ) : (
-      <div className={classes}>{contenu}</div>
-    );
+    </>
+  );
+  const classes = `bo-stat rounded-2xl p-3 md:p-4 ${href ? "bo-stat-lien" : ""}`;
+  return href ? (
+    <a href={href} className={classes}>
+      {contenu}
+    </a>
+  ) : (
+    <div className={classes}>{contenu}</div>
+  );
 }
 
 export const euros = (n: number, decimales = 0) =>

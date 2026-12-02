@@ -22,6 +22,8 @@ import {
 import { creneauxDisponibles, DELAI_MINIMUM_MINUTES } from "@/lib/disponibilites";
 import { DUREE_BLOCAGE_MINUTES, enregistrerPaiement, enregistrerPaiementDevis, libererReservation, soldeDu } from "@/lib/paiement";
 import { appliquerActionWorkflow, attribuerNumeroFacture } from "@/lib/workflow";
+import { indicateurs } from "@/lib/indicateurs";
+import { etatSimple } from "@/lib/statutLisible";
 import { appliquerAffectation, notifierAffectation } from "@/lib/rendezVous";
 import { diagnostiquerAbsenceDeCandidat, evaluerCandidats } from "@/lib/affectation";
 import { emailNouvelleReservation, emailOperateurEnRoute } from "@/lib/email";
@@ -1306,4 +1308,55 @@ test("chaque année repart à 0001", async () => {
   assert.equal(await attribuerNumeroFacture(db, new Date("2030-11-02T12:00:00Z")), "XD-2030-0002");
   // Une autre année a son propre compteur.
   assert.equal(await attribuerNumeroFacture(db, new Date("2031-01-02T12:00:00Z")), "XD-2031-0001");
+});
+
+test("terminer une prestation la fait basculer du CA réservé au CA réalisé", async () => {
+  // Terminer n'encaisse pas : le CA encaissé n'avance que lorsque le
+  // règlement est validé. Annoncer de l'argent qu'on n'a pas est la faute
+  // que cette séparation évite.
+  const rdv = await nouveauRdv();
+  const avant = await indicateurs({ periode: "mois" });
+  assert.ok(avant.caReserve >= rdv.prixTotal);
+  const encaisseAvant = avant.encaisseVerifie;
+
+  assert.ok((await appliquerActionWorkflow(rdv, { type: "TERMINER_PRESTATION" })).ok);
+  assert.equal(rdv.statut, "TERMINE");
+
+  const apres = await indicateurs({ periode: "mois" });
+  assert.equal(apres.caReserve, Math.round((avant.caReserve - rdv.prixTotal) * 100) / 100);
+  assert.equal(apres.caRealise, Math.round((avant.caRealise + rdv.prixTotal) * 100) / 100);
+  assert.equal(apres.encaisseVerifie, encaisseAvant);
+
+  // L'absence de relevé est inscrite : ces pièces protègent en cas de litige.
+  const relu = (await trouverRendezVous(rdv.id))!;
+  assert.ok(relu.historique.some((e) => e.libelle.includes("sans relevé")));
+});
+
+test("un paiement se confirme encore sur un dossier terminé d'avance", async () => {
+  // La clôture directe ne réclame pas le règlement : il faut pouvoir le
+  // valider ensuite, et c'est lui qui émet la facture.
+  const rdv = await nouveauRdv();
+  assert.ok((await appliquerActionWorkflow(rdv, { type: "TERMINER_PRESTATION" })).ok);
+  assert.equal(rdv.numeroFacture, null);
+
+  await db.rendezVous.update({ where: { id: rdv.id }, data: { modePaiement: "ESPECES", version: { increment: 1 } } });
+  const pret = (await trouverRendezVous(rdv.id))!;
+  assert.ok((await appliquerActionWorkflow(pret, { type: "CONFIRMER_PAIEMENT" })).ok);
+  assert.ok(pret.numeroFacture?.startsWith("XD-"));
+  assert.ok(pret.paiementConfirmeAt);
+
+  // Et pas deux fois.
+  const seconde = await appliquerActionWorkflow(pret, { type: "CONFIRMER_PAIEMENT" });
+  assert.equal(seconde.ok, false);
+});
+
+test("les douze statuts du workflow se lisent en quatre états", async () => {
+  // Le détail pilote l'application opérateur ; la direction veut savoir si
+  // c'est confirmé, en cours, terminé ou annulé.
+  assert.equal(etatSimple("CONFIRME"), "CONFIRME");
+  for (const s of ["EN_ROUTE", "ARRIVE", "CONTROLE", "PHOTOS_AVANT", "LAVAGE", "PHOTOS_APRES", "PAIEMENT"] as const) {
+    assert.equal(etatSimple(s), "EN_COURS", s);
+  }
+  assert.equal(etatSimple("TERMINE"), "TERMINE");
+  assert.equal(etatSimple("ANNULE"), "ANNULE");
 });

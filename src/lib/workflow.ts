@@ -24,7 +24,8 @@ export type ActionWorkflow =
   | { type: "PASSER_PAIEMENT" }
   | { type: "CHOISIR_MODE_PAIEMENT"; mode: ModePaiement }
   | { type: "ENVOYER_LIEN_PAIEMENT" }
-  | { type: "CONFIRMER_PAIEMENT" };
+  | { type: "CONFIRMER_PAIEMENT" }
+  | { type: "TERMINER_PRESTATION" };
 
 /**
  * `facturer` : la transition a clôturé le dossier et un numéro de facture
@@ -212,8 +213,38 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
       return { ok: true };
     }
 
+        /*
+         * Clôture directe depuis le back-office.
+         *
+         * Terminer n'est pas encaisser : la prestation est faite, le
+         * paiement se valide à part. Le CA réalisé bouge, le CA encaissé
+         * attend la confirmation du règlement.
+         *
+         * Elle contourne le relevé de l'application opérateur — photos
+         * avant et après, signature du client. Ces pièces protègent en cas
+         * de litige, donc leur absence est inscrite à l'historique plutôt
+         * que passée sous silence.
+         */
+        case "TERMINER_PRESTATION": {
+          if (rdv.statut === "TERMINE") return { ok: false, error: "Prestation déjà terminée." };
+          if (rdv.statut === "ANNULE") return { ok: false, error: "Rendez-vous annulé." };
+          const sansReleve = !rdv.signatureFinDataUrl || !rdv.photosApres.every((p) => p.prise);
+          rdv.statut = "TERMINE";
+          historiser(
+            sansReleve
+              ? "Prestation terminée depuis le back-office — sans relevé photo ni signature du client."
+              : "Prestation terminée depuis le back-office."
+          );
+          return { ok: true };
+        }
+
         case "CONFIRMER_PAIEMENT": {
-          if (rdv.statut !== "PAIEMENT") return { ok: false, error: "Étape de paiement non active." };
+          // Acceptée aussi sur un dossier déjà terminé : la clôture directe
+          // ne réclame pas le paiement, qui se valide ensuite.
+          if (rdv.statut !== "PAIEMENT" && rdv.statut !== "TERMINE") {
+            return { ok: false, error: "Étape de paiement non active." };
+          }
+          if (rdv.paiementConfirmeAt) return { ok: false, error: "Paiement déjà confirmé." };
           if (!rdv.modePaiement) return { ok: false, error: "Choisir un mode de paiement." };
           // Aucun lien n'est exigé : une carte peut être encaissée sur place,
           // au terminal ou en Tap to Pay. Exiger l'envoi d'un lien inutile

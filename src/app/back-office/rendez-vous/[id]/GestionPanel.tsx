@@ -97,6 +97,21 @@ export default function GestionPanel({
     router.refresh();
   }
 
+  /**
+   * Clôture la prestation sans passer par l'application opérateur.
+   *
+   * Terminer n'encaisse pas : le CA réalisé bouge, le CA encaissé attend la
+   * confirmation du règlement. C'est la distinction que la direction
+   * demandait, et elle évite d'annoncer de l'argent qu'on n'a pas.
+   */
+  async function terminer() {
+    await appeler(
+      "terminer",
+      { method: "POST" },
+      `/api/rendez-vous/${rendezVousId}/terminer`
+    );
+  }
+
   async function annuler() {
     const data = await appeler("annuler", {
       method: "PATCH",
@@ -204,6 +219,23 @@ export default function GestionPanel({
           </p>
         )}
       </div>
+
+      {!annule && statut !== "TERMINE" && (
+        <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4">
+          <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Prestation faite</p>
+          <button
+            onClick={terminer}
+            disabled={enCours !== null}
+            className="self-start rounded-md bg-[var(--success)]/15 px-4 py-2 text-sm font-medium text-[var(--success)] ring-1 ring-[var(--success)]/40 transition hover:bg-[var(--success)]/25 disabled:opacity-50"
+          >
+            {enCours === "terminer" ? "Clôture…" : "Terminer"}
+          </button>
+          <p className="text-xs text-[var(--muted)]">
+            Le montant passe du CA réservé au CA réalisé. L&apos;encaissement se confirme à part : c&apos;est lui
+            qui déclenche la facture.
+          </p>
+        </div>
+      )}
 
       {!annule && (
         <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4">
