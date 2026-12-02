@@ -1232,6 +1232,11 @@ test("une photo porte l'étiquette de l'opérateur, pas un cadrage imposé", asy
   );
   assert.equal(rdv.photosAvant.find((p) => p.angle === "COTE_GAUCHE")!.libelle, "Coffre ouvert");
 
+  // Relu depuis la base, et pas seulement présent sur l'objet en mémoire :
+  // l'étiquette était écrite mais perdue au rechargement.
+  const relu = (await trouverRendezVous(rdv.id))!;
+  assert.equal(libellePhoto(relu.photosAvant.find((p) => p.angle === "COTE_GAUCHE")!), "Coffre ouvert");
+
   // Sans étiquette, le libellé proposé par défaut tient lieu de repli : une
   // photo sans aucune description ne prouverait rien.
   const sansEtiquette = rdv.photosAvant.find((p) => p.angle === "AVANT")!;

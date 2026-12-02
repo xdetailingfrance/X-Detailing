@@ -7,6 +7,7 @@ import { suppressionDefinitivePossible } from "@/lib/rendezVous";
 import AffectationPanel from "./AffectationPanel";
 import GestionPanel from "./GestionPanel";
 import CorrectionMontant from "./CorrectionMontant";
+import ReleveIntervention from "./ReleveIntervention";
 import RetourArriere from "@/components/backoffice/RetourArriere";
 
 const LIBELLE_STATUT: Record<string, string> = {
@@ -127,6 +128,21 @@ export default async function RendezVousPage({
             geocodee: rendezVous.adresse.latitude != null && rendezVous.adresse.longitude != null,
           }}
         />
+        )}
+
+        {/* Réservé à l'encadrement, comme la route qui sert les images :
+            un commercial ou un comptable n'a rien à faire dans les photos
+            du véhicule d'un client. */}
+        {(session?.role === "OWNER" || session?.role === "RESPONSABLE") && (
+          <ReleveIntervention
+            rdvId={rendezVous.id}
+            photosAvant={rendezVous.photosAvant}
+            photosApres={rendezVous.photosApres}
+            signatureControleDataUrl={rendezVous.signatureControleDataUrl}
+            signatureControleAt={rendezVous.signatureControleAt}
+            signatureFinDataUrl={rendezVous.signatureFinDataUrl}
+            signatureFinAt={rendezVous.signatureFinAt}
+          />
         )}
 
         <CorrectionMontant

@@ -70,12 +70,16 @@ function lirePhotos(json: Prisma.JsonValue): PhotoPrestation[] {
   return json.map((p) => {
     const photo = p as {
       angle: PhotoPrestation["angle"];
+      libelle?: string | null;
       prise: boolean;
       prisAt: string | null;
       chemin?: string | null;
     };
     return {
       angle: photo.angle,
+      // L'étiquette était enregistrée mais jamais relue : l'opérateur
+      // saisissait « Coffre » et l'écran réaffichait « Côté gauche ».
+      libelle: photo.libelle ?? null,
       prise: photo.prise,
       prisAt: photo.prisAt ? new Date(photo.prisAt) : null,
       // Absent sur les prestations antérieures à la prise de vue réelle.
