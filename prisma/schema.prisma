@@ -195,6 +195,11 @@ model Operateur {
     heureDebut            String                @default("07:45")
     heureFin              String                @default("18:00")
     kangooImmatriculation String?
+    /// Faux pour l'exploitant qui réalise lui-même la prestation : une
+    /// licence ne se prélève pas sur son propre travail.
+    sousLicence           Boolean               @default(true)
+    /// Taux de commission de licence propre à cet opérateur.
+    tauxCommission        Decimal               @default(0.18) @db.Decimal(5, 4)
     createdAt             DateTime              @default(now())
     updatedAt             DateTime              @updatedAt
     rendezVous            RendezVous[]
@@ -322,6 +327,11 @@ model RendezVous {
     lienPaiementEnvoyeAt     DateTime?
     paiementConfirmeAt       DateTime?
     numeroFacture            String?               @unique
+    /// Taux de commission FIGÉ au moment de la clôture, et montant calculé
+    /// avec. Sans eux, modifier le taux recalculerait les commissions
+    /// passées et changerait les rapports d'un mois déjà clos.
+    tauxCommission           Decimal?              @db.Decimal(5, 4)
+    commissionMontant        Decimal?              @db.Decimal(10, 2)
     avoirs                   Avoir[]
     // Journal des événements du RDV : [{ horodatage, libelle }].
     historique               Json
@@ -511,4 +521,17 @@ model Avoir {
   createdAt     DateTime   @default(now())
 
   @@index([rendezVousId])
+}
+
+/// Réglages généraux de l'entreprise, une seule ligne (verrou = 1).
+///
+/// Deux lignes de réglages, ce serait deux vérités : la contrainte en base
+/// l'interdit.
+model Reglages {
+  verrou               Int      @id @default(1)
+  /// Interrupteur général : à faux, aucune commission n'est prélevée.
+  commissionActive     Boolean  @default(true)
+  /// Taux appliqué aux opérateurs qui n'en ont pas de propre.
+  tauxCommissionDefaut Decimal  @default(0.18) @db.Decimal(5, 4)
+  updatedAt            DateTime @updatedAt
 }

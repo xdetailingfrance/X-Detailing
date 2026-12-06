@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 // Dépenses fixes + coût publicitaire du mois, éditables par le OWNER — la
-// marge nette est recalculée en direct côté client (commission réseau déjà
+// marge nette est recalculée en direct côté client (commission de licence déjà
 // connue côté serveur, jamais recalculée à partir d'une valeur du client).
 export default function DepensesForm({
   depensesInitiales,
@@ -67,7 +67,7 @@ export default function DepensesForm({
 
         <div className="text-sm">
           <p>
-            Commission réseau (18 %, mois) : <strong>{commissionMois.toFixed(0)} €</strong>
+            Commission de licence (mois) : <strong>{commissionMois.toFixed(0)} €</strong>
           </p>
           <p className={margeNette >= 0 ? "text-[var(--success)]" : "text-[var(--danger)]"}>
             Marge nette estimée : <strong>{margeNette.toFixed(0)} €</strong>

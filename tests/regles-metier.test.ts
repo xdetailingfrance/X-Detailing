@@ -23,6 +23,7 @@ import { creneauxDisponibles, DELAI_MINIMUM_MINUTES } from "@/lib/disponibilites
 import { DUREE_BLOCAGE_MINUTES, enregistrerPaiement, enregistrerPaiementDevis, libererReservation, soldeDu } from "@/lib/paiement";
 import { appliquerActionWorkflow, attribuerNumero, attribuerNumeroFacture } from "@/lib/workflow";
 import { contrepasserFacture, etablirAvoir, totalAvoirs } from "@/lib/avoir";
+import { lireReglages, tauxApplicable } from "@/lib/commission";
 import { indicateurs } from "@/lib/indicateurs";
 import { etatSimple } from "@/lib/statutLisible";
 import { appliquerAffectation, notifierAffectation } from "@/lib/rendezVous";
@@ -1429,4 +1430,67 @@ test("un avoir n'existe pas sans facture", async () => {
   const sansFacture = await etablirAvoir(rdv, 10, "Geste", null);
   assert.equal(sansFacture.ok, false);
   assert.match(!sansFacture.ok ? sansFacture.error : "", /facture/i);
+});
+
+test("aucune commission sur les prestations de l'exploitant", async () => {
+  // Le taux était écrit en dur à 18 % et appliqué à TOUT LE MONDE : les
+  // prestations que le gérant réalisait lui-même étaient comptées avec une
+  // commission de licence qu'il ne doit à personne.
+  const reglages = await lireReglages();
+
+  assert.equal(tauxApplicable({ sousLicence: false, tauxCommission: 0.18 }, reglages), 0);
+  assert.equal(tauxApplicable({ sousLicence: true, tauxCommission: 0.18 }, reglages), 0.18);
+  // Un taux propre l'emporte sur le défaut.
+  assert.equal(tauxApplicable({ sousLicence: true, tauxCommission: 0.12 }, reglages), 0.12);
+  // Zéro est une valeur, pas une absence : elle ne doit pas retomber sur le défaut.
+  assert.equal(tauxApplicable({ sousLicence: true, tauxCommission: 0 }, reglages), 0);
+  // Sans opérateur rattaché, la prestation est faite en interne.
+  assert.equal(tauxApplicable(null, reglages), 0);
+  // L'interrupteur général met tout à zéro.
+  assert.equal(
+    tauxApplicable({ sousLicence: true, tauxCommission: 0.18 }, { ...reglages, commissionActive: false }),
+    0
+  );
+});
+
+test("le taux est figé à la clôture, et ne bouge plus ensuite", async () => {
+  // Sans ce gel, relever le taux demain recalculerait les commissions des
+  // mois déjà clos : une comptabilité ne se réécrit pas après coup.
+  const op = await db.operateur.create({
+    data: { prenom: "Sous", nom: "Licence", telephone: "0600000055", sousLicence: true, tauxCommission: 0.18 },
+  });
+  const cree = await nouveauRdv();
+  await db.rendezVous.update({
+    where: { id: cree.id },
+    data: { operateurId: op.id, statut: "PAIEMENT", modePaiement: "ESPECES", version: { increment: 1 } },
+  });
+  const rdv = (await trouverRendezVous(cree.id))!;
+  assert.ok((await appliquerActionWorkflow(rdv, { type: "CONFIRMER_PAIEMENT" })).ok);
+
+  const attendu = Math.round(rdv.prixTotal * 0.18 * 100) / 100;
+  assert.equal(Number(rdv.tauxCommission), 0.18);
+  assert.equal(rdv.commissionMontant, attendu);
+
+  // Le taux change : la prestation déjà close garde le sien.
+  await db.operateur.update({ where: { id: op.id }, data: { tauxCommission: 0.3 } });
+  const relu = (await trouverRendezVous(cree.id))!;
+  assert.equal(Number(relu.tauxCommission), 0.18);
+  assert.equal(relu.commissionMontant, attendu);
+});
+
+test("une prestation de l'exploitant se clôture sans commission", async () => {
+  const exploitant = await db.operateur.create({
+    data: { prenom: "Mathieu", nom: "Exploitant", telephone: "0600000056", sousLicence: false },
+  });
+  const cree = await nouveauRdv();
+  await db.rendezVous.update({
+    where: { id: cree.id },
+    data: { operateurId: exploitant.id, statut: "PAIEMENT", modePaiement: "ESPECES", version: { increment: 1 } },
+  });
+  const rdv = (await trouverRendezVous(cree.id))!;
+  assert.ok((await appliquerActionWorkflow(rdv, { type: "CONFIRMER_PAIEMENT" })).ok);
+
+  assert.equal(Number(rdv.tauxCommission), 0);
+  assert.equal(rdv.commissionMontant, 0);
+  assert.ok(rdv.historique.some((e) => e.libelle.includes("Aucune commission")));
 });

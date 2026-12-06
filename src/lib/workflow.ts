@@ -7,6 +7,7 @@
 // d'un rendez-vous — jamais un statut envoyé "tel quel" par le client.
 import type { ModePaiement, PhotoPrestation, RendezVous } from "@/lib/types";
 import { db, enregistrerRdv, historiserRdv, versRdv, type Tx } from "@/lib/db";
+import { figerCommission } from "@/lib/commission";
 import { composantesParis } from "@/lib/heure";
 
 export type ActionWorkflow =
@@ -34,7 +35,9 @@ export type ActionWorkflow =
  * une transaction, sous peine de laisser un trou quand l'enregistrement
  * échoue ensuite.
  */
-export type ResultatWorkflow = { ok: true; facturer?: boolean } | { ok: false; error: string };
+export type ResultatWorkflow =
+  | { ok: true; facturer?: boolean; cloture?: boolean }
+  | { ok: false; error: string };
 
 /** Les trois séries numérotées, chacune continue et indépendante. */
 export const SERIES = {
@@ -97,6 +100,17 @@ export async function appliquerActionWorkflow(rdv: RendezVous, action: ActionWor
     if (resultat.facturer && !rdv.numeroFacture) {
       rdv.numeroFacture = await attribuerNumeroFacture(tx);
       evenements.push(`Facture ${rdv.numeroFacture} émise.`);
+    }
+    // La commission est figée dès que la prestation est close, qu'elle soit
+    // facturée ou non : c'est le taux du jour qui compte, pas celui qu'on
+    // appliquera dans six mois.
+    if (resultat.cloture && rdv.commissionMontant == null) {
+      await figerCommission(rdv, tx);
+      evenements.push(
+        rdv.commissionMontant
+          ? `Commission de licence : ${rdv.commissionMontant} € (${Math.round(Number(rdv.tauxCommission) * 100)} %).`
+          : "Aucune commission de licence sur cette prestation."
+      );
     }
     await enregistrerRdv(rdv, tx);
   });
@@ -279,7 +293,7 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
               ? "Prestation terminée depuis le back-office — sans relevé photo ni signature du client."
               : "Prestation terminée depuis le back-office."
           );
-          return { ok: true };
+          return { ok: true, cloture: true };
         }
 
         case "CONFIRMER_PAIEMENT": {
@@ -304,7 +318,7 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
           // Le numéro est attribué par l'appelant, dans une transaction :
           // il n'est donc pas encore connu ici.
           historiser(`Paiement confirmé ${moyen} — dossier clôturé.`);
-          return { ok: true, facturer: true };
+          return { ok: true, facturer: true, cloture: true };
         }
 
         default:

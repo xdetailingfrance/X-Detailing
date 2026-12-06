@@ -5,6 +5,9 @@ import { aLaPermission } from "@/lib/permissions";
 import NouvelOperateurForm from "./NouvelOperateurForm";
 import StatutToggle from "./StatutToggle";
 import HorairesForm from "./HorairesForm";
+import CommissionForm from "./CommissionForm";
+import ReglagesCommission from "./ReglagesCommission";
+import { lireReglages } from "@/lib/commission";
 import DomicileForm from "./DomicileForm";
 import SecteursPanel from "./SecteursPanel";
 import { lireTranches } from "@/lib/deplacement";
@@ -17,6 +20,7 @@ export default async function OperateursPage() {
   if (!session || !aLaPermission(session.role, "operateurs")) redirect("/back-office");
 
   const operateurs = await db.operateur.findMany({ include: { secteur: true }, orderBy: [{ statut: "asc" }, { nom: "asc" }] });
+  const reglages = await lireReglages();
   const secteurs = await db.secteur.findMany({ include: { operateurs: true }, orderBy: { nom: "asc" } });
   const lignesSecteurs = secteurs.map((s) => ({
     id: s.id,
@@ -57,7 +61,12 @@ export default async function OperateursPage() {
                   </td>
                 </tr>
               )}
-              {operateurs.map((op) => (
+              <ReglagesCommission
+        commissionActive={reglages.commissionActive}
+        tauxCommissionDefaut={reglages.tauxCommissionDefaut}
+      />
+
+      {operateurs.map((op) => (
                 <tr key={op.id} className="border-t border-[var(--border)]">
                   <td className="px-4 py-2">
                     {op.prenom} {op.nom}
@@ -72,6 +81,12 @@ export default async function OperateursPage() {
                   </td>
                   <td className="px-4 py-2 align-top">
                     <HorairesForm operateurId={op.id} heureDebut={op.heureDebut} heureFin={op.heureFin} />
+                    <CommissionForm
+                      operateurId={op.id}
+                      sousLicence={op.sousLicence}
+                      tauxCommission={Number(op.tauxCommission)}
+                      tauxDefaut={reglages.tauxCommissionDefaut}
+                    />
                   </td>
                   <td className="px-4 py-2">{op.kangooImmatriculation ?? "—"}</td>
                   <td className="px-4 py-2">

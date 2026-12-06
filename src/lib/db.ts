@@ -157,6 +157,8 @@ const CHAMPS_RDV = [
   "lienPaiementEnvoyeAt",
   "paiementConfirmeAt",
   "numeroFacture",
+  "tauxCommission",
+  "commissionMontant",
   "noteClient",
   "noteClientAt",
   "acompteStatut",

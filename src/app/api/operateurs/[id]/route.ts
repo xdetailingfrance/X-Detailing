@@ -19,6 +19,28 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (body.statut != null && body.statut !== "ACTIF" && body.statut !== "SUSPENDU") {
     return NextResponse.json({ error: "statut invalide" }, { status: 400 });
   }
+  /*
+   * Commission de licence. Seul le gérant la règle : elle décide de ce que
+   * chaque opérateur reverse. Modifier ces valeurs ne touche aucune
+   * prestation passée, qui porte son taux figé à la clôture.
+   */
+  let commission: { sousLicence?: boolean; tauxCommission?: number } | undefined;
+  if (body.sousLicence != null || body.tauxCommission != null) {
+    if (session.role !== "OWNER") {
+      return NextResponse.json({ error: "Seule la direction règle la commission." }, { status: 403 });
+    }
+    commission = {};
+    if (typeof body.sousLicence === "boolean") commission.sousLicence = body.sousLicence;
+    if (body.tauxCommission != null) {
+      const taux = Number(body.tauxCommission);
+      // Saisi en pourcentage, stocké en fraction.
+      if (!Number.isFinite(taux) || taux < 0 || taux > 100) {
+        return NextResponse.json({ error: "Taux hors limites (0 à 100 %)." }, { status: 400 });
+      }
+      commission.tauxCommission = Math.round(taux * 100) / 10000;
+    }
+  }
+
   for (const champ of ["heureDebut", "heureFin"]) {
     if (body[champ] != null && !HEURE.test(body[champ])) return NextResponse.json({ error: `${champ} invalide (HH:mm)` }, { status: 400 });
   }
@@ -40,6 +62,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       heureFin: body.heureFin ?? undefined,
       adresseDomicile: typeof body.adresseDomicile === "string" ? body.adresseDomicile.trim() || null : undefined,
       ...(position ?? {}),
+      ...(commission ?? {}),
     },
   });
   await journaliser({ acteur: session, action: "OPERATEUR_MODIFIE", entite: "Operateur", entiteId: id, details: body });

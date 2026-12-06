@@ -4,10 +4,10 @@ import { getSession } from "@/lib/session";
 import { aLaPermission } from "@/lib/permissions";
 import { debutJourParis, debutMoisParis, debutSemaineParis, moisParis } from "@/lib/heure";
 import DepensesForm from "./DepensesForm";
+import { commissionDe, lireReglages, tauxApplicable } from "@/lib/commission";
 
 export const dynamic = "force-dynamic";
 
-const TAUX_COMMISSION = 0.18; // commission réseau X Detailing
 
 // Page strictement réservée au rôle OWNER — règle absolue n°16 du cahier
 // des charges (CA, commissions, marge jamais visibles du Commercial ou de
@@ -40,17 +40,50 @@ export default async function FinancesPage() {
   // Seuls les acomptes validés par Stripe sont comptés comme encaissés.
   const acomptesEncaissesMois = rdvMois.filter((r) => r.acompteStatut === "PAYE").reduce((total, r) => total + r.acompte, 0);
   const resteAEncaisserMois = caMois - acomptesEncaissesMois;
-  const commissionMois = caMois * TAUX_COMMISSION;
+  const reglages = await lireReglages();
+  /*
+   * La commission se lit sur chaque prestation, au taux figé lors de sa
+   * clôture — jamais recalculée au taux du jour, qui changerait les mois
+   * déjà clos. Les prestations encore ouvertes sont estimées au taux
+   * courant de leur opérateur, et l'affichage le dit.
+   */
+  const commissionMois = Math.round(
+    rdvMois.reduce((total, r) => {
+      if (r.commissionMontant != null) return total + commissionDe(r);
+      const taux = tauxApplicable(
+        r.operateur ? { sousLicence: r.operateur.sousLicence, tauxCommission: r.operateur.tauxCommission } : null,
+        reglages
+      );
+      return total + r.prixTotal * taux;
+    }, 0) * 100
+  ) / 100;
   const depenses = sansDecimal(await db.depensesMensuelles.findUnique({ where: { mois: moisParis(maintenant) }})) ?? { depenses: 0, publicite: 0 };
 
-  const parOperateur = new Map<string, { nom: string; ca: number; nb: number }>();
+  const parOperateur = new Map<
+    string,
+    { nom: string; ca: number; nb: number; commission: number; sousLicence: boolean; taux: number }
+  >();
   for (const r of rdvMois) {
     if (!r.operateurId) continue;
     const operateur = r.operateur;
     if (!operateur) continue;
-    const entree = parOperateur.get(operateur.id) ?? { nom: `${operateur.prenom} ${operateur.nom}`, ca: 0, nb: 0};
+    const entree =
+      parOperateur.get(operateur.id) ??
+      {
+        nom: `${operateur.prenom} ${operateur.nom}`,
+        ca: 0,
+        nb: 0,
+        commission: 0,
+        sousLicence: operateur.sousLicence,
+        taux: tauxApplicable(
+          { sousLicence: operateur.sousLicence, tauxCommission: operateur.tauxCommission },
+          reglages
+        ),
+      };
     entree.ca += r.prixTotal;
     entree.nb += 1;
+    // Figée si la prestation est close, estimée au taux courant sinon.
+    entree.commission += r.commissionMontant != null ? commissionDe(r) : r.prixTotal * entree.taux;
     parOperateur.set(operateur.id, entree);
   }
 
@@ -67,7 +100,14 @@ export default async function FinancesPage() {
           <Carte titre="CA réservé du jour" valeur={`${caJour.toFixed(0)} €`} />
           <Carte titre="CA réservé de la semaine" valeur={`${caSemaine.toFixed(0)} €`} />
           <Carte titre="CA réservé du mois" valeur={`${caMois.toFixed(0)} €`} />
-          <Carte titre="Commission X Detailing (18 %, mois)" valeur={`${(caMois * TAUX_COMMISSION).toFixed(0)} €`}/>
+          <Carte
+            titre={
+              reglages.commissionActive
+                ? "Commission de licence (mois)"
+                : "Commission de licence — désactivée"
+            }
+            valeur={`${commissionMois.toFixed(0)} €`}
+          />
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -84,7 +124,7 @@ export default async function FinancesPage() {
                   <th className="px-4 py-2">Opérateur</th>
                   <th className="px-4 py-2">RDV</th>
                   <th className="px-4 py-2">CA</th>
-                  <th className="px-4 py-2">Commission réseau (18 %)</th>
+                  <th className="px-4 py-2">Commission de licence</th>
                 </tr>
               </thead>
               <tbody>
@@ -102,7 +142,16 @@ export default async function FinancesPage() {
                       <td className="px-4 py-2">{o.nom}</td>
                       <td className="px-4 py-2">{o.nb}</td>
                       <td className="px-4 py-2">{o.ca.toFixed(0)} €</td>
-                      <td className="px-4 py-2">{(o.ca * TAUX_COMMISSION).toFixed(0)} €</td>
+                      <td className="px-4 py-2">
+                        {o.sousLicence ? (
+                          <>
+                            {o.commission.toFixed(0)} €{" "}
+                            <span className="text-[var(--muted)]">({Math.round(o.taux * 100)} %)</span>
+                          </>
+                        ) : (
+                          <span className="text-[var(--muted)]">— exploitant</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
               </tbody>
