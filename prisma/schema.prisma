@@ -535,3 +535,43 @@ model Reglages {
   tauxCommissionDefaut Decimal  @default(0.18) @db.Decimal(5, 4)
   updatedAt            DateTime @updatedAt
 }
+
+/// Facture reçue d'un fournisseur : produits, matériel, carburant,
+/// assurances. Contrairement aux factures clients, elle n'existe pas dans
+/// le système — le fichier est déposé puis conservé en stockage privé.
+model FactureFournisseur {
+  id          String   @id @default(cuid())
+  fournisseur String
+  /// Référence portée par la facture du fournisseur, telle quelle.
+  reference   String?
+  date        DateTime @db.Date
+  montantTtc  Decimal  @db.Decimal(10, 2)
+  categorie   String
+  chemin      String
+  nomFichier  String
+  typeMime    String
+  deposePar   String?
+  createdAt   DateTime @default(now())
+
+  @@index([date])
+}
+
+/// Trace d'un export mensuel transmis au comptable.
+///
+/// Un export reste reproductible — on en regénère un quand des pièces
+/// arrivent en retard — mais la trace du précédent demeure.
+model ExportComptable {
+  id                     String   @id @default(cuid())
+  /// Mois exporté, au format AAAA-MM.
+  mois                   String
+  /// CLIENTS, FOURNISSEURS ou TOUT.
+  perimetre              String
+  nbFacturesClients      Int      @default(0)
+  nbFacturesFournisseurs Int      @default(0)
+  totalClients           Decimal  @default(0) @db.Decimal(10, 2)
+  totalFournisseurs      Decimal  @default(0) @db.Decimal(10, 2)
+  generePar              String?
+  createdAt              DateTime @default(now())
+
+  @@index([mois])
+}

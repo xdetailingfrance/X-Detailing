@@ -72,3 +72,53 @@ export async function lirePhoto(chemin: string) {
     return null;
   }
 }
+
+/* ── Pièces comptables ──────────────────────────────────────────────────
+ *
+ * Les factures fournisseurs arrivent de l'extérieur : un PDF ou une photo
+ * du ticket. Même stockage privé que les photos de prestation — une
+ * facture porte le nom du fournisseur, des montants, parfois un IBAN.
+ */
+
+const TAILLE_MAX_PIECE = 15 * 1024 * 1024;
+const TYPES_PIECE = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"];
+
+export function cheminPieceComptable(id: string, extension: string) {
+  return `comptabilite/${id}.${extension}`;
+}
+
+export async function deposerPieceComptable(id: string, fichier: File): Promise<DepotPhoto> {
+  if (!stockagePhotosConfigure()) {
+    return { ok: false, error: "Stockage non configuré (BLOB_READ_WRITE_TOKEN)." };
+  }
+  if (fichier.size === 0) return { ok: false, error: "Fichier vide." };
+  if (fichier.size > TAILLE_MAX_PIECE) {
+    return { ok: false, error: `Fichier trop lourd (${Math.round(fichier.size / 1024 / 1024)} Mo, maximum 15 Mo).` };
+  }
+  if (!TYPES_PIECE.includes(fichier.type)) {
+    return { ok: false, error: `Format non accepté (${fichier.type || "inconnu"}). PDF ou image.` };
+  }
+
+  const extension = fichier.type === "application/pdf" ? "pdf" : fichier.type.split("/")[1] || "bin";
+  const chemin = cheminPieceComptable(id, extension);
+  await put(chemin, fichier, { access: "private", contentType: fichier.type, addRandomSuffix: false });
+  return { ok: true, chemin };
+}
+
+/**
+ * Octets d'une pièce comptable, ou null si elle a disparu du stockage.
+ *
+ * Renvoyer null plutôt que lever : une pièce manquante ne doit pas faire
+ * échouer l'export de tout un mois, elle est signalée dans le récapitulatif.
+ */
+export async function lirePieceComptable(chemin: string): Promise<Uint8Array | null> {
+  if (!stockagePhotosConfigure()) return null;
+  try {
+    const resultat = await get(chemin, { access: "private" });
+    if (!resultat?.stream) return null;
+    const reponse = new Response(resultat.stream as ReadableStream);
+    return new Uint8Array(await reponse.arrayBuffer());
+  } catch {
+    return null;
+  }
+}

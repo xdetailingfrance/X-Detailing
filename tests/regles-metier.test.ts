@@ -24,6 +24,7 @@ import { DUREE_BLOCAGE_MINUTES, enregistrerPaiement, enregistrerPaiementDevis, l
 import { appliquerActionWorkflow, attribuerNumero, attribuerNumeroFacture } from "@/lib/workflow";
 import { contrepasserFacture, etablirAvoir, totalAvoirs } from "@/lib/avoir";
 import { lireReglages, tauxApplicable } from "@/lib/commission";
+import { bornesMois, contenuDuMois, genererDossierMensuel } from "@/lib/comptabilite";
 import { indicateurs } from "@/lib/indicateurs";
 import { etatSimple } from "@/lib/statutLisible";
 import { appliquerAffectation, notifierAffectation } from "@/lib/rendezVous";
@@ -46,7 +47,7 @@ if (!/test/.test(process.env.DATABASE_URL ?? "")) {
 async function viderDonnees() {
   // Secteur en fait partie : les périmètres créés par un test fausseraient
   // l'attribution et les barèmes du suivant.
-  const tables = ["JournalAudit", "Sms", "AffectationCandidat", "RendezVousOption", "Devis", "RendezVous", "Vehicule", "Adresse", "Client", "Utilisateur", "Avoir", "Operateur", "Secteur", "Compteur"];
+  const tables = ["JournalAudit", "Sms", "AffectationCandidat", "RendezVousOption", "Devis", "RendezVous", "Vehicule", "Adresse", "Client", "Utilisateur", "Avoir", "FactureFournisseur", "ExportComptable", "Operateur", "Secteur", "Compteur"];
   await db.$executeRawUnsafe(`TRUNCATE ${tables.map(table).join(", ")} CASCADE`);
 }
 
@@ -1493,4 +1494,75 @@ test("une prestation de l'exploitant se clôture sans commission", async () => {
   assert.equal(Number(rdv.tauxCommission), 0);
   assert.equal(rdv.commissionMontant, 0);
   assert.ok(rdv.historique.some((e) => e.libelle.includes("Aucune commission")));
+});
+
+test("le dossier comptable rassemble le mois, dans l'ordre et sans doublon", async () => {
+  // Transmettre un mois demandait de télécharger les factures une par une.
+  const mois = jourParis(new Date()).slice(0, 7);
+  const op = await operateur();
+
+  // Trois factures sur le mois, créées dans le désordre.
+  for (const jour of ["15", "03", "22"]) {
+    const rdv = await nouveauRdv();
+    await db.rendezVous.update({
+      where: { id: rdv.id },
+      data: {
+        operateurId: op.id,
+        statut: "TERMINE",
+        numeroFacture: `XD-TEST-${jour}`,
+        paiementConfirmeAt: dateParis(`${mois}-${jour}`, "10:00"),
+        version: { increment: 1 },
+      },
+    });
+  }
+  // Et une hors du mois, qui ne doit pas s'y glisser.
+  const horsMois = await nouveauRdv();
+  const { debut } = bornesMois(mois);
+  await db.rendezVous.update({
+    where: { id: horsMois.id },
+    data: {
+      statut: "TERMINE",
+      numeroFacture: "XD-TEST-HORS",
+      paiementConfirmeAt: new Date(debut.getTime() - 86400000),
+      version: { increment: 1 },
+    },
+  });
+
+  const contenu = await contenuDuMois(mois);
+  assert.equal(contenu.clients.length, 3);
+  // Chronologique, quel que soit l'ordre de création.
+  assert.deepEqual(
+    contenu.clients.map((c) => c.numeroFacture),
+    ["XD-TEST-03", "XD-TEST-15", "XD-TEST-22"]
+  );
+  // Aucun doublon, et rien venu d'un autre mois.
+  assert.equal(new Set(contenu.clients.map((c) => c.numeroFacture)).size, 3);
+  assert.ok(!contenu.clients.some((c) => c.numeroFacture === "XD-TEST-HORS"));
+
+  // Le PDF s'assemble et porte les trois pièces, plus la page de garde.
+  const dossier = await genererDossierMensuel(mois, "CLIENTS");
+  assert.equal(dossier.nbClients, 3);
+  assert.equal(dossier.manquantes.length, 0);
+  // Un PDF commence par %PDF.
+  assert.equal(Buffer.from(dossier.pdf.slice(0, 4)).toString(), "%PDF");
+
+  // Le périmètre fournisseurs seul n'embarque aucune facture client.
+  const seulsFournisseurs = await genererDossierMensuel(mois, "FOURNISSEURS");
+  assert.equal(seulsFournisseurs.nbClients, 0);
+});
+
+test("une facture fournisseur sans fichier lisible est signalée, pas tue", async () => {
+  // Un export qui perd une pièce en silence est pire qu'un export qui
+  // échoue : le comptable ne saura pas qu'il lui en manque une.
+  const mois = jourParis(new Date()).slice(0, 7);
+  await db.factureFournisseur.create({
+    data: {
+      fournisseur: "Total", reference: "FA-1", date: dateParis(`${mois}-05`),
+      montantTtc: 80, categorie: "CARBURANT",
+      chemin: "comptabilite/inexistant.pdf", nomFichier: "facture.pdf", typeMime: "application/pdf",
+    },
+  });
+  const dossier = await genererDossierMensuel(mois, "FOURNISSEURS");
+  assert.equal(dossier.nbFournisseurs, 1);
+  assert.deepEqual(dossier.manquantes, ["FA-1"]);
 });
