@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { lirePhoto } from "@/lib/photos";
 import { trouverRendezVous } from "@/lib/rendezVous";
 import { getSession } from "@/lib/session";
-import { ANGLES_PHOTO, type AnglePhoto } from "@/lib/types";
 import { rendezVousParToken } from "@/lib/workflow";
 
 /**
@@ -21,13 +20,13 @@ const ROLES_AUTORISES = ["OWNER", "RESPONSABLE"];
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ id: string; etape: string; angle: string }> },
+  { params }: { params: Promise<{ id: string; etape: string; cle: string }> },
 ) {
-  const { id, etape, angle } = await params;
+  const { id, etape, cle } = await params;
   if (etape !== "avant" && etape !== "apres") return new NextResponse(null, { status: 404 });
-  if (!ANGLES_PHOTO.includes(angle.toUpperCase() as AnglePhoto)) {
-    return new NextResponse(null, { status: 404 });
-  }
+  // La clé est un identifiant de fichier : on la borne pour qu'elle ne
+  // puisse pas sortir du dossier du rendez-vous.
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(cle)) return new NextResponse(null, { status: 404 });
 
   const rdv = await trouverRendezVous(id);
   if (!rdv) return new NextResponse(null, { status: 404 });
@@ -50,7 +49,7 @@ export async function GET(
   if (!autorise) return new NextResponse(null, { status: 403 });
 
   const photos = etape === "avant" ? rdv.photosAvant : rdv.photosApres;
-  const photo = photos.find((p) => p.angle === angle.toUpperCase());
+  const photo = photos.find((p) => p.cle.toLowerCase() === cle.toLowerCase());
   if (!photo?.chemin) return new NextResponse(null, { status: 404 });
 
   const fichier = await lirePhoto(photo.chemin);

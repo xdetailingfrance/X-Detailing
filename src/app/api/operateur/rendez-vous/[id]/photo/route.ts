@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { ConflitDeVersion } from "@/lib/db";
-import { deposerPhoto, type EtapePhoto } from "@/lib/photos";
+import { deposerPhoto, type EtapePhoto, nouvelleClePhoto } from "@/lib/photos";
 import { rendezVousAvecRelations } from "@/lib/queries";
 import { trouverRendezVous } from "@/lib/rendezVous";
 import { getSession } from "@/lib/session";
-import { ANGLES_PHOTO, type AnglePhoto } from "@/lib/types";
 import { appliquerActionWorkflow } from "@/lib/workflow";
 
 /**
@@ -32,7 +31,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!formulaire) return NextResponse.json({ error: "envoi invalide" }, { status: 400 });
 
   const etape = String(formulaire.get("etape") ?? "");
-  const angle = String(formulaire.get("angle") ?? "");
   const fichier = formulaire.get("fichier");
   // Ce que montre le cliché, saisi par l'opérateur avant de déclencher.
   const libelle = String(formulaire.get("libelle") ?? "");
@@ -40,20 +38,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (etape !== "avant" && etape !== "apres") {
     return NextResponse.json({ error: "étape invalide" }, { status: 400 });
   }
-  if (!ANGLES_PHOTO.includes(angle as AnglePhoto)) {
-    return NextResponse.json({ error: "angle invalide" }, { status: 400 });
-  }
   if (!(fichier instanceof File)) {
     return NextResponse.json({ error: "photo manquante" }, { status: 400 });
   }
 
-  const depot = await deposerPhoto(rdv.id, etape as EtapePhoto, angle as AnglePhoto, fichier);
+  // La clé est générée ici : le client n'en choisit pas, donc il ne peut
+  // pas écraser la photo d'un autre dossier.
+  const cle = nouvelleClePhoto();
+  const depot = await deposerPhoto(rdv.id, etape as EtapePhoto, cle, fichier);
   if (!depot.ok) return NextResponse.json({ error: depot.error }, { status: 400 });
 
   try {
     const resultat = await appliquerActionWorkflow(rdv, {
       type: etape === "avant" ? "PHOTO_AVANT" : "PHOTO_APRES",
-      angle: angle as AnglePhoto,
+      cle,
       chemin: depot.chemin,
       libelle,
     });

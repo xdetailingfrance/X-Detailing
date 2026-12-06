@@ -127,23 +127,23 @@ function Galerie({
   rdvId: string;
   token: string;
 }) {
-  const prises = photos.filter((p) => p.prise && p.chemin);
+  const prises = photos.filter((p) => p.chemin);
   if (prises.length === 0) return null;
 
   return (
     <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">
       <p className="text-sm font-medium">{titre}</p>
       <div className="grid grid-cols-2 gap-2">
-        {prises.map((photo) => (
-          <figure key={photo.angle} className="flex flex-col gap-1">
+        {prises.map((photo, rang) => (
+          <figure key={photo.cle} className="flex flex-col gap-1">
             {/* eslint-disable-next-line @next/next/no-img-element -- flux privé, pas d'optimisation possible */}
             <img
-              src={`/api/photos/${rdvId}/${etape}/${photo.angle.toLowerCase()}?token=${encodeURIComponent(token)}`}
-              alt={`${libellePhoto(photo)} — ${titre.toLowerCase()}`}
+              src={`/api/photos/${rdvId}/${etape}/${photo.cle}?token=${encodeURIComponent(token)}`}
+              alt={`${libellePhoto(photo, rang)} — ${titre.toLowerCase()}`}
               className="w-full rounded object-cover"
             />
             <figcaption className="text-xs text-[var(--muted)]">
-              {libellePhoto(photo)}
+              {libellePhoto(photo, rang)}
             </figcaption>
           </figure>
         ))}

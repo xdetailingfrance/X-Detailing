@@ -24,34 +24,34 @@ function Galerie({
   rdvId: string;
   etape: "avant" | "apres";
 }) {
-  const prises = photos.filter((p) => p.prise && p.chemin);
+  const prises = photos.filter((p) => p.chemin);
   return (
     <div>
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
-        {titre} · {prises.length}/{photos.length}
+        {titre} · {prises.length} photo{prises.length > 1 ? "s" : ""}
       </p>
       {prises.length === 0 ? (
         <p className="mt-2 text-sm text-[var(--muted)]">Aucune photo prise.</p>
       ) : (
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {prises.map((photo) => (
-            <figure key={photo.angle} className="flex flex-col gap-1">
+          {prises.map((photo, rang) => (
+            <figure key={photo.cle} className="flex flex-col gap-1">
               {/* Ouvre l'image en grand : une rayure contestée ne se juge pas
                   sur une vignette. */}
               <a
-                href={`/api/photos/${rdvId}/${etape}/${photo.angle.toLowerCase()}`}
+                href={`/api/photos/${rdvId}/${etape}/${photo.cle}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- flux privé, pas d'optimisation possible */}
                 <img
-                  src={`/api/photos/${rdvId}/${etape}/${photo.angle.toLowerCase()}`}
-                  alt={`${libellePhoto(photo)} — ${titre.toLowerCase()}`}
+                  src={`/api/photos/${rdvId}/${etape}/${photo.cle}`}
+                  alt={`${libellePhoto(photo, rang)} — ${titre.toLowerCase()}`}
                   className="aspect-[4/3] w-full rounded-lg border border-[var(--border)] object-cover transition hover:border-[var(--accent)]"
                 />
               </a>
               <figcaption className="text-xs text-[var(--muted)]">
-                {libellePhoto(photo)}
+                {libellePhoto(photo, rang)}
                 {photo.prisAt && (
                   <span className="block tabular-nums">
                     {formatParis(photo.prisAt, { hour: "2-digit", minute: "2-digit" })}
@@ -84,8 +84,8 @@ export default function ReleveIntervention({
   signatureFinAt: Date | null;
 }) {
   const rien =
-    !photosAvant.some((p) => p.prise) &&
-    !photosApres.some((p) => p.prise) &&
+    photosAvant.length === 0 &&
+    photosApres.length === 0 &&
     !signatureControleDataUrl &&
     !signatureFinDataUrl;
 

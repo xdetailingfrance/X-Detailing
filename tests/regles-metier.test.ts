@@ -31,7 +31,7 @@ import { emailNouvelleReservation, emailOperateurEnRoute } from "@/lib/email";
 import { attribuerAutomatiquement, operateursCouvrant } from "@/lib/attribution";
 import { baremePour, secteurCouvrant } from "@/lib/bareme";
 import { dateParis, decalerJour, jourParis, jourSemaineParis } from "@/lib/heure";
-import { ANGLES_PHOTO, libellePhoto } from "@/lib/types";
+import { libellePhoto } from "@/lib/types";
 import { semerCatalogue } from "../prisma/catalogue";
 import { POST as reserver } from "@/app/api/reservation/route";
 import { accepterDevis, convertirDevisEnRdv, resoudreCreneauSouhaite } from "@/lib/devis";
@@ -212,12 +212,15 @@ test("workflow opérateur : photos et signatures obligatoires avant la clôture"
     assert.equal((await faire({ type: "PASSER_PHOTOS_AVANT" })).ok, false); // signature manquante
     assert.ok((await faire({ type: "SIGNATURE_CONTROLE", dataUrl: signature })).ok);
     assert.ok((await faire({ type: "PASSER_PHOTOS_AVANT" })).ok);
-    assert.equal((await faire({ type: "PASSER_LAVAGE" })).ok, false); // photos manquantes
-    for (const angle of ANGLES_PHOTO) assert.ok((await faire({ type: "PHOTO_AVANT", angle })).ok);
+    // Les photos ne conditionnent plus le passage : un opérateur bloqué
+    // devant un client est un problème plus certain que l'absence de preuve
+    // sur un litige éventuel.
+    for (let i = 0; i < 3; i++) {
+      assert.ok((await faire({ type: "PHOTO_AVANT", cle: `a${i}`, chemin: "x", libelle: "Coffre" })).ok);
+    }
     assert.ok((await faire({ type: "PASSER_LAVAGE" })).ok);
     assert.ok((await faire({ type: "TERMINER_LAVAGE" })).ok);
-    assert.equal((await faire({ type: "SIGNATURE_FIN", dataUrl: signature })).ok, false); // photos après manquantes
-    for (const angle of ANGLES_PHOTO) assert.ok((await faire({ type: "PHOTO_APRES", angle })).ok);
+    assert.ok((await faire({ type: "PHOTO_APRES", cle: "b0", chemin: "x" })).ok);
     assert.ok((await faire({ type: "SIGNATURE_FIN", dataUrl: signature })).ok);
     assert.ok((await faire({ type: "PASSER_PAIEMENT" })).ok);
     assert.ok((await faire({ type: "CHOISIR_MODE_PAIEMENT", mode: "CARTE" })).ok);
@@ -229,7 +232,8 @@ test("workflow opérateur : photos et signatures obligatoires avant la clôture"
   const final = (await trouverRendezVous(cree.id))!;
   assert.equal(final.statut, "TERMINE");
   assert.match(final.numeroFacture ?? "", /^XD-\d{4}-/);
-  assert.ok(final.photosAvant.every((p) => p.prise) && final.photosApres.every((p) => p.prise));
+  assert.equal(final.photosAvant.length, 3);
+  assert.equal(final.photosApres.length, 1);
 });
 
 test("décalage : la journée va jusqu'à 18h, donc le départ de 15h reste ouvert pour 3 h", async () => {
@@ -882,10 +886,10 @@ test("acompte en ligne puis solde encaissé sur place : une seule facture", asyn
       { type: "CONFIRMER_ARRIVEE" },
       { type: "SIGNATURE_CONTROLE", dataUrl: "data:image/png;base64,AAA" },
       { type: "PASSER_PHOTOS_AVANT" },
-      ...ANGLES_PHOTO.map((angle) => ({ type: "PHOTO_AVANT" as const, angle, chemin: "x" })),
+      { type: "PHOTO_AVANT" as const, cle: "av1", chemin: "x" },
       { type: "PASSER_LAVAGE" },
       { type: "TERMINER_LAVAGE" },
-      ...ANGLES_PHOTO.map((angle) => ({ type: "PHOTO_APRES" as const, angle, chemin: "x" })),
+      { type: "PHOTO_APRES" as const, cle: "ap1", chemin: "x" },
       { type: "SIGNATURE_FIN", dataUrl: "data:image/png;base64,AAA" },
       { type: "PASSER_PAIEMENT" },
       { type: "CHOISIR_MODE_PAIEMENT", mode: "CARTE" },
@@ -1198,10 +1202,10 @@ test("une correction posée par erreur se retire, et le total revient", async ()
   assert.ok(!lignes.some((l) => l.libelle === "Temps supplémentaire"));
 });
 
-test("une photo porte l'étiquette de l'opérateur, pas un cadrage imposé", async () => {
-  // Mathieu voulait photographier le coffre et l'extérieur ; les quatre
-  // emplacements annonçaient avant / arrière / côté gauche / côté droit, et
-  // il remplissait des cases qui ne décrivaient pas ses clichés.
+test("les photos sont libres : nombre, étiquette, et aucune n'est obligatoire", async () => {
+  // Trois allers-retours sur ce sujet. Mathieu voulait photographier ce qui
+  // compte sur CE véhicule — un coffre, un moteur — et pouvoir avancer même
+  // quand les photos sont impossibles.
   const cree = await nouveauRdv();
   await db.rendezVous.update({
     where: { id: cree.id },
@@ -1209,44 +1213,41 @@ test("une photo porte l'étiquette de l'opérateur, pas un cadrage imposé", asy
   });
   const rdv = (await trouverRendezVous(cree.id))!;
 
-  const pose = await appliquerActionWorkflow(rdv, {
-    type: "PHOTO_AVANT",
-    angle: "COTE_GAUCHE",
-    chemin: "x/y.jpg",
-    libelle: "Coffre",
+  // Aucune photo : l'étape passe quand même, et l'absence est consignée.
+  assert.ok((await appliquerActionWorkflow(rdv, { type: "PASSER_LAVAGE" })).ok);
+  const vide = (await trouverRendezVous(cree.id))!;
+  assert.equal(vide.photosAvant.length, 0);
+  assert.ok(vide.historique.some((e) => e.libelle.includes("sans photo avant")));
+
+  // Autant de photos qu'on veut, avec l'étiquette qu'on veut.
+  await db.rendezVous.update({
+    where: { id: cree.id },
+    data: { statut: "PHOTOS_AVANT", version: { increment: 1 } },
   });
-  assert.ok(pose.ok, !pose.ok ? pose.error : "");
+  const reprise = (await trouverRendezVous(cree.id))!;
+  for (const [cle, libelle] of [["p1", "Coffre"], ["p2", "Moteur"], ["p3", "Rayure aile"], ["p4", "Jantes"], ["p5", "Habitacle"]]) {
+    assert.ok((await appliquerActionWorkflow(reprise, { type: "PHOTO_AVANT", cle, chemin: `x/${cle}.jpg`, libelle })).ok);
+  }
+  assert.equal(reprise.photosAvant.length, 5);
+  assert.equal(libellePhoto(reprise.photosAvant[2], 2), "Rayure aile");
 
-  const photo = rdv.photosAvant.find((p) => p.angle === "COTE_GAUCHE")!;
-  assert.equal(photo.libelle, "Coffre");
-  assert.equal(libellePhoto(photo), "Coffre");
+  // Renommer après coup.
+  assert.ok((await appliquerActionWorkflow(reprise, { type: "ETIQUETER_PHOTO", etape: "avant", cle: "p3", libelle: "Rayure aile avant droite" })).ok);
 
-  // Renommage après coup : on s'aperçoit souvent ensuite que l'étiquette
-  // ne décrit pas le bon cliché.
-  assert.ok(
-    (await appliquerActionWorkflow(rdv, {
-      type: "ETIQUETER_PHOTO",
-      etape: "avant",
-      angle: "COTE_GAUCHE",
-      libelle: "Coffre ouvert",
-    })).ok
-  );
-  assert.equal(rdv.photosAvant.find((p) => p.angle === "COTE_GAUCHE")!.libelle, "Coffre ouvert");
+  // Retirer un cliché raté, sans toucher aux autres.
+  assert.ok((await appliquerActionWorkflow(reprise, { type: "SUPPRIMER_PHOTO", etape: "avant", cle: "p2" })).ok);
+  assert.equal(reprise.photosAvant.length, 4);
+  assert.ok(!reprise.photosAvant.some((p) => p.cle === "p2"));
 
-  // Relu depuis la base, et pas seulement présent sur l'objet en mémoire :
-  // l'étiquette était écrite mais perdue au rechargement.
-  const relu = (await trouverRendezVous(rdv.id))!;
-  assert.equal(libellePhoto(relu.photosAvant.find((p) => p.angle === "COTE_GAUCHE")!), "Coffre ouvert");
+  // Relu depuis la base, et pas seulement en mémoire.
+  const relu = (await trouverRendezVous(cree.id))!;
+  assert.equal(relu.photosAvant.length, 4);
+  assert.equal(relu.photosAvant.find((p) => p.cle === "p3")!.libelle, "Rayure aile avant droite");
 
-  // Sans étiquette, le libellé proposé par défaut tient lieu de repli : une
-  // photo sans aucune description ne prouverait rien.
-  const sansEtiquette = rdv.photosAvant.find((p) => p.angle === "AVANT")!;
-  assert.equal(sansEtiquette.libelle ?? null, null);
-  assert.equal(libellePhoto(sansEtiquette), "Avant");
-
-  // Le nombre reste exigé : trois photos ne débloquent pas le lavage.
-  const troisSeulement = await appliquerActionWorkflow(rdv, { type: "PASSER_LAVAGE" });
-  assert.equal(troisSeulement.ok, false);
+  // Une photo sans étiquette porte un repli numéroté : une image dont
+  // personne ne sait ce qu'elle cadre ne prouve rien.
+  assert.ok((await appliquerActionWorkflow(reprise, { type: "PHOTO_AVANT", cle: "p6", chemin: "x/p6.jpg" })).ok);
+  assert.equal(libellePhoto(reprise.photosAvant[4], 4), "Photo 5");
 });
 
 /** Amène un rendez-vous jusqu'à l'étape de paiement, prêt à être clôturé. */

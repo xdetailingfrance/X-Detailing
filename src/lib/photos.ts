@@ -1,5 +1,4 @@
 import { get, put } from "@vercel/blob";
-import type { AnglePhoto } from "@/lib/types";
 
 /**
  * Photos de prestation — dépôt et lecture.
@@ -23,8 +22,14 @@ export function stockagePhotosConfigure() {
 }
 
 /** Emplacement déterministe : un angle ne peut avoir qu'une photo par étape. */
-export function cheminPhoto(rdvId: string, etape: EtapePhoto, angle: AnglePhoto) {
-  return `rendez-vous/${rdvId}/${etape}/${angle.toLowerCase()}.jpg`;
+/** La clé n'a pas de sens métier : c'est un identifiant de fichier. */
+export function cheminPhoto(rdvId: string, etape: EtapePhoto, cle: string) {
+  return `rendez-vous/${rdvId}/${etape}/${cle.toLowerCase()}.jpg`;
+}
+
+/** Clé d'une nouvelle photo : courte, unique, sans ambiguïté d'URL. */
+export function nouvelleClePhoto() {
+  return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
 export type DepotPhoto = { ok: true; chemin: string } | { ok: false; error: string };
@@ -32,7 +37,7 @@ export type DepotPhoto = { ok: true; chemin: string } | { ok: false; error: stri
 export async function deposerPhoto(
   rdvId: string,
   etape: EtapePhoto,
-  angle: AnglePhoto,
+  cle: string,
   fichier: File,
 ): Promise<DepotPhoto> {
   if (!stockagePhotosConfigure()) {
@@ -46,7 +51,7 @@ export async function deposerPhoto(
     return { ok: false, error: `Format non accepté (${fichier.type || "inconnu"}).` };
   }
 
-  const chemin = cheminPhoto(rdvId, etape, angle);
+  const chemin = cheminPhoto(rdvId, etape, cle);
   // `addRandomSuffix: false` : reprendre une photo écrase la précédente, au
   // lieu d'accumuler des clichés orphelins que plus rien ne référence.
   await put(chemin, fichier, {

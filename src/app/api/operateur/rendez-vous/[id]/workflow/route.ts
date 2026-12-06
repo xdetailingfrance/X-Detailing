@@ -8,7 +8,6 @@ import { appliquerActionWorkflow, type ActionWorkflow } from "@/lib/workflow";
 import { creerSessionPaiementSolde, paiementEnLigneActif, soldeDu } from "@/lib/paiement";
 import { MODELES_SMS, smsAuClient } from "@/lib/sms";
 
-const ANGLES_VALIDES = ["AVANT", "ARRIERE", "COTE_GAUCHE", "COTE_DROIT"];
 const MODES_VALIDES = ["CARTE", "ESPECES"];
 
 // Pilotage du workflow verrouillé par l'opérateur assigné (ou le OWNER
@@ -43,15 +42,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
        if (body.etape !== "avant" && body.etape !== "apres") {
          return NextResponse.json({ error: "étape invalide" }, { status: 400 });
        }
-       if (!ANGLES_VALIDES.includes(String(body.angle))) {
-         return NextResponse.json({ error: "photo inconnue" }, { status: 400 });
-       }
        action = {
          type: "ETIQUETER_PHOTO",
          etape: body.etape,
-         angle: body.angle,
+         cle: String(body.cle ?? ""),
          libelle: String(body.libelle ?? ""),
        };
+       break;
+     }
+
+     case "SUPPRIMER_PHOTO": {
+       if (body.etape !== "avant" && body.etape !== "apres") {
+         return NextResponse.json({ error: "étape invalide" }, { status: 400 });
+       }
+       action = { type: "SUPPRIMER_PHOTO", etape: body.etape, cle: String(body.cle ?? "") };
        break;
      }
      case "DEMARRER_ROUTE":
@@ -71,13 +75,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
        }
        action = { type: body.type, dataUrl: body.dataUrl };
        break;
-     case "PHOTO_AVANT":
-     case "PHOTO_APRES":
-       if (!ANGLES_VALIDES.includes(body.angle)) {
-         return NextResponse.json({ error: "angle invalide" }, { status: 400 });
-          }
-          action = { type: body.type, angle: body.angle };
-          break;
+        // Les photos passent par la route dédiée, qui dépose d'abord le
+        // fichier : cocher une photo sans image n'a plus de sens depuis que
+        // la liste est libre.
+        case "PHOTO_AVANT":
+        case "PHOTO_APRES":
+          return NextResponse.json({ error: "Envoyez la photo par /photo." }, { status: 400 });
         case "CHOISIR_MODE_PAIEMENT":
           if (!MODES_VALIDES.includes(body.mode)) {
             return NextResponse.json({ error: "mode de paiement invalide" }, { status: 400 });

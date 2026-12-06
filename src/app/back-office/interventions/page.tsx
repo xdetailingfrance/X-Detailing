@@ -43,8 +43,8 @@ export default async function InterventionsPage() {
               </tr>
             )}
             {dossiers.map((r) => {
-              const avant = r.photosAvant.filter((p) => p.prise).length;
-              const apres = r.photosApres.filter((p) => p.prise).length;
+              const avant = r.photosAvant.length;
+              const apres = r.photosApres.length;
               return (
                 <tr key={r.id} className="border-t border-[var(--border)] hover:bg-white/[0.02]">
                   <td className="px-4 py-2.5">

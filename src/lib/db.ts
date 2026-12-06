@@ -67,25 +67,31 @@ export function lireAjustements(json: Prisma.JsonValue): Ajustement[] {
 
 function lirePhotos(json: Prisma.JsonValue): PhotoPrestation[] {
   if (!Array.isArray(json)) return [];
-  return json.map((p) => {
-    const photo = p as {
-      angle: PhotoPrestation["angle"];
-      libelle?: string | null;
-      prise: boolean;
-      prisAt: string | null;
-      chemin?: string | null;
-    };
-    return {
-      angle: photo.angle,
-      // L'étiquette était enregistrée mais jamais relue : l'opérateur
-      // saisissait « Coffre » et l'écran réaffichait « Côté gauche ».
-      libelle: photo.libelle ?? null,
-      prise: photo.prise,
-      prisAt: photo.prisAt ? new Date(photo.prisAt) : null,
-      // Absent sur les prestations antérieures à la prise de vue réelle.
-      chemin: photo.chemin ?? null,
-    };
-  });
+  return json
+    .map((p) => {
+      const brut = p as {
+        cle?: string;
+        angle?: string;
+        libelle?: string | null;
+        prise?: boolean;
+        prisAt?: string | null;
+        chemin?: string | null;
+      };
+      // Les dossiers antérieurs portent un « angle » et quatre emplacements
+      // dont certains vides : la clé reprend l'angle pour que leurs images
+      // restent servies, et les emplacements jamais remplis disparaissent —
+      // ce n'étaient pas des photos.
+      const cle = brut.cle ?? brut.angle;
+      if (!cle) return null;
+      if (!brut.chemin && brut.prise === false) return null;
+      return {
+        cle,
+        libelle: brut.libelle ?? null,
+        prisAt: brut.prisAt ? new Date(brut.prisAt) : null,
+        chemin: brut.chemin ?? null,
+      };
+    })
+    .filter((p): p is PhotoPrestation => p !== null);
 }
 
 type AvecJsonRdv<T> = Omit<SansDecimal<T>, "historique" | "photosAvant" | "photosApres" | "ajustements"> & {

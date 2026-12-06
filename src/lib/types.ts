@@ -30,65 +30,50 @@ export type SansDecimal<T> = T extends Prisma.Decimal
         : T;
 
 /**
- * Identifiant d'emplacement, et non cadrage imposé.
+ * Photos d'une prestation : une liste libre, pas des emplacements imposés.
  *
- * Les quatre valeurs étaient à l'origine quatre angles obligatoires. En
- * pratique l'opérateur avait besoin de photographier ce qui comptait sur ce
- * véhicule-là — un coffre, un moteur, une rayure — et se retrouvait à
- * remplir des cases qui ne décrivaient pas ses clichés.
+ * Il y avait quatre cases — avant, arrière, côté gauche, côté droit — et il
+ * fallait les quatre pour avancer. L'opérateur voulait photographier ce qui
+ * comptait sur CE véhicule-là (un coffre, une rayure, un moteur), et se
+ * retrouvait à remplir des cases qui ne décrivaient pas ses clichés. Pire :
+ * sans les quatre, l'étape ne se validait pas, et une prestation où les
+ * photos étaient impossibles restait bloquée.
  *
- * Elles ne servent plus que de clés : quatre emplacements, un chemin de
- * stockage stable, et c'est `libelle` qui dit ce que montre la photo. Les
- * noms sont conservés tels quels pour que les prestations déjà en base
- * restent lisibles sans migration de leur JSON.
+ * Désormais : autant de photos qu'on veut, l'étiquette dit ce que montre
+ * chacune, et aucune n'est exigée pour continuer. L'absence de relevé est
+ * inscrite à l'historique — c'est une information, pas un blocage.
  */
-export type AnglePhoto = "AVANT" | "ARRIERE" | "COTE_GAUCHE" | "COTE_DROIT";
-export const ANGLES_PHOTO: AnglePhoto[] = ["AVANT", "ARRIERE", "COTE_GAUCHE", "COTE_DROIT"];
-
-/** Libellé proposé par défaut sur chaque emplacement. L'opérateur le remplace. */
-export const LIBELLE_ANGLE_PHOTO: Record<AnglePhoto, string> = {
-  AVANT: "Avant",
-  ARRIERE: "Arrière",
-  COTE_GAUCHE: "Côté gauche",
-  COTE_DROIT: "Côté droit",
-};
-
-/**
- * Ce que montre la photo : la saisie de l'opérateur si elle existe, sinon le
- * libellé proposé par défaut.
- *
- * Une photo sans étiquette ne prouve rien en cas de litige — on sait qu'elle
- * a été prise, pas ce qu'elle cadre. Le repli garantit qu'il y en a toujours
- * une, y compris sur les prestations antérieures à ce champ.
- */
-export function libellePhoto(photo: { angle: AnglePhoto; libelle?: string | null }): string {
-  return photo.libelle?.trim() || LIBELLE_ANGLE_PHOTO[photo.angle];
-}
-
 export type PhotoPrestation = {
-  /** Emplacement, pas cadrage : voir AnglePhoto. */
-  angle: AnglePhoto;
   /**
-   * Ce que montre la photo, saisi par l'opérateur. `null` tant qu'il n'a
-   * rien écrit, et sur les prestations antérieures à ce champ.
+   * Clé de stockage, stable et sans signification métier. Les dossiers
+   * antérieurs utilisent leur ancien angle (AVANT, COTE_GAUCHE…) : leurs
+   * images restent servies par la même URL.
    */
-  libelle?: string | null;
-  prise: boolean;
+  cle: string;
+  /** Ce que montre la photo, saisi par l'opérateur. */
+  libelle: string | null;
   prisAt: Date | null;
   /**
    * Emplacement de l'image dans le stockage privé, jamais une URL publique :
    * ces clichés montrent une plaque d'immatriculation devant un domicile. Ils
    * ne sont servis que par une route qui vérifie l'appelant.
    *
-   * `null` sur les prestations antérieures à la prise de vue réelle : l'angle
-   * était alors coché sans qu'aucune image existe.
+   * `null` sur les prestations antérieures à la prise de vue réelle.
    */
   chemin: string | null;
 };
 
-export function photosInitiales(): PhotoPrestation[] {
-  return ANGLES_PHOTO.map((angle) => ({ angle, libelle: null, prise: false, prisAt: null, chemin: null }));
+/** Ce que montre la photo, ou un repli numéroté. */
+export function libellePhoto(photo: { libelle?: string | null }, rang = 0): string {
+  return photo.libelle?.trim() || `Photo ${rang + 1}`;
 }
+
+/** Une prestation commence sans aucune photo. */
+export function photosInitiales(): PhotoPrestation[] {
+  return [];
+}
+
+
 
 /**
  * Correction de montant décidée pendant ou après la prestation.

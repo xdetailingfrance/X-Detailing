@@ -38,7 +38,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       entiteId: id,
       details: {
         prixTotal: rdv.prixTotal,
-        avecReleve: !!rdv.signatureFinDataUrl && rdv.photosApres.every((p) => p.prise),
+        avecReleve: !!rdv.signatureFinDataUrl && rdv.photosApres.length > 0,
       },
     });
     return NextResponse.json({ statut: rdv.statut });

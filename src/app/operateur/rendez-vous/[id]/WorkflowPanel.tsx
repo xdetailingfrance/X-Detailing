@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { AnglePhoto, ModePaiement, PhotoPrestation, StatutRendezVous } from "@/lib/types";
+import type { ModePaiement, PhotoPrestation, StatutRendezVous } from "@/lib/types";
 import PartagePosition from "@/components/PartagePosition";
 import PhotoTiles from "@/components/PhotoTiles";
 import SignaturePad from "@/components/SignaturePad";
@@ -184,10 +184,9 @@ export default function WorkflowPanel({
    * Rend le message d'erreur plutôt que de le poser dans l'état global : il
    * s'affiche sous la tuile concernée, là où l'opérateur regarde.
    */
-  async function envoyerPhoto(etape: "avant" | "apres", angle: AnglePhoto, fichier: File, libelle: string) {
+  async function envoyerPhoto(etape: "avant" | "apres", fichier: File, libelle: string) {
     const formulaire = new FormData();
     formulaire.append("etape", etape);
-    formulaire.append("angle", angle);
     formulaire.append("fichier", fichier);
     // L'étiquette part avec la photo : une photo arrivée sans elle oblige à
     // un second aller-retour, sur un réseau de chantier souvent mauvais.
@@ -211,15 +210,15 @@ export default function WorkflowPanel({
     return null;
   }
 
-  /** Renomme une photo déjà envoyée. */
-  async function etiqueterPhoto(etape: "avant" | "apres", angle: AnglePhoto, libelle: string) {
+  /** Renomme ou retire une photo déjà envoyée. */
+  async function actionPhoto(corps: Record<string, unknown>) {
     const res = await fetch(`/api/operateur/rendez-vous/${rendezVousId}/workflow`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "ETIQUETER_PHOTO", etape, angle, libelle }),
+      body: JSON.stringify(corps),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return data.error ?? "Renommage impossible.";
+    if (!res.ok) return data.error ?? "Action impossible.";
     setEtat((precedent) => ({
       ...precedent,
       photosAvant: data.photosAvant,
@@ -230,8 +229,8 @@ export default function WorkflowPanel({
     return null;
   }
 
-   const toutesPhotosAvant = etat.photosAvant.every((p) => p.prise);
-   const toutesPhotosApres = etat.photosApres.every((p) => p.prise);
+   
+   
 
    return (
      <div className="flex flex-col gap-6">
@@ -326,11 +325,12 @@ export default function WorkflowPanel({
             photos={etat.photosAvant}
             rdvId={rendezVousId}
             etape="avant"
-            onPhoto={(angle, fichier, libelle) => envoyerPhoto("avant", angle, fichier, libelle)}
-              onEtiquette={(angle, libelle) => etiqueterPhoto("avant", angle, libelle)}
+            onPhoto={(fichier, libelle) => envoyerPhoto("avant", fichier, libelle)}
+              onEtiquette={(cle, libelle) => actionPhoto({ type: "ETIQUETER_PHOTO", etape: "avant", cle, libelle })}
+              onSupprimer={(cle) => actionPhoto({ type: "SUPPRIMER_PHOTO", etape: "avant", cle })}
             disabled={enCours}
           />
-          {toutesPhotosAvant && (
+          {(
             <button
               onClick={() => envoyer({ type: "PASSER_LAVAGE" })}
               disabled={enCours}
@@ -361,18 +361,19 @@ export default function WorkflowPanel({
             photos={etat.photosApres}
             rdvId={rendezVousId}
             etape="apres"
-            onPhoto={(angle, fichier, libelle) => envoyerPhoto("apres", angle, fichier, libelle)}
-              onEtiquette={(angle, libelle) => etiqueterPhoto("apres", angle, libelle)}
+            onPhoto={(fichier, libelle) => envoyerPhoto("apres", fichier, libelle)}
+              onEtiquette={(cle, libelle) => actionPhoto({ type: "ETIQUETER_PHOTO", etape: "apres", cle, libelle })}
+              onSupprimer={(cle) => actionPhoto({ type: "SUPPRIMER_PHOTO", etape: "apres", cle })}
             disabled={enCours}
           />
-          {toutesPhotosApres && !etat.signatureFinDataUrl && (
+          {!etat.signatureFinDataUrl && (
             <SignaturePad
               label="Signature du client (fin de prestation)"
               onValider={(dataUrl) => envoyer({ type: "SIGNATURE_FIN", dataUrl })}
               disabled={enCours}
             />
           )}
-          {toutesPhotosApres && etat.signatureFinDataUrl && (
+          {etat.signatureFinDataUrl && (
             <>
               <p className="text-sm text-[var(--success)]">Signature enregistrée ✅</p>
               <button
