@@ -1,6 +1,7 @@
 // Lectures avec relations, partagées par les pages et les routes.
 import type { Prisma } from "@/generated/prisma/client";
-import { db, sansDecimal, versDevis, versRdv } from "@/lib/db";
+import { db, sansDecimal, versDevis, versRdv, type Tx } from "@/lib/db";
+import { meilleurePromotion, type ReglePromotion, type TypeRemise } from "@/lib/promotions";
 
 // _count plutôt que la liste des RDV : la page clients n'a besoin que du
 // nombre, et charger les rendez-vous de cinquante fiches pour l'afficher
@@ -82,3 +83,59 @@ export async function listerDevisAvecRelations() {
 
 export type DevisComplet = NonNullable<Awaited<ReturnType<typeof devisAvecRelations>>>;
 
+// --- Promotions : les règles de calcul sont dans src/lib/promotions.ts ---
+
+function versRegle(ligne: {
+  id: string;
+  packId: string | null;
+  nom: string;
+  mention: string | null;
+  type: TypeRemise;
+  valeur: { toNumber: () => number } | number;
+  debut: Date | null;
+  fin: Date | null;
+  actif: boolean;
+}): ReglePromotion {
+  return {
+    ...ligne,
+    valeur: typeof ligne.valeur === "number" ? ligne.valeur : ligne.valeur.toNumber(),
+  };
+}
+
+/**
+ * Les promotions en cours, prêtes pour le calcul. Les opérations
+ * programmées et terminées ne sortent pas d'ici : le prix public ne doit
+ * pas dépendre d'un filtre oublié plus loin.
+ */
+export async function promotionsEnCours(tx: Tx = db, maintenant = new Date()): Promise<ReglePromotion[]> {
+  const lignes = await tx.promotion.findMany({
+    where: {
+      actif: true,
+      AND: [
+        { OR: [{ debut: null }, { debut: { lte: maintenant } }] },
+        { OR: [{ fin: null }, { fin: { gte: maintenant } }] },
+      ],
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  return lignes.map(versRegle);
+}
+
+/** Toutes les promotions, pour le back-office : l'historique se consulte. */
+export async function listerPromotions(tx: Tx = db) {
+  const lignes = await tx.promotion.findMany({
+    include: { pack: { select: { nom: true } } },
+    orderBy: [{ actif: "desc" }, { createdAt: "desc" }],
+  });
+  return lignes.map((l) => ({ ...versRegle(l), pack: l.pack?.nom ?? null }));
+}
+
+/** La promotion applicable à un tarif donné, lue en base. */
+export async function promotionApplicable(
+  packId: string,
+  prix: number,
+  tx: Tx = db,
+  maintenant = new Date()
+) {
+  return meilleurePromotion(prix, await promotionsEnCours(tx, maintenant), packId, maintenant);
+}

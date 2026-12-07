@@ -65,6 +65,12 @@ enum ModePaiement {
   ESPECES
 }
 
+/// Forme d'une promotion : un pourcentage du tarif, ou un montant retiré.
+enum TypeRemise {
+  POURCENT
+  MONTANT
+}
+
 enum StatutAcompte {
   EN_ATTENTE_PAIEMENT
   PAYE
@@ -222,6 +228,37 @@ model Pack {
   tarifs          PackTarif[]
   rendezVous      RendezVous[]
   devis           Devis[]
+  promotions      Promotion[]
+}
+
+/// Promotion appliquée au tarif d'une formule.
+///
+/// Elle porte ses dates : une opération se prépare à l'avance et s'arrête
+/// toute seule. Elle ne touche pas la grille PackTarif — le prix plein
+/// reste la référence, et c'est lui qui s'affiche barré à côté du prix
+/// remisé.
+///
+/// Les options ne sont jamais remisées : la promotion porte sur la formule
+/// annoncée, pas sur ce que le client ajoute par-dessus.
+model Promotion {
+  id        String     @id @default(cuid())
+  /// La formule concernée. Nul : toutes les formules.
+  packId    String?
+  pack      Pack?      @relation(fields: [packId], references: [id], onDelete: Cascade)
+  nom       String
+  /// Texte affiché au client. À défaut, « -20 % » ou « -30 € » est calculé.
+  mention   String?
+  type      TypeRemise
+  valeur    Decimal    @db.Decimal(10, 2)
+  /// Bornes de l'opération. Nulles : sans date de début, ou sans fin.
+  debut     DateTime?
+  fin       DateTime?
+  actif     Boolean    @default(true)
+  creePar   String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@index([packId])
 }
 
 // Grille de prix : un prix par prestation et par catégorie de véhicule.
@@ -281,6 +318,12 @@ model RendezVous {
     /// que le reconstituer par division ferait dériver la facture d'un
     /// centime : ici la somme des lignes retombe exactement sur le total.
     remiseMontant            Decimal               @default(0) @db.Decimal(10, 2)
+    /// Promotion appliquée à la réservation, FIGÉE : son nom tel qu'il était
+    /// annoncé, et le montant déduit. Sans eux, une opération terminée
+    /// disparaîtrait des factures qu'elle a pourtant remisées, et la ligne
+    /// de prestation afficherait un tarif que le client n'a jamais vu.
+    promotionNom             String?
+    promotionMontant         Decimal               @default(0) @db.Decimal(10, 2)
     /// Corrections de montant décidées pendant ou après la prestation :
     /// temps supplémentaire, prestation non réalisée, geste commercial.
     /// Une LISTE et non un champ unique — une même prestation peut porter

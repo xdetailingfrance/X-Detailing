@@ -15,6 +15,10 @@ export const RUBRIQUES: Rubrique[] = [
   { href: "/back-office/leads", libelle: "Leads Meta Ads", permission: "clients", icone: "meta", groupe: "Commercial", bientot: true },
   { href: "/back-office/clients", libelle: "Clients", permission: "clients", icone: "clients", groupe: "Commercial" },
   { href: "/back-office/devis", libelle: "Devis", permission: "devis", icone: "devis", groupe: "Commercial" },
+  // Les prix et les formules se règlent dans Paramètres ; les opérations
+  // commerciales, elles, se lancent et s'arrêtent souvent : elles méritent
+  // leur entrée.
+  { href: "/back-office/promotions", libelle: "Promotions", permission: "tarifs", icone: "marketing", groupe: "Commercial" },
   { href: "/back-office/reservations", libelle: "Réservations", permission: "planning", icone: "reservations", groupe: "Opérations" },
   { href: "/back-office/planning", libelle: "Planning", permission: "planning", icone: "planning", groupe: "Opérations" },
   { href: "/back-office/operateurs", libelle: "Opérateurs", permission: "operateurs", icone: "operateurs", groupe: "Opérations" },

@@ -150,11 +150,19 @@ export function Formules({ prestations }: { prestations: PrestationPublique[] })
         <div className="mt-10 grid gap-5 sm:grid-cols-2">
           {prestations.map((p) => {
             const prix = p.tarifs.map((t) => t.prix).filter((n) => n > 0);
+            const pleins = p.tarifs.map((t) => t.prixPlein).filter((n) => n > 0);
+            const remise = prix.length > 0 && Math.max(...pleins) > Math.max(...prix);
             return (
               <article
                 key={p.packId}
                 className="flex flex-col rounded-3xl border border-[var(--encre)]/8 px-6 py-7"
               >
+                {p.promotion && (
+                  <p className="mb-3 inline-flex w-fit items-center gap-2 rounded-full bg-[var(--violet-vif)] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white">
+                    {p.promotion.mention}
+                    <span className="font-normal tracking-normal opacity-80">{p.promotion.nom}</span>
+                  </p>
+                )}
                 <h3 className="text-lg font-semibold text-[var(--encre)]">{p.titre}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-[var(--chrome)]/70">{p.accroche}</p>
                 {p.description ? (
@@ -170,6 +178,11 @@ export function Formules({ prestations }: { prestations: PrestationPublique[] })
                       <dt className="text-xs uppercase tracking-[0.14em] text-[var(--chrome)]/50">Tarif</dt>
                       <dd className="mt-1 font-medium tabular-nums text-[var(--encre)]">
                         {Math.min(...prix)} à {Math.max(...prix)} €
+                        {remise && (
+                          <span className="ml-2 font-normal text-[var(--chrome)]/50 line-through">
+                            {Math.min(...pleins)} à {Math.max(...pleins)} €
+                          </span>
+                        )}
                       </dd>
                     </div>
                   ) : null}

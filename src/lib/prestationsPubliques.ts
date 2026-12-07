@@ -1,8 +1,9 @@
 // Prestations proposées à la réservation en ligne (page d'accueil). Les
 // prix et les options viennent TOUJOURS de la grille du back-office
 // (Packs & Tarifs) : ce fichier ne fait que les présenter.
-import { listerOptionsActives, listerPacksAvecTarifs } from "@/lib/queries";
+import { listerOptionsActives, listerPacksAvecTarifs, promotionsEnCours } from "@/lib/queries";
 import { plageDureeLisible } from "@/lib/heure";
+import { meilleurePromotion, mentionPromotion, promotionDominante } from "@/lib/promotions";
 
 export type PrestationPublique = {
   packId: string;
@@ -10,7 +11,14 @@ export type PrestationPublique = {
   accroche: string;
   description: string | null;
   duree: string;
-  tarifs: { categorie: string; prix: number }[];
+  /**
+   * `prix` est ce que le client paiera, promotion comprise ; `prixPlein`
+   * est le tarif de la grille, qui s'affiche barré quand les deux
+   * diffèrent. Ils viennent du même calcul que la réservation
+   * (src/lib/rendezVous.ts) : le prix annoncé est le prix facturé.
+   */
+  tarifs: { categorie: string; prix: number; prixPlein: number }[];
+  promotion: { nom: string; mention: string } | null;
 };
 
 export type OptionPublique = {
@@ -39,19 +47,28 @@ export function titrePrestation(packId: string, nomPack: string) {
 }
 
 export async function prestationsPubliques(): Promise<PrestationPublique[]> {
-  return (await listerPacksAvecTarifs())
+  const [packs, promos] = await Promise.all([listerPacksAvecTarifs(), promotionsEnCours()]);
+  return packs
     .filter((p) => p.tarifs.length > 0)
     .map((p) => {
       const presentation = PRESENTATION[p.id];
+      const tarifs = [...p.tarifs].sort(
+        (a, b) => ORDRE_CATEGORIES.indexOf(a.categorie) - ORDRE_CATEGORIES.indexOf(b.categorie)
+      );
+      const retenues = tarifs.map((t) => meilleurePromotion(t.prix, promos, p.id));
+      const dominante = promotionDominante(retenues);
       return {
         packId: p.id,
         titre: titrePrestation(p.id, p.nom),
         accroche: presentation?.accroche ?? p.description ?? "",
         description: p.description,
         duree: plageDureeLisible(p.dureeMinMinutes, p.dureeMaxMinutes),
-        tarifs: [...p.tarifs]
-          .sort((a, b) => ORDRE_CATEGORIES.indexOf(a.categorie) - ORDRE_CATEGORIES.indexOf(b.categorie))
-          .map((t) => ({ categorie: t.categorie, prix: t.prix })),
+        tarifs: tarifs.map((t, i) => ({
+          categorie: t.categorie,
+          prix: retenues[i]?.prix ?? t.prix,
+          prixPlein: t.prix,
+        })),
+        promotion: dominante ? { nom: dominante.nom, mention: mentionPromotion(dominante) } : null,
       };
     });
 }

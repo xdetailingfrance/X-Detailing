@@ -7,6 +7,8 @@ import { db, enregistrerRdv, genToken, historiserRdv, premierEvenement, versRdv,
 import { MODELES_SMS, smsAuClient } from "@/lib/sms";
 import { emailAffectationOperateur } from "@/lib/email";
 import { formatParis } from "@/lib/heure";
+import { mentionPromotion } from "@/lib/promotions";
+import { promotionApplicable } from "@/lib/queries";
 
 export const TAUX_ACOMPTE = 0.1; // acompte de 10 % à la réservation
 
@@ -24,12 +26,28 @@ export type Resultat<T> = { ok: true; valeur: T } | { ok: false; erreur: string 
 // (prestation + catégorie du véhicule) + options. Une option facturée à
 // l'unité (ex. par siège) apparaît dans optionIds autant de fois que la
 // quantité choisie.
+//
+// La promotion en cours est appliquée ici, et nulle part ailleurs : site
+// public, back-office, devis et assistante passent tous par cette fonction,
+// donc le prix affiché au client est celui qui sera facturé. Elle ne porte
+// que sur le tarif de la formule — les options restent à leur prix
+// (src/lib/promotions.ts).
 export async function calculerPrix(
   packId: string,
   categorie: RendezVous["categorieVehicule"],
   optionIds: string[],
   tx: Tx = db
-): Promise<Resultat<{ prixTotal: number; acompte: number; lignes: { optionId: string; prixUnitaire: number; quantite: number }[]; dureeMinMinutes: number }>> {
+): Promise<
+  Resultat<{
+    prixTotal: number;
+    /** Le même total sans promotion : c'est le prix barré. */
+    prixPlein: number;
+    acompte: number;
+    lignes: { optionId: string; prixUnitaire: number; quantite: number }[];
+    dureeMinMinutes: number;
+    promotion: { id: string; nom: string; mention: string; montant: number } | null;
+  }>
+> {
   const pack = await tx.pack.findUnique({ where: { id: packId }, include: { tarifs: true } });
   if (!pack) return { ok: false, erreur: "pack inconnu" };
   const tarif = pack.tarifs.find((t) => t.categorie === categorie);
@@ -50,9 +68,30 @@ export async function calculerPrix(
     if (ligne.quantite > max) return { ok: false, erreur: "quantité d'option invalide" };
   }
 
-  const prixTotal = Math.round((tarif.prix.toNumber() + lignes.reduce((t, l) => t + l.prixUnitaire * l.quantite,0)) * 100) / 100;
+  const tarifPlein = tarif.prix.toNumber();
+  const retenue = await promotionApplicable(packId, tarifPlein, tx);
+  const totalOptions = lignes.reduce((t, l) => t + l.prixUnitaire * l.quantite, 0);
+  const prixPlein = Math.round((tarifPlein + totalOptions) * 100) / 100;
+  const prixTotal = Math.round(((retenue?.prix ?? tarifPlein) + totalOptions) * 100) / 100;
   const acompte = Math.round(prixTotal * TAUX_ACOMPTE * 100) / 100;
-  return { ok: true, valeur: { prixTotal, acompte, lignes, dureeMinMinutes: pack.dureeMinMinutes } };
+  return {
+    ok: true,
+    valeur: {
+      prixTotal,
+      prixPlein,
+      acompte,
+      lignes,
+      dureeMinMinutes: pack.dureeMinMinutes,
+      promotion: retenue
+        ? {
+            id: retenue.promotion.id,
+            nom: retenue.promotion.nom,
+            mention: mentionPromotion(retenue.promotion),
+            montant: retenue.remise,
+          }
+        : null,
+    },
+  };
 }
 
 // Crée le RDV sans opérateur (EN_ATTENTE), prix recalculé côté serveur.
@@ -100,6 +139,8 @@ export async function creerRendezVous(
     // Le déplacement s'ajoute aux prestations, et l'acompte porte sur le tout :
     // c'est le montant que le client voit avant de payer.
     const fraisDeplacement = Math.max(0, donnees.fraisDeplacement ?? 0);
+    // La remise commerciale s'applique au prix déjà remisé par la promotion
+    // en cours : elle est consentie en plus de l'opération, pas à sa place.
     const remisePourcent = Math.min(100, Math.max(0, donnees.remisePourcent ?? 0));
     const remiseMontant = Math.round(prix.valeur.prixTotal * remisePourcent) / 100;
     const prixTotal = Math.round((prix.valeur.prixTotal - remiseMontant + fraisDeplacement) * 100) / 100;
@@ -122,6 +163,10 @@ export async function creerRendezVous(
         acompte,
         remisePourcent,
         remiseMontant,
+        // Figées : l'opération se terminera, la facture devra continuer de
+        // l'expliquer.
+        promotionNom: prix.valeur.promotion?.nom ?? null,
+        promotionMontant: prix.valeur.promotion?.montant ?? 0,
         fraisDeplacement,
         distanceKm: donnees.distanceKm ?? null,
         source: donnees.source ?? "TELEPHONE",

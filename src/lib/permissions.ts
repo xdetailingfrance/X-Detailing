@@ -42,6 +42,8 @@ const REGLES: [string, Permission][] = [
   ["/back-office/packs", "tarifs"],
   ["/api/packs", "tarifs"],
   ["/api/options", "tarifs"],
+  ["/api/promotions", "tarifs"],
+  ["/back-office/promotions", "tarifs"],
   ["/back-office/operateurs", "operateurs"],
   ["/api/operateurs", "operateurs"],
   ["/api/secteurs", "operateurs"],

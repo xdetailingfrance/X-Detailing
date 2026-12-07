@@ -25,6 +25,7 @@ import { appliquerActionWorkflow, attribuerNumero, attribuerNumeroFacture } from
 import { contrepasserFacture, etablirAvoir, totalAvoirs } from "@/lib/avoir";
 import { lireReglages, tauxApplicable } from "@/lib/commission";
 import { bornesMois, contenuDuMois, genererDossierMensuel } from "@/lib/comptabilite";
+import { meilleurePromotion, mentionPromotion, etatPromotion, type ReglePromotion } from "@/lib/promotions";
 import { indicateurs } from "@/lib/indicateurs";
 import { etatSimple } from "@/lib/statutLisible";
 import { appliquerAffectation, notifierAffectation } from "@/lib/rendezVous";
@@ -34,6 +35,7 @@ import { attribuerAutomatiquement, operateursCouvrant } from "@/lib/attribution"
 import { baremePour, secteurCouvrant } from "@/lib/bareme";
 import { dateParis, decalerJour, jourParis, jourSemaineParis } from "@/lib/heure";
 import { libellePhoto } from "@/lib/types";
+import { prestationsPubliques } from "@/lib/prestationsPubliques";
 import { semerCatalogue } from "../prisma/catalogue";
 import { POST as reserver } from "@/app/api/reservation/route";
 import { accepterDevis, convertirDevisEnRdv, resoudreCreneauSouhaite } from "@/lib/devis";
@@ -47,7 +49,7 @@ if (!/test/.test(process.env.DATABASE_URL ?? "")) {
 async function viderDonnees() {
   // Secteur en fait partie : les périmètres créés par un test fausseraient
   // l'attribution et les barèmes du suivant.
-  const tables = ["JournalAudit", "Sms", "AffectationCandidat", "RendezVousOption", "Devis", "RendezVous", "Vehicule", "Adresse", "Client", "Utilisateur", "Avoir", "FactureFournisseur", "ExportComptable", "Operateur", "Secteur", "Compteur"];
+  const tables = ["JournalAudit", "Sms", "AffectationCandidat", "RendezVousOption", "Devis", "RendezVous", "Vehicule", "Adresse", "Client", "Utilisateur", "Avoir", "FactureFournisseur", "ExportComptable", "Operateur", "Secteur", "Promotion", "Compteur"];
   await db.$executeRawUnsafe(`TRUNCATE ${tables.map(table).join(", ")} CASCADE`);
 }
 
@@ -1565,4 +1567,164 @@ test("une facture fournisseur sans fichier lisible est signalée, pas tue", asyn
   const dossier = await genererDossierMensuel(mois, "FOURNISSEURS");
   assert.equal(dossier.nbFournisseurs, 1);
   assert.deepEqual(dossier.manquantes, ["FA-1"]);
+});
+
+// --- Promotions ---------------------------------------------------------
+
+/** Une opération en base, sur une formule ou sur tout le catalogue. */
+async function promotion(donnees: {
+  packId?: string | null;
+  nom?: string;
+  type?: "POURCENT" | "MONTANT";
+  valeur: number;
+  debut?: Date | null;
+  fin?: Date | null;
+  actif?: boolean;
+}) {
+  return db.promotion.create({
+    data: {
+      packId: donnees.packId ?? null,
+      nom: donnees.nom ?? "Offre test",
+      type: donnees.type ?? "POURCENT",
+      valeur: donnees.valeur,
+      debut: donnees.debut ?? null,
+      fin: donnees.fin ?? null,
+      actif: donnees.actif ?? true,
+    },
+  });
+}
+
+const DANS_UNE_SEMAINE = () => new Date(Date.now() + 7 * 864e5);
+const IL_Y_A_UNE_SEMAINE = () => new Date(Date.now() - 7 * 864e5);
+
+test("une promotion remise la formule, et seulement elle", async () => {
+  // Remiser les options avec la formule donnerait plus que ce que
+  // l'opération annonce : « -20 % sur le lavage » ne promet rien sur le
+  // traitement du cuir.
+  await promotion({ packId: "pack-concession", valeur: 20 });
+
+  const seule = await calculerPrix("pack-concession", "BERLINE", []);
+  assert.ok(seule.ok);
+  assert.equal(seule.valeur.prixPlein, 139);
+  assert.equal(seule.valeur.prixTotal, 111.2);
+  assert.equal(seule.valeur.promotion?.montant, 27.8);
+  assert.equal(seule.valeur.promotion?.mention, "-20 %");
+  // L'acompte porte sur le prix réellement dû, pas sur le prix barré.
+  assert.equal(seule.valeur.acompte, 11.12);
+
+  const avecOption = await calculerPrix("pack-concession", "BERLINE", ["option-cuir"]);
+  assert.ok(avecOption.ok);
+  assert.equal(avecOption.valeur.prixTotal, 161.2); // 111,20 + 50 plein tarif
+  assert.equal(avecOption.valeur.prixPlein, 189);
+
+  // Une autre formule n'est pas concernée.
+  const autre = await calculerPrix("pack-concession-luxe", "BERLINE", []);
+  assert.ok(autre.ok);
+  assert.equal(autre.valeur.prixTotal, 199);
+  assert.equal(autre.valeur.promotion, null);
+});
+
+test("hors de ses dates, une promotion ne s'applique pas", async () => {
+  // Le cas qui justifie les dates : préparer une opération à l'avance sans
+  // qu'elle fuite, et ne pas avoir à penser à l'arrêter.
+  const programmee = await promotion({ valeur: 50, debut: DANS_UNE_SEMAINE() });
+  const plein = await calculerPrix("pack-concession", "BERLINE", []);
+  assert.ok(plein.ok);
+  assert.equal(plein.valeur.prixTotal, 139);
+  assert.equal(etatPromotion({ ...programmee, valeur: 50 }), "PROGRAMMEE");
+
+  await db.promotion.update({
+    where: { id: programmee.id },
+    data: { debut: IL_Y_A_UNE_SEMAINE(), fin: IL_Y_A_UNE_SEMAINE() },
+  });
+  const expire = await calculerPrix("pack-concession", "BERLINE", []);
+  assert.ok(expire.ok);
+  assert.equal(expire.valeur.prixTotal, 139);
+
+  // Dates ouvertes mais interrupteur baissé : le prix plein revient aussi.
+  await db.promotion.update({ where: { id: programmee.id }, data: { debut: null, fin: null, actif: false } });
+  const suspendue = await calculerPrix("pack-concession", "BERLINE", []);
+  assert.ok(suspendue.ok);
+  assert.equal(suspendue.valeur.prixTotal, 139);
+
+  await db.promotion.update({ where: { id: programmee.id }, data: { actif: true } });
+  const active = await calculerPrix("pack-concession", "BERLINE", []);
+  assert.ok(active.ok);
+  assert.equal(active.valeur.prixTotal, 69.5);
+});
+
+test("deux promotions applicables : la plus avantageuse, jamais le cumul", async () => {
+  // Additionner les deux remiserait 41 % sans que personne l'ait décidé.
+  await promotion({ packId: "pack-concession", nom: "Formule", valeur: 20 });
+  await promotion({ packId: null, nom: "Catalogue", type: "MONTANT", valeur: 30 });
+
+  const prix = await calculerPrix("pack-concession", "BERLINE", []);
+  assert.ok(prix.ok);
+  assert.equal(prix.valeur.prixTotal, 109); // 139 - 30, la meilleure des deux
+  assert.equal(prix.valeur.promotion?.nom, "Catalogue");
+
+  // Sur une formule plus chère, le pourcentage reprend l'avantage.
+  const luxe = await calculerPrix("pack-concession-luxe", "BERLINE", []);
+  assert.ok(luxe.ok);
+  assert.equal(luxe.valeur.prixTotal, 169); // seule la promotion du catalogue s'applique
+});
+
+test("une remise ne descend jamais sous zéro et plafonne à 100 %", async () => {
+  // Une valeur saisie de travers ne doit pas produire un prix négatif, ni
+  // une facture que l'on devrait expliquer.
+  const regle = (valeur: number, type: "POURCENT" | "MONTANT"): ReglePromotion => ({
+    id: "r",
+    packId: null,
+    nom: "Test",
+    mention: null,
+    type,
+    valeur,
+    debut: null,
+    fin: null,
+    actif: true,
+  });
+  assert.equal(meilleurePromotion(100, [regle(300, "MONTANT")], "p")?.prix, 0);
+  assert.equal(meilleurePromotion(100, [regle(150, "POURCENT")], "p")?.prix, 0);
+  assert.equal(mentionPromotion(regle(15.5, "MONTANT")), "-15,5 €");
+});
+
+test("la promotion reste sur la facture après la fin de l'opération", async () => {
+  // Sans ses champs figés, une opération terminée disparaîtrait des
+  // factures qu'elle a remisées : la ligne de prestation afficherait un
+  // tarif que le client n'a jamais vu.
+  const promo = await promotion({ packId: "pack-concession", nom: "Offre de lancement", valeur: 20 });
+  const rdv = await pretAEncaisser();
+  assert.equal(rdv.prixTotal, 111.2);
+  assert.equal(rdv.promotionNom, "Offre de lancement");
+  assert.equal(rdv.promotionMontant, 27.8);
+
+  assert.ok((await appliquerActionWorkflow(rdv, { type: "CONFIRMER_PAIEMENT" })).ok);
+  // L'opération est supprimée : la facture doit continuer de l'expliquer.
+  await db.promotion.delete({ where: { id: promo.id } });
+
+  const facture = (await factureParId(rdv.id))!;
+  const lignes = lignesFacture(facture);
+  assert.equal(lignes[0].total, 139); // la formule à son tarif plein
+  assert.equal(lignes[1].libelle, "Promotion Offre de lancement");
+  assert.equal(lignes[1].total, -27.8);
+  // La somme des lignes retombe sur le total : c'est ce qui rend la facture
+  // défendable.
+  assert.equal(Math.round(lignes.reduce((s, l) => s + l.total, 0) * 100) / 100, facture.prixTotal);
+});
+
+test("le site public annonce le prix remisé, le prix plein barré à côté", async () => {
+  // Le site et la réservation doivent dire la même chose : c'est le même
+  // calcul qui sert les deux.
+  await promotion({ packId: "pack-concession", nom: "Offre de lancement", valeur: 20 });
+  const prestations = await prestationsPubliques();
+  const concession = prestations.find((p) => p.packId === "pack-concession")!;
+  const berline = concession.tarifs.find((t) => t.categorie === "BERLINE")!;
+  assert.equal(berline.prixPlein, 139);
+  assert.equal(berline.prix, 111.2);
+  assert.equal(concession.promotion?.mention, "-20 %");
+  assert.equal(concession.promotion?.nom, "Offre de lancement");
+
+  const luxe = prestations.find((p) => p.packId === "pack-concession-luxe")!;
+  assert.equal(luxe.promotion, null);
+  assert.equal(luxe.tarifs.every((t) => t.prix === t.prixPlein), true);
 });

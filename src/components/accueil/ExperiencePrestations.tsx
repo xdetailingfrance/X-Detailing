@@ -200,6 +200,13 @@ function CartePrestation({
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const prix = prestation.tarifs.map((t) => t.prix);
+  // Le barré se calcule sur le même gabarit que le prix annoncé — le moins
+  // cher — sinon on afficherait « 129 € au lieu de 189 € » en comparant
+  // deux véhicules différents.
+  const moinsCher = prestation.tarifs.reduce<{ prix: number; prixPlein: number } | null>(
+    (bas, t) => (bas === null || t.prix < bas.prix ? t : bas),
+    null
+  );
   return (
     <button
       ref={ref}
@@ -218,7 +225,13 @@ function CartePrestation({
       <span className="carte-lumiere" aria-hidden="true" />
       <span className="relative flex h-full flex-col justify-between gap-10 p-6 sm:p-8">
         <span>
-          <span className="text-[11px] font-semibold uppercase tracking-[0.35em] text-[var(--violet-vif)]">
+          {prestation.promotion && (
+            <span className="mb-3 inline-flex items-center gap-2 rounded-full bg-[var(--violet-vif)] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white">
+              {prestation.promotion.mention}
+              <span className="font-normal tracking-normal opacity-80">{prestation.promotion.nom}</span>
+            </span>
+          )}
+          <span className="block text-[11px] font-semibold uppercase tracking-[0.35em] text-[var(--violet-vif)]">
             {prestation.duree}
           </span>
           <span className="mt-3 block text-2xl font-semibold uppercase tracking-[0.06em] text-[var(--encre)] sm:text-3xl">
@@ -227,10 +240,15 @@ function CartePrestation({
           <span className="mt-3 block max-w-sm text-sm leading-relaxed text-[var(--chrome)]/65">{prestation.accroche}</span>
         </span>
         <span className="flex items-end justify-between gap-4">
-          {prix.length > 0 && (
+          {prix.length > 0 && moinsCher && (
             <span className="text-sm text-[var(--chrome)]/65">
               à partir de
               <span className="block text-4xl font-semibold text-[var(--encre)]">{euros(Math.min(...prix))}</span>
+              {moinsCher.prix < moinsCher.prixPlein && (
+                <span className="mt-1 block text-sm text-[var(--chrome)]/55 line-through">
+                  {euros(moinsCher.prixPlein)}
+                </span>
+              )}
             </span>
           )}
           <span className="carte-cta">Réserver →</span>
@@ -413,7 +431,12 @@ function Parcours({
                       <span className="block font-semibold text-[var(--encre)]">{CATEGORIES[t.categorie]?.libelle?? t.categorie}</span>
                       <span className="block text-xs text-[var(--chrome)]/60">{CATEGORIES[t.categorie]?.exemple}</span>
                     </span>
-                    <span className="text-lg font-semibold text-[var(--encre)]">{euros(t.prix)}</span>
+                    <span className="flex flex-col items-end leading-tight">
+                      <span className="text-lg font-semibold text-[var(--encre)]">{euros(t.prix)}</span>
+                      {t.prix < t.prixPlein && (
+                        <span className="text-xs text-[var(--chrome)]/55 line-through">{euros(t.prixPlein)}</span>
+                      )}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -664,7 +687,7 @@ function Recapitulatif({
   compact,
 }: {
   prestation: PrestationPublique;
-  tarif: { categorie: string; prix: number };
+  tarif: { categorie: string; prix: number; prixPlein: number };
   options: (OptionPublique & { quantite: number })[];
   total: number;
   /**
@@ -685,8 +708,16 @@ function Recapitulatif({
           <span>
             {prestation.titre} · {CATEGORIES[tarif.categorie]?.libelle ?? tarif.categorie}
           </span>
-          <span className="text-[var(--encre)]">{euros(tarif.prix)}</span>
+          <span className="text-[var(--encre)]">{euros(tarif.prixPlein)}</span>
         </li>
+        {/* La remise apparaît en ligne, exactement comme sur la facture : un
+            total déjà net ne montre pas au client ce qu'il a économisé. */}
+        {tarif.prix < tarif.prixPlein && (
+          <li className="pr-recap-option flex justify-between gap-4">
+            <span>Promotion{prestation.promotion ? ` ${prestation.promotion.nom}` : ""}</span>
+            <span className="text-[var(--violet-vif)]">− {euros(tarif.prixPlein - tarif.prix)}</span>
+          </li>
+        )}
         {options.map((o) => (
           <li key={o.id} className="pr-recap-option flex justify-between gap-4">
             <span>

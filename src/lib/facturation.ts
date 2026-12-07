@@ -61,19 +61,33 @@ export function lignesFacture(facture: Facture): LigneFacture[] {
   // remise remise en place — elle a été déduite du total, elle doit
   // réapparaître en ligne pour que le client voie ce qu'on lui a accordé.
   const remise = Math.round(facture.remiseMontant * 100) / 100;
+  // Même raison pour la promotion : elle a été déduite du tarif, elle doit
+  // réapparaître en ligne. Sinon la facture annonce un prix de formule que
+  // le client n'a jamais vu nulle part, et l'opération qui l'a remisé
+  // devient invisible le jour où elle se termine.
+  const promotion = Math.round(facture.promotionMontant * 100) / 100;
   // Les corrections sont retranchées comme les options : sans cela elles
   // gonfleraient la ligne de prestation, et un client comparant avec son
   // devis verrait un tarif qu'on ne lui a jamais annoncé.
   const ajustements = Math.round(facture.ajustements.reduce((s, a) => s + a.montant, 0) * 100) / 100;
   const prestation =
     Math.round(
-      (facture.prixTotal + remise - totalOptions - ajustements - facture.fraisDeplacement) * 100
+      (facture.prixTotal + remise + promotion - totalOptions - ajustements - facture.fraisDeplacement) * 100
     ) / 100;
 
   const lignes: LigneFacture[] = [
     { libelle: `${facture.pack.nom} — ${facture.categorieVehicule.toLowerCase()}`, quantite: 1, prixUnitaire: prestation, total: prestation },
-    ...options,
   ];
+  // Juste après la prestation, parce que c'est son tarif qu'elle remise.
+  if (promotion > 0) {
+    lignes.push({
+      libelle: `Promotion ${facture.promotionNom ?? ""}`.trim(),
+      quantite: 1,
+      prixUnitaire: -promotion,
+      total: -promotion,
+    });
+  }
+  lignes.push(...options);
   if (remise > 0) {
     const pourcent = Number(facture.remisePourcent);
     lignes.push({

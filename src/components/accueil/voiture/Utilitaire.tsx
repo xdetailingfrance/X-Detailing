@@ -7,7 +7,7 @@ import contour from "../contour-x.json";
 // roule (classe .roule, voir utilitaire.css).
 
 const CAISSE =
-  "M70 330 C60 300 62 272 80 257 C110 242 160 234 212 228 C246 196 278 162 314 136 C334 116 362 102 400 100 L89898 C924 98 940 112 942 136 L948 330 C948 345 940 352 925 352 L822 352 C818 310 793 290 760 290 C727 290 702 310 698 352 L292 352 C288 310 263 290 230 290 C197 290 172 310 168 352 L90 352 C78 350 72 342 70 330 Z";
+  "M70 330 C60 300 62 272 80 257 C110 242 160 234 212 228 C246 196 278 162 314 136 C334 116 362 102 400 100 L898 98 C924 98 940 112 942 136 L948 330 C948 345 940 352 925 352 L822 352 C818 310 793 290 760 290 C727 290 702 310 698 352 L292 352 C288 310 263 290 230 290 C197 290 172 310 168 352 L90 352 C78 350 72 342 70 330 Z";
 const VITRE_AVANT = "M262 214 L304 150 C322 126 346 114 384 112 L466 112 L466 214 Z";
 const PARE_BRISE = "M214 226 C246 196 276 166 300 148 L262 214 Z";
 
@@ -19,7 +19,7 @@ function Roue({ cx }: { cx: number }) {
       <g className="utilitaire-jante" style={{ transformOrigin: `${cx}px 352px` }}>
         <circle cx={cx} cy={352} r={36} fill="url(#utilitaire-jante)" />
         {[0, 60, 120, 180, 240, 300].map((a) => (
-          <rect key={a} x={cx - 3} y={320} width={6} height={30} rx={2} fill="#0c0b10" transform={`rotate(${a}${cx} 352)`} />
+          <rect key={a} x={cx - 3} y={320} width={6} height={30} rx={2} fill="#0c0b10" transform={`rotate(${a} ${cx} 352)`} />
         ))}
         <circle cx={cx} cy={352} r={7} fill="#1a1820" stroke="#9b5cf6" strokeOpacity={0.6} strokeWidth={1.5} />
       </g>
