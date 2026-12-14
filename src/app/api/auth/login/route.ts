@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { journaliser } from "@/lib/audit";
+import { echecsRecents, journaliser } from "@/lib/audit";
 import { DUREE_COOKIE_SECONDES, SESSION_COOKIE, signerSession, verifierMotDePasse } from "@/lib/auth";
 
 // Ne renvoie jamais d'information permettant de distinguer "compte inconnu"
@@ -14,8 +14,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Identifiants requis" }, { status: 400 });
     }
 
+    /*
+     * Limitation des tentatives.
+     *
+     * Cinq échecs en un quart d'heure ferment la porte pour cette adresse :
+     * sans cela, un mot de passe se trouve par essais successifs, et
+     * l'Espace Pro ouvre des comptes à des sociétés entières.
+     *
+     * Le blocage porte sur l'adresse et non sur l'IP — une IP partagée
+     * bloquerait des innocents, et une IP changeante ne bloquerait rien.
+     */
+    if ((await echecsRecents(email)) >= 5) {
+      return NextResponse.json(
+        { error: "Trop de tentatives. Réessayez dans quelques minutes." },
+        { status: 429 }
+      );
+    }
+
     const utilisateur = await db.utilisateur.findUnique({ where: { email } });
     if (!utilisateur || !utilisateur.actif) {
+      // Consigné sous l'adresse saisie : un compte inexistant martelé de
+      // tentatives est exactement ce qu'il faut ralentir aussi.
+      await journaliser({ acteur: { sub: null, email }, action: "CONNEXION_ECHOUEE", entite: "Utilisateur" });
       return NextResponse.json({ error: "Identifiants invalides" }, { status: 401 });
     }
 
@@ -31,6 +51,9 @@ export async function POST(request: Request) {
       role: utilisateur.role,
       operateurId: utilisateur.operateurId,
       email: utilisateur.email,
+      // L'entreprise voyage dans le cookie signé : c'est elle, et elle
+      // seule, qui déterminera ce que ce compte peut lire.
+      entrepriseId: utilisateur.entrepriseId,
     });
 
     const response = NextResponse.json({ role: utilisateur.role });

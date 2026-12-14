@@ -15,7 +15,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import type { Facture } from "@/lib/facturation";
 import { lignesFacture, reglement } from "@/lib/facturation";
-import { ENTREPRISE, adresseComplete, ventilerTva } from "@/lib/entreprise";
+import { ENTREPRISE, MENTIONS_PRO, adresseComplete, ventilerTva } from "@/lib/entreprise";
 import { dureeLisible, formatParis } from "@/lib/heure";
 
 const A4 = { largeur: 595.28, hauteur: 841.89 };
@@ -86,12 +86,27 @@ export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
   const vehicule =
     [facture.vehicule.marque, facture.vehicule.modele].filter(Boolean).join(" ") ||
     facture.categorieVehicule.toLowerCase();
-  const gauche = [
-    `${facture.client.prenom} ${facture.client.nom}`,
-    facture.adresse.adresse,
-    `${facture.adresse.codePostal ?? ""} ${facture.adresse.ville}`.trim(),
-    facture.client.telephone,
-  ].filter(Boolean);
+  // Un professionnel s'identifie par sa raison sociale, son siège et ses
+  // numéros au registre : sans eux la facture n'est pas déductible chez lui.
+  const pro = facture.entreprise;
+  const gauche = pro
+    ? [
+        pro.raisonSociale,
+        pro.adresseSiege ?? "",
+        `${pro.codePostalSiege ?? ""} ${pro.villeSiege ?? ""}`.trim(),
+        `SIREN ${pro.siren}`,
+        pro.tvaIntra ? `TVA ${pro.tvaIntra}` : "",
+        // L'adresse de livraison n'est rappelée que si elle diffère du siège.
+        facture.adresse.adresse !== pro.adresseSiege
+          ? `Lieu d'intervention : ${facture.adresse.adresse}, ${facture.adresse.ville}`
+          : "",
+      ].filter(Boolean)
+    : [
+        `${facture.client.prenom} ${facture.client.nom}`,
+        facture.adresse.adresse,
+        `${facture.adresse.codePostal ?? ""} ${facture.adresse.ville}`.trim(),
+        facture.client.telephone,
+      ].filter(Boolean);
   const droite = [
     formatParis(facture.dateHeure, { dateStyle: "long", timeStyle: "short" }),
     `Durée ${dureeLisible(facture.dureeMinutes)}`,
@@ -136,8 +151,16 @@ export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
   }
 
   // Totaux, alignés à droite.
-  const tva = ventilerTva(facture.prixTotal);
+  // Pour un professionnel, les trois montants sont ceux figés à la
+  // réservation : les recalculer ferait dériver la facture du jour où le
+  // taux ou la grille change.
+  const tva =
+    pro && facture.prixHt != null && facture.montantTva != null
+      ? { assujetti: true as const, ht: facture.prixHt, tva: facture.montantTva, taux: facture.tauxTva ?? 0.2, mention: "" }
+      : ventilerTva(facture.prixTotal);
   const regle = reglement(facture);
+  const encaisse = Math.round(facture.paiements.reduce((s, p) => s + p.montant, 0) * 100) / 100;
+  const resteDu = Math.round((facture.prixTotal - encaisse) * 100) / 100;
   y -= 22;
   const totaux: [string, string, boolean][] = [];
   if (tva?.assujetti) {
@@ -145,7 +168,10 @@ export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
     totaux.push([`TVA ${Math.round(tva.taux * 100)} %`, euros(tva.tva), false]);
   }
   totaux.push([`Total${tva?.assujetti ? " TTC" : ""}`, euros(facture.prixTotal), true]);
-  if (regle.acompte > 0) {
+  if (pro) {
+    if (encaisse > 0) totaux.push(["Déjà réglé", `- ${euros(encaisse)}`, false]);
+    totaux.push([resteDu > 0 ? "Reste à payer" : "Soldée", euros(Math.max(0, resteDu)), resteDu > 0]);
+  } else if (regle.acompte > 0) {
     totaux.push(["Acompte déjà réglé", `- ${euros(regle.acompte)}`, false]);
     totaux.push(["Solde réglé à la prestation", euros(regle.solde), false]);
   }
@@ -159,14 +185,27 @@ export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
   y -= 14;
   ligneHorizontale();
   y -= 14;
-  const pied = [
-    tva ? (tva.assujetti ? "" : tva.mention) : "Régime de TVA non renseigné : la mention obligatoire manque sur cette facture.",
-    `Réglée par ${regle.mode === "CARTE" ? "carte bancaire" : regle.mode === "ESPECES" ? "espèces" : "moyen non précisé"}${
-      facture.paiementConfirmeAt ? ` le ${formatParis(facture.paiementConfirmeAt, { dateStyle: "long" })}` : ""
-    }. Facture acquittée, aucun solde restant dû.`,
-    "En cas de retard de paiement, pénalités au taux d'intérêt légal majoré et indemnité forfaitaire de",
-    "recouvrement de 40 € (articles L. 441-10 et D. 441-5 du code de commerce).",
-  ].filter(Boolean);
+  const pied = pro
+    ? [
+        tva ? (tva.assujetti ? "" : tva.mention) : "Régime de TVA non renseigné : la mention obligatoire manque sur cette facture.",
+        facture.dateEcheance
+          ? `Règlement par virement à réception, au plus tard le ${formatParis(facture.dateEcheance, { dateStyle: "long" })}.`
+          : "Règlement par virement.",
+        ENTREPRISE.iban
+          ? `IBAN ${ENTREPRISE.iban}${ENTREPRISE.bic ? ` · BIC ${ENTREPRISE.bic}` : ""}`
+          : "IBAN non renseigné : la coordonnée bancaire obligatoire manque sur cette facture.",
+        MENTIONS_PRO.escompte,
+        "En cas de retard de paiement, pénalités au taux de trois fois le taux d'intérêt légal et indemnité",
+        "forfaitaire de recouvrement de 40 € (articles L. 441-10 et D. 441-5 du code de commerce).",
+      ].filter(Boolean)
+    : [
+        tva ? (tva.assujetti ? "" : tva.mention) : "Régime de TVA non renseigné : la mention obligatoire manque sur cette facture.",
+        `Réglée par ${regle.mode === "CARTE" ? "carte bancaire" : regle.mode === "ESPECES" ? "espèces" : "moyen non précisé"}${
+          facture.paiementConfirmeAt ? ` le ${formatParis(facture.paiementConfirmeAt, { dateStyle: "long" })}` : ""
+        }. Facture acquittée, aucun solde restant dû.`,
+        "En cas de retard de paiement, pénalités au taux d'intérêt légal majoré et indemnité forfaitaire de",
+        "recouvrement de 40 € (articles L. 441-10 et D. 441-5 du code de commerce).",
+      ].filter(Boolean);
   for (const ligne of pied) {
     ecrire(ligne, { taille: 7.5, couleur: GRIS });
     y -= 10;

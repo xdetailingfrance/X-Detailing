@@ -17,6 +17,10 @@ const INCLUDE_FACTURE = {
   pack: true,
   operateur: true,
   options: { include: { option: true } },
+  // La société et ses règlements : une facture professionnelle porte
+  // l'identité du client au registre du commerce et son reste dû.
+  entreprise: true,
+  paiements: { orderBy: { date: "asc" } },
 } as const;
 
 /** Factures émises, de la plus récente à la plus ancienne. */

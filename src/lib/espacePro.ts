@@ -16,6 +16,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db, sansDecimal, versRdv, type Tx } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import type { SessionPayload } from "@/lib/auth";
 import { aLaPermission } from "@/lib/permissions";
 import { estRolePro, statutPaiement, type RolePro } from "@/lib/pro";
 import { debutMoisParis, moisParis } from "@/lib/heure";
@@ -42,7 +43,21 @@ export type ContextePro = {
  * vient de son cookie signé.
  */
 export async function contextePro(entrepriseDemandee?: string | null): Promise<ContextePro | null> {
-  const session = await getSession();
+  return contexteDepuisSession(await getSession(), entrepriseDemandee);
+}
+
+/**
+ * La règle elle-même, isolée de la lecture du cookie.
+ *
+ * Séparée pour être vérifiable : les tests de cloisonnement l'appellent
+ * directement et prouvent qu'un identifiant d'entreprise envoyé par le
+ * navigateur n'a aucun effet sur un compte professionnel. La session, elle,
+ * n'est lue qu'à un seul endroit — juste au-dessus.
+ */
+export function contexteDepuisSession(
+  session: SessionPayload | null,
+  entrepriseDemandee?: string | null
+): ContextePro | null {
   if (!session) return null;
 
   if (estRolePro(session.role)) {

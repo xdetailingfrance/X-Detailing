@@ -1,0 +1,532 @@
+/*
+ * Cloisonnement de l'Espace Pro.
+ *
+ * C'est le point non négociable du cahier des charges : une société ne voit
+ * jamais rien d'une autre. Ces tests ne vérifient pas que des boutons sont
+ * cachés — ils vérifient que le SERVEUR ne rend rien, même quand on lui
+ * demande explicitement l'identifiant du voisin.
+ *
+ * DATABASE_URL doit désigner une base dont le nom contient « test ».
+ */
+import { before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { table } from "@/lib/connexion";
+import { db } from "@/lib/db";
+import { dateParis, decalerJour, jourParis, jourSemaineParis } from "@/lib/heure";
+import { semerCatalogue } from "../prisma/catalogue";
+import {
+  contexteDepuisSession,
+  contratApplicable,
+  entrepriseDuContexte,
+  facturesDeLEntreprise,
+  rendezVousDeLEntreprise,
+  rendezVousPro,
+  tableauDeBord,
+  vehiculesDeLEntreprise,
+  type ContextePro,
+} from "@/lib/espacePro";
+import { calculerPrixPro, creerReservationPro } from "@/lib/reservationPro";
+import { creerRendezVous } from "@/lib/rendezVous";
+import { creneauxDisponibles } from "@/lib/disponibilites";
+import { creerEntreprise, creerVersionContrat, enregistrerPaiement, remplacerGrille } from "@/lib/entreprises";
+import { aLaPermissionPro, permissionProRequise } from "@/lib/permissions";
+import { refusDeReservation, statutPaiement, ventilerHt } from "@/lib/pro";
+import { appliquerActionWorkflow } from "@/lib/workflow";
+import type { SessionPayload } from "@/lib/auth";
+
+if (!/test/.test(process.env.DATABASE_URL ?? "")) {
+  throw new Error("Les tests exigent une base de test : DATABASE_URL doit contenir « test ».");
+}
+
+const TABLES = [
+  "JournalAudit",
+  "NotificationPro",
+  "PaiementFacture",
+  "Invitation",
+  "TarifContrat",
+  "SupplementContrat",
+  "Contrat",
+  "RendezVousOption",
+  "RendezVous",
+  "Vehicule",
+  "Adresse",
+  "Entreprise",
+  "Client",
+  "Utilisateur",
+  "Operateur",
+  "PlageReserveePro",
+  "Compteur",
+];
+
+async function viderDonnees() {
+  await db.$executeRawUnsafe(`TRUNCATE ${TABLES.map(table).join(", ")} CASCADE`);
+}
+
+/**
+ * Un jour de semaine assez proche pour tenir dans l'horizon du contrat, et
+ * assez loin pour respecter le délai minimum.
+ *
+ * Samedi et dimanche sont écartés : ils n'ont pas les mêmes heures de
+ * départ, et un test qui tomberait dessus un jour sur sept échouerait sans
+ * que rien n'ait changé dans le code.
+ */
+function jourOuvre(decalage = 10) {
+  let jour = decalerJour(jourParis(new Date()), decalage);
+  while ([0, 6].includes(jourSemaineParis(dateParis(jour, "12:00")))) jour = decalerJour(jour, 1);
+  return jour;
+}
+
+/** Les heures de départ réelles de X Detailing, en semaine. */
+const MATIN = "08:30";
+const MIDI = "11:30";
+const APRES_MIDI = "15:00";
+
+/** Un opérateur actif : sans lui, aucun créneau n'est jamais libre. */
+async function operateur() {
+  return db.operateur.create({
+    data: { prenom: "Test", nom: "Opérateur", telephone: "0600000001" },
+  });
+}
+
+type SocieteDeTest = {
+  entrepriseId: string;
+  clientId: string;
+  siteId: string;
+  contratId: string;
+  packId: string;
+  session: SessionPayload;
+  ctx: ContextePro;
+};
+
+/**
+ * Une société complète : fiche, site, contrat actif, grille et un compte.
+ *
+ * Deux sociétés indépendantes sont nécessaires pour tester le
+ * cloisonnement ; les construire ici évite de le faire deux fois par test.
+ */
+async function societe(nom: string, siret: string, prixHt: number): Promise<SocieteDeTest> {
+  const creation = await creerEntreprise(
+    { siret, raisonSociale: nom, emailFacturation: `facturation@${siret}.test`, statut: "ACTIVE" },
+    "tests"
+  );
+  assert.equal(creation.ok, true);
+  const entrepriseId = creation.ok ? creation.valeur.id : "";
+
+  const entreprise = await db.entreprise.findUniqueOrThrow({ where: { id: entrepriseId } });
+  const site = await db.adresse.create({
+    data: {
+      clientId: entreprise.clientId,
+      libelle: `Site ${nom}`,
+      adresse: "1 avenue des Essais",
+      ville: "Bordeaux",
+      codePostal: "33000",
+    },
+  });
+
+  const pack = await db.pack.findFirstOrThrow({ orderBy: { dureeMinMinutes: "asc" } });
+  const contrat = await creerVersionContrat(
+    entrepriseId,
+    {
+      dateDebut: jourParis(new Date()),
+      dureeMois: 12,
+      tacitReconduction: true,
+      preavisJours: 30,
+      exclusivite: false,
+      remiseDureePourcent: 0,
+      modeValidation: "AUTOMATIQUE",
+      delaiMinHeures: 24,
+      horizonJours: 60,
+      annulationGratuiteHeures: 12,
+      annulationPourcent: 0,
+      releveMensuel: true,
+      echeanceJours: 30,
+      tauxTva: 0.2,
+      volumeMensuel: null,
+      tamponTrajetMinutes: 0,
+      statut: "ACTIF",
+    },
+    "tests"
+  );
+  assert.equal(contrat.ok, true);
+  const contratId = contrat.ok ? contrat.valeur.id : "";
+
+  await remplacerGrille(contratId, [
+    { packId: pack.id, categorie: null, prixHt, dureeMinutes: 120 },
+  ]);
+
+  const compte = await db.utilisateur.create({
+    data: {
+      email: `responsable@${siret}.test`,
+      passwordHash: "x",
+      role: "PRO_RESPONSABLE",
+      entrepriseId,
+    },
+  });
+
+  const session: SessionPayload = {
+    sub: compte.id,
+    role: "PRO_RESPONSABLE",
+    operateurId: null,
+    email: compte.email,
+    entrepriseId,
+  };
+  const ctx = contexteDepuisSession(session);
+  assert.ok(ctx);
+
+  return { entrepriseId, clientId: entreprise.clientId, siteId: site.id, contratId, packId: pack.id, session, ctx };
+}
+
+before(async () => {
+  await viderDonnees();
+  await semerCatalogue(db);
+});
+
+beforeEach(async () => {
+  await viderDonnees();
+  await semerCatalogue(db);
+  await operateur();
+});
+
+test("l'identifiant d'entreprise envoyé par le navigateur est ignoré pour un compte pro", () => {
+  const session: SessionPayload = {
+    sub: "u1",
+    role: "PRO_RESPONSABLE",
+    operateurId: null,
+    email: "a@test",
+    entrepriseId: "societe-A",
+  };
+  // Le paramètre est celui qu'un navigateur bricolé enverrait.
+  const ctx = contexteDepuisSession(session, "societe-B");
+  assert.equal(ctx?.entrepriseId, "societe-A");
+  assert.equal(ctx?.lectureSeule, false);
+});
+
+test("un compte pro sans entreprise en session n'obtient aucun contexte", () => {
+  const ctx = contexteDepuisSession({
+    sub: "u1",
+    role: "PRO_UTILISATEUR",
+    operateurId: null,
+    email: "a@test",
+    entrepriseId: null,
+  });
+  assert.equal(ctx, null);
+});
+
+test("la direction n'ouvre un espace qu'en lecture seule, et seulement si elle le demande", () => {
+  const direction: SessionPayload = { sub: "d1", role: "OWNER", operateurId: null, email: "mathieu@test" };
+  assert.equal(contexteDepuisSession(direction), null);
+  const apercu = contexteDepuisSession(direction, "societe-A");
+  assert.equal(apercu?.role, "DIRECTION");
+  assert.equal(apercu?.lectureSeule, true);
+});
+
+test("un opérateur n'obtient jamais de contexte professionnel", () => {
+  const ctx = contexteDepuisSession(
+    { sub: "o1", role: "OPERATEUR", operateurId: "op1", email: "op@test" },
+    "societe-A"
+  );
+  assert.equal(ctx, null);
+});
+
+test("le comptable n'atteint pas le planning, le responsable si", () => {
+  assert.equal(aLaPermissionPro("PRO_COMPTABLE", "planning"), false);
+  assert.equal(aLaPermissionPro("PRO_COMPTABLE", "reserver"), false);
+  assert.equal(aLaPermissionPro("PRO_COMPTABLE", "factures"), true);
+  assert.equal(aLaPermissionPro("PRO_RESPONSABLE", "planning"), true);
+  assert.equal(aLaPermissionPro("PRO_UTILISATEUR", "equipe"), false);
+  // Et les chemins eux-mêmes exigent bien la permission correspondante.
+  assert.equal(permissionProRequise("/espace-pro/planning"), "planning");
+  assert.equal(permissionProRequise("/api/pro/reservations"), "reserver");
+  assert.equal(permissionProRequise("/espace-pro/factures"), "factures");
+});
+
+test("le prix vient du contrat, et la ventilation tombe juste", async () => {
+  const a = await societe("Garage A", "11111111111111", 110);
+  const contrat = await contratApplicable(a.entrepriseId);
+  assert.ok(contrat);
+  const prix = calculerPrixPro(contrat, a.packId, "BERLINE");
+  assert.equal(prix.ok, true);
+  if (!prix.ok) return;
+  // L'exemple du cahier des charges : 110 € HT → 22 € de TVA → 132 € TTC.
+  assert.equal(prix.valeur.ventilation.ht, 110);
+  assert.equal(prix.valeur.ventilation.tva, 22);
+  assert.equal(prix.valeur.ventilation.ttc, 132);
+});
+
+test("une prestation absente du contrat n'a pas de prix", async () => {
+  const a = await societe("Garage A", "11111111111111", 110);
+  const contrat = await contratApplicable(a.entrepriseId);
+  assert.ok(contrat);
+  const autrePack = await db.pack.findFirstOrThrow({ where: { id: { not: a.packId } } });
+  const prix = calculerPrixPro(contrat, autrePack.id, "BERLINE");
+  assert.equal(prix.ok, false);
+});
+
+test("un rendez-vous d'une autre société est introuvable, pas interdit", async () => {
+  const a = await societe("Garage A", "11111111111111", 110);
+  const b = await societe("Garage B", "22222222222222", 90);
+
+  const contratA = await contratApplicable(a.entrepriseId);
+  const entrepriseA = await entrepriseDuContexte(a.ctx);
+  assert.ok(contratA && entrepriseA);
+  const pose = await creerReservationPro(a.ctx, entrepriseA, contratA, {
+    jour: jourOuvre(),
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "AA-123-AA",
+    modele: "Juke",
+    siteId: a.siteId,
+  });
+  assert.equal(pose.ok, true);
+  if (!pose.ok) return;
+
+  // La société A lit bien son rendez-vous.
+  assert.ok(await rendezVousPro(a.ctx, pose.valeur.id));
+  // La société B, avec le MÊME identifiant, n'obtient rien.
+  assert.equal(await rendezVousPro(b.ctx, pose.valeur.id), null);
+  // Et sa liste ne contient rien non plus.
+  assert.equal((await rendezVousDeLEntreprise(b.ctx)).length, 0);
+  assert.equal((await rendezVousDeLEntreprise(a.ctx)).length, 1);
+});
+
+test("les véhicules et les factures ne traversent pas non plus", async () => {
+  const a = await societe("Garage A", "11111111111111", 110);
+  const b = await societe("Garage B", "22222222222222", 90);
+
+  const contratA = await contratApplicable(a.entrepriseId);
+  const entrepriseA = await entrepriseDuContexte(a.ctx);
+  assert.ok(contratA && entrepriseA);
+  const pose = await creerReservationPro(a.ctx, entrepriseA, contratA, {
+    jour: jourOuvre(),
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "BB-456-BB",
+    siteId: a.siteId,
+  });
+  assert.equal(pose.ok, true);
+  if (!pose.ok) return;
+
+  assert.equal((await vehiculesDeLEntreprise(a.ctx)).length, 1);
+  assert.equal((await vehiculesDeLEntreprise(b.ctx)).length, 0);
+
+  // Clôture : la facture est émise dès « Terminer » pour un professionnel.
+  const resultat = await appliquerActionWorkflow(pose.valeur, { type: "TERMINER_PRESTATION" });
+  assert.equal(resultat.ok, true);
+  const facture = await db.rendezVous.findUniqueOrThrow({ where: { id: pose.valeur.id } });
+  assert.ok(facture.numeroFacture, "la facture doit être émise à la fin de la prestation");
+  assert.ok(facture.dateEcheance, "l'échéance doit être posée");
+  assert.equal(facture.statutPaiement, "A_PAYER");
+
+  assert.equal((await facturesDeLEntreprise(a.ctx)).length, 1);
+  assert.equal((await facturesDeLEntreprise(b.ctx)).length, 0);
+});
+
+test("quatre véhicules à 110 € HT font 440 € HT et 528 € TTC, et le règlement se déduit", async () => {
+  const a = await societe("Garage A", "11111111111111", 110);
+  const contratA = await contratApplicable(a.entrepriseId);
+  const entrepriseA = await entrepriseDuContexte(a.ctx);
+  assert.ok(contratA && entrepriseA);
+
+  // Trois départs par jour de semaine : les quatre véhicules tiennent sur
+  // deux jours, comme dans la vraie vie.
+  const creneaux: [string, string, string][] = [
+    [jourOuvre(), MATIN, "AA-001-AA"],
+    [jourOuvre(), MIDI, "AA-002-AA"],
+    [jourOuvre(), APRES_MIDI, "AA-003-AA"],
+    [jourOuvre(11), MATIN, "AA-004-AA"],
+  ];
+  const poses = [];
+  for (const [jour, heure, plaque] of creneaux) {
+    const pose = await creerReservationPro(a.ctx, entrepriseA, contratA, {
+      jour,
+      heure,
+      packId: a.packId,
+      categorie: "BERLINE",
+      plaque,
+      siteId: a.siteId,
+    });
+    assert.equal(pose.ok, true, `véhicule ${plaque} : ${pose.ok ? "" : pose.erreur}`);
+    if (pose.ok) poses.push(pose.valeur);
+  }
+  assert.equal(poses.length, 4);
+
+  // Chaque ligne porte son prix figé en trois montants.
+  for (const rdv of poses) {
+    assert.equal(Number(rdv.prixHt), 110);
+    assert.equal(Number(rdv.montantTva), 22);
+    assert.equal(Number(rdv.prixTotal), 132);
+    // Aucun acompte : un professionnel règle à échéance.
+    assert.equal(Number(rdv.acompte), 0);
+  }
+
+  // Le cumul du cahier des charges : 4 × 110 € HT = 440 € HT / 528 € TTC.
+  const total = ventilerHt(
+    poses.reduce((somme, rdv) => somme + Number(rdv.prixHt), 0),
+    0.2
+  );
+  assert.equal(total.ht, 440);
+  assert.equal(total.ttc, 528);
+
+  // Une facture émise puis réglée pour moitié : le reste dû suit.
+  const resultat = await appliquerActionWorkflow(poses[0], { type: "TERMINER_PRESTATION" });
+  assert.equal(resultat.ok, true);
+  const paiement = await enregistrerPaiement(poses[0].id, 66, jourParis(new Date()), "VIREMENT", null, "tests");
+  assert.equal(paiement.ok, true);
+  if (!paiement.ok) return;
+  assert.equal(paiement.valeur.reste, 66);
+  const apres = await db.rendezVous.findUniqueOrThrow({ where: { id: poses[0].id } });
+  assert.equal(apres.statutPaiement, "PARTIEL");
+});
+
+test("un particulier et un pro ne peuvent pas prendre le même créneau", async () => {
+  const a = await societe("Garage A", "11111111111111", 110);
+  const contratA = await contratApplicable(a.entrepriseId);
+  const entrepriseA = await entrepriseDuContexte(a.ctx);
+  assert.ok(contratA && entrepriseA);
+
+  const jour = jourOuvre();
+
+  // Un particulier prend le créneau du matin.
+  const particulier = await db.client.create({
+    data: {
+      prenom: "Camille",
+      nom: "Martin",
+      telephone: "0612345678",
+      adresses: { create: { adresse: "Place de la Bourse", ville: "Bordeaux" } },
+      vehicules: { create: { categorie: "BERLINE" } },
+    },
+    include: { adresses: true, vehicules: true },
+  });
+  await creerRendezVous({
+    clientId: particulier.id,
+    vehiculeId: particulier.vehicules[0].id,
+    adresseId: particulier.adresses[0].id,
+    packId: a.packId,
+    dateHeure: dateParis(jour, MATIN),
+  });
+
+  // Le pro ne peut plus l'avoir : c'est le même agenda, et le serveur
+  // revérifie sous verrou avant d'écrire.
+  const refuse = await creerReservationPro(a.ctx, entrepriseA, contratA, {
+    jour,
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "CC-789-CC",
+    siteId: a.siteId,
+  });
+  assert.equal(refuse.ok, false);
+
+  // Et dans l'autre sens : le pro prend l'après-midi, le particulier ne le
+  // voit plus proposé.
+  const pose = await creerReservationPro(a.ctx, entrepriseA, contratA, {
+    jour,
+    heure: APRES_MIDI,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "DD-012-DD",
+    siteId: a.siteId,
+  });
+  assert.equal(pose.ok, true);
+  const libres = await creneauxDisponibles(jour, 120);
+  assert.equal(libres.includes(APRES_MIDI), false);
+  assert.equal(libres.includes(MATIN), false);
+});
+
+test("un site d'intervention d'une autre société est refusé", async () => {
+  const a = await societe("Garage A", "11111111111111", 110);
+  const b = await societe("Garage B", "22222222222222", 90);
+  const contratA = await contratApplicable(a.entrepriseId);
+  const entrepriseA = await entrepriseDuContexte(a.ctx);
+  assert.ok(contratA && entrepriseA);
+
+  const pose = await creerReservationPro(a.ctx, entrepriseA, contratA, {
+    jour: jourOuvre(),
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "EE-345-EE",
+    // Le site appartient à B : il ne doit pas servir à une prestation de A.
+    siteId: b.siteId,
+  });
+  assert.equal(pose.ok, false);
+});
+
+test("le mode aperçu de la direction ne réserve rien", async () => {
+  const a = await societe("Garage A", "11111111111111", 110);
+  const contratA = await contratApplicable(a.entrepriseId);
+  const entrepriseA = await entrepriseDuContexte(a.ctx);
+  assert.ok(contratA && entrepriseA);
+
+  const apercu = contexteDepuisSession(
+    { sub: "d1", role: "OWNER", operateurId: null, email: "mathieu@test" },
+    a.entrepriseId
+  );
+  assert.ok(apercu);
+  const pose = await creerReservationPro(apercu, entrepriseA, contratA, {
+    jour: jourOuvre(),
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "FF-678-FF",
+    siteId: a.siteId,
+  });
+  assert.equal(pose.ok, false);
+});
+
+test("un contrat suspendu laisse voir les factures mais interdit de réserver", async () => {
+  const a = await societe("Garage A", "11111111111111", 110);
+  await db.contrat.update({ where: { id: a.contratId }, data: { statut: "SUSPENDU" } });
+  assert.equal(await contratApplicable(a.entrepriseId), null);
+
+  const entreprise = await db.entreprise.findUniqueOrThrow({ where: { id: a.entrepriseId } });
+  const refus = refusDeReservation(
+    { statut: entreprise.statut },
+    null,
+    dateParis(jourOuvre(), MATIN)
+  );
+  assert.equal(refus, "CONTRAT_ABSENT");
+});
+
+test("le délai minimum et l'horizon du contrat sont opposables", async () => {
+  const regles = {
+    statut: "ACTIF" as const,
+    dateFin: null,
+    finTest: null,
+    modeValidation: "AUTOMATIQUE" as const,
+    delaiMinHeures: 24,
+    horizonJours: 21,
+    annulationGratuiteHeures: 12,
+    annulationPourcent: 0,
+    echeanceJours: 30,
+    tauxTva: 0.2,
+    remiseDureePourcent: 0,
+  };
+  const maintenant = new Date("2026-12-14T09:00:00.000Z");
+  assert.equal(
+    refusDeReservation({ statut: "ACTIVE" }, regles, new Date("2026-12-14T20:00:00.000Z"), maintenant),
+    "DELAI_TROP_COURT"
+  );
+  assert.equal(
+    refusDeReservation({ statut: "ACTIVE" }, regles, new Date("2027-03-01T09:00:00.000Z"), maintenant),
+    "HORIZON_DEPASSE"
+  );
+  assert.equal(
+    refusDeReservation({ statut: "ACTIVE" }, regles, new Date("2026-12-20T09:00:00.000Z"), maintenant),
+    null
+  );
+});
+
+test("le statut de paiement se déduit, il ne se saisit pas", () => {
+  const echeance = new Date("2026-12-10T00:00:00.000Z");
+  const maintenant = new Date("2026-12-14T00:00:00.000Z");
+  assert.equal(statutPaiement(132, 0, echeance, maintenant), "EN_RETARD");
+  // Partiellement réglée ET échue : c'est un retard, pas un paiement en
+  // cours — c'est le montant dû en retard qui intéresse la direction.
+  assert.equal(statutPaiement(132, 66, echeance, maintenant), "EN_RETARD");
+  assert.equal(statutPaiement(132, 66, new Date("2027-01-10T00:00:00.000Z"), maintenant), "PARTIEL");
+  assert.equal(statutPaiement(132, 132, echeance, maintenant), "PAYEE");
+  assert.equal(statutPaiement(132, 0, new Date("2027-01-10T00:00:00.000Z"), maintenant), "A_PAYER");
+});
