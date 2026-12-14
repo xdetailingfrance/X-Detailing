@@ -21,17 +21,17 @@ import {
   facturesDeLEntreprise,
   rendezVousDeLEntreprise,
   rendezVousPro,
-  tableauDeBord,
   vehiculesDeLEntreprise,
   type ContextePro,
 } from "@/lib/espacePro";
-import { calculerPrixPro, creerReservationPro } from "@/lib/reservationPro";
-import { creerRendezVous } from "@/lib/rendezVous";
+import { calculerPrixPro, corrigerMontantPro, creerReservationPro } from "@/lib/reservationPro";
+import { creerRendezVous, trouverRendezVous } from "@/lib/rendezVous";
 import { creneauxDisponibles } from "@/lib/disponibilites";
 import { creerEntreprise, creerVersionContrat, enregistrerPaiement, remplacerGrille } from "@/lib/entreprises";
 import { aLaPermissionPro, permissionProRequise } from "@/lib/permissions";
 import { refusDeReservation, statutPaiement, ventilerHt } from "@/lib/pro";
 import { appliquerActionWorkflow } from "@/lib/workflow";
+import { releveDuMois } from "@/lib/relevePro";
 import type { SessionPayload } from "@/lib/auth";
 
 if (!/test/.test(process.env.DATABASE_URL ?? "")) {
@@ -529,4 +529,95 @@ test("le statut de paiement se déduit, il ne se saisit pas", () => {
   assert.equal(statutPaiement(132, 66, new Date("2027-01-10T00:00:00.000Z"), maintenant), "PARTIEL");
   assert.equal(statutPaiement(132, 132, echeance, maintenant), "PAYEE");
   assert.equal(statutPaiement(132, 0, new Date("2027-01-10T00:00:00.000Z"), maintenant), "A_PAYER");
+});
+
+test("le relevé ne compte payé que ce qui est réellement rentré", async () => {
+  const a = await societe("Relevé SAS", "55500000000001", 110);
+  const contrat = await contratApplicable(a.entrepriseId);
+  const entreprise = await entrepriseDuContexte(a.ctx);
+  assert.ok(contrat && entreprise);
+  const jour = jourOuvre(12);
+
+  // Deux véhicules : le premier sera facturé puis réglé à moitié, le second
+  // restera à venir, donc sans facture et sans dette.
+  const premier = await creerReservationPro(a.ctx, entreprise, contrat, {
+    jour,
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "RL-001-AA",
+    siteId: a.siteId,
+  });
+  const second = await creerReservationPro(a.ctx, entreprise, contrat, {
+    jour,
+    heure: MIDI,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "RL-002-AA",
+    siteId: a.siteId,
+  });
+  assert.equal(premier.ok, true);
+  assert.equal(second.ok, true);
+  if (!premier.ok) return;
+
+  // Le premier est terminé : la facture part avec son échéance.
+  const rdv = await trouverRendezVous(premier.valeur.id);
+  assert.ok(rdv);
+  const fin = await appliquerActionWorkflow(rdv, { type: "TERMINER_PRESTATION" });
+  assert.equal(fin.ok, true);
+  const regle = await enregistrerPaiement(rdv.id, 66, jourParis(new Date()), "VIREMENT", null, "tests");
+  assert.equal(regle.ok, true);
+
+  const releve = await releveDuMois(a.entrepriseId, jour.slice(0, 7));
+  assert.ok(releve);
+  // Deux véhicules dans le mois, 220 € HT, mais 66 € seulement encaissés.
+  assert.equal(releve.lignes.length, 2);
+  assert.equal(releve.totalHt, 220);
+  assert.equal(releve.paye, 66);
+  // Le véhicule pas encore facturé ne doit rien : il ne gonfle ni la dette,
+  // ni — c'était le défaut — la colonne « déjà payé ».
+  assert.equal(releve.resteDu, 66);
+});
+
+test("un supplément professionnel s'entend HT, se justifie par une photo et reventile les trois montants", async () => {
+  const a = await societe("Supplément SAS", "55500000000002", 110);
+  const contrat = await contratApplicable(a.entrepriseId);
+  const entreprise = await entrepriseDuContexte(a.ctx);
+  assert.ok(contrat && entreprise);
+
+  const pose = await creerReservationPro(a.ctx, entreprise, contrat, {
+    jour: jourOuvre(13),
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "SP-001-AA",
+    siteId: a.siteId,
+  });
+  assert.equal(pose.ok, true);
+  if (!pose.ok) return;
+
+  const rdv = await trouverRendezVous(pose.valeur.id);
+  assert.ok(rdv);
+
+  // Sans photo au dossier, rien ne part : la société ne voit pas la
+  // prestation, c'est l'image qui justifie l'écart au contrat.
+  const refus = await corrigerMontantPro(rdv, 20, "Temps supplémentaire");
+  assert.equal(refus.ok, false);
+
+  rdv.photosApres = [{ cle: "apres/preuve", libelle: "Sièges", prisAt: new Date(), chemin: "prive/preuve.jpg" }];
+  const accepte = await corrigerMontantPro(rdv, 20, "Temps supplémentaire");
+  assert.equal(accepte.ok, true, accepte.ok ? "" : accepte.erreur);
+  if (!accepte.ok) return;
+
+  // 110 + 20 = 130 € HT, 26 € de TVA, 156 € TTC. Les trois tiennent
+  // ensemble : une facture dont la TVA ne tombe pas juste se voit.
+  assert.equal(accepte.valeur.ht, 130);
+  assert.equal(accepte.valeur.tva, 26);
+  assert.equal(accepte.valeur.ttc, 156);
+
+  const relu = await trouverRendezVous(pose.valeur.id);
+  assert.ok(relu);
+  assert.equal(relu.prixHt, 130);
+  assert.equal(relu.montantTva, 26);
+  assert.equal(relu.prixTotal, 156);
 });

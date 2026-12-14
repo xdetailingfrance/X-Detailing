@@ -94,7 +94,7 @@ export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
         pro.raisonSociale,
         pro.adresseSiege ?? "",
         `${pro.codePostalSiege ?? ""} ${pro.villeSiege ?? ""}`.trim(),
-        `SIREN ${pro.siren}`,
+        pro.siren ? `SIREN ${pro.siren}` : "",
         pro.tvaIntra ? `TVA ${pro.tvaIntra}` : "",
         // L'adresse de livraison n'est rappelée que si elle diffère du siège.
         facture.adresse.adresse !== pro.adresseSiege
@@ -135,17 +135,30 @@ export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
   const colTotal = A4.largeur - MARGE;
   ecrire("DÉSIGNATION", { taille: 7.5, couleur: GRIS });
   ecrire("QTÉ", { taille: 7.5, couleur: GRIS, droite: colQte });
-  ecrire("P.U.", { taille: 7.5, couleur: GRIS, droite: colPu });
-  ecrire("TOTAL", { taille: 7.5, couleur: GRIS, droite: colTotal });
+  ecrire(facture.entreprise ? "P.U. HT" : "P.U.", { taille: 7.5, couleur: GRIS, droite: colPu });
+  ecrire(facture.entreprise ? "TOTAL HT" : "TOTAL", { taille: 7.5, couleur: GRIS, droite: colTotal });
   y -= 8;
   ligneHorizontale();
+
+  /*
+   * Chez un professionnel, les colonnes s'entendent HORS TAXE.
+   *
+   * L'article 242 nonies A de l'annexe II au code général des impôts
+   * impose le prix unitaire hors TVA ; un P.U. en TTC en face d'un total
+   * HT donne par ailleurs une facture qui ne se relit pas.
+   *
+   * Le facteur se déduit des montants figés plutôt que du taux : c'est le
+   * seul calcul qui retombe exactement sur le total de la ligne.
+   */
+  const versHt = pro && facture.prixHt != null && facture.prixTotal > 0 ? facture.prixHt / facture.prixTotal : 1;
+  const montant = (valeur: number) => euros(Math.round(valeur * versHt * 100) / 100);
 
   for (const l of lignesFacture(facture)) {
     y -= 16;
     ecrire(l.libelle);
     ecrire(String(l.quantite), { droite: colQte });
-    ecrire(euros(l.prixUnitaire), { droite: colPu });
-    ecrire(euros(l.total), { droite: colTotal });
+    ecrire(montant(l.prixUnitaire), { droite: colPu });
+    ecrire(montant(l.total), { droite: colTotal });
     y -= 6;
     ligneHorizontale(0.4);
   }

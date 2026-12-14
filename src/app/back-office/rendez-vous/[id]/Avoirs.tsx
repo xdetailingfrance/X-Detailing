@@ -61,7 +61,7 @@ export default function Avoirs({
   const valeur = Number(montant.replace(",", ".")) || 0;
 
   return (
-    <section className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
+    <section id="avoirs" className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
       <h2 className="font-medium">Avoirs</h2>
       <p className="mt-1 text-sm text-[var(--muted)]">
         Sur la facture <strong className="text-[var(--fg)]">{numeroFacture}</strong> · {prixTotal} €

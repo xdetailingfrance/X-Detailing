@@ -35,6 +35,8 @@ export type LigneReleve = {
   numeroFacture: string | null;
   statut: string;
   resteDu: number;
+  /** Ce qui a réellement été encaissé sur cette prestation. */
+  encaisse: number;
 };
 
 export type Releve = {
@@ -93,6 +95,7 @@ export async function releveDuMois(entrepriseId: string, mois: string, tauxTva =
         ? LIBELLE_STATUT_PAIEMENT[statutPaiement(r.prixTotal, encaisse, r.dateEcheance, maintenant)]
         : "Pas encore facturé",
       resteDu: r.numeroFacture ? Math.round((r.prixTotal - encaisse) * 100) / 100 : 0,
+      encaisse,
     };
   });
 
@@ -110,7 +113,14 @@ export async function releveDuMois(entrepriseId: string, mois: string, tauxTva =
     totalHt: ventilation.ht,
     totalTva: ventilation.tva,
     totalTtc: ventilation.ttc,
-    paye: Math.round((ventilation.ttc - resteDu) * 100) / 100,
+    /*
+     * Ce qui est RÉELLEMENT rentré, et non le total moins le reste dû.
+     *
+     * La soustraction comptait comme payé un véhicule pas encore facturé :
+     * il entre dans le total du mois, mais ne porte aucune dette, donc le
+     * calcul l'annonçait réglé. Un mois à venir paraissait soldé.
+     */
+    paye: Math.round(lignes.reduce((somme, l) => somme + l.encaisse, 0) * 100) / 100,
     resteDu,
   };
 }

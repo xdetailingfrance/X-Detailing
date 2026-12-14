@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { contratsAEcheance, listerEntreprises, totauxB2B } from "@/lib/entreprises";
 import { euros, joursAvantFin, LIBELLE_STATUT_CONTRAT, LIBELLE_STATUT_ENTREPRISE } from "@/lib/pro";
-import { debutMoisParis, formatParis, moisParis } from "@/lib/heure";
+import { dateParis, debutMoisParis, formatParis, moisParis } from "@/lib/heure";
+import { libelleMois } from "@/lib/comptabilite";
 import { EnTete, Panneau, Section, Stat } from "@/components/backoffice/ui";
 import GraphiqueCA from "@/components/backoffice/GraphiqueCA";
 import { db } from "@/lib/db";
@@ -58,7 +59,8 @@ export default async function EspacesPro() {
     courant.realise += ligne.paiements.reduce((somme, p) => somme + p.montant.toNumber(), 0);
   }
   const evolution = [...parMois.entries()].map(([cle, valeurs]) => ({
-    libelle: cle.slice(5),
+    // « déc. » plutôt que « 12 » : un axe lisible sans compter sur ses doigts.
+    libelle: formatParis(dateParis(`${cle}-01`, "12:00"), { month: "short" }),
     reserve: Math.round(valeurs.reserve * 100) / 100,
     realise: Math.round(valeurs.realise * 100) / 100,
   }));
@@ -67,20 +69,10 @@ export default async function EspacesPro() {
     <div className="flex flex-col gap-8">
       <EnTete
         titre="Espaces Pro"
-        sousTitre={`${totaux.actifs} société${totaux.actifs > 1 ? "s" : ""} active${totaux.actifs > 1 ? "s" : ""} — ${moisParis(maintenant)}`}
+        sousTitre={`${totaux.actifs} société${totaux.actifs > 1 ? "s" : ""} active${totaux.actifs > 1 ? "s" : ""} — ${libelleMois(moisParis(maintenant))}`}
       />
 
-      <Section titre="Évolution du chiffre d'affaires professionnel" aide="Douze derniers mois, hors démonstrations">
-        <Panneau>
-          <GraphiqueCA
-            points={evolution}
-            titre="CA professionnel par mois"
-            libelles={{ reserve: "Facturé HT", realise: "Encaissé TTC" }}
-          />
-        </Panneau>
-      </Section>
-
-      <Section titre="Contrats">
+      <Section titre="Ce mois-ci">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Stat titre="CA pro HT" valeur={euros(totaux.ht)} ton="accent" detail={`${euros(totaux.ttc)} TTC`} />
           <Stat titre="Véhicules" valeur={String(totaux.vehicules)} />

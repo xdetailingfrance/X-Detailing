@@ -164,6 +164,19 @@ async function semerEspacePro(db: PrismaClient, hash: string) {
   const ttc = Math.round(tarifPrincipal.prixHt * (1 + 0.2) * 100) / 100;
   const tva = Math.round((ttc - tarifPrincipal.prixHt) * 100) / 100;
 
+  /*
+   * Les rendez-vous tombent sur des jours ouvrés : samedi et dimanche ont
+   * leurs propres horaires, et une démonstration qui affiche un départ de
+   * 8 h 30 un samedi montre une journée qui n'existe pas.
+   */
+  const jourOuvre = (decalage: number) => {
+    let jour = decalerJour(aujourdhui, decalage);
+    while ([0, 6].includes(new Date(`${jour}T12:00:00.000Z`).getUTCDay())) {
+      jour = decalerJour(jour, decalage < 0 ? -1 : 1);
+    }
+    return jour;
+  };
+
   const rdvsPro = [
     { id: "demo-rdv-pro-1", vehiculeId: "demo-vehicule-pro-1", jours: -9, heure: "08:30", statut: "TERMINE" as const, facture: "XD-DEMO-000101", regle: ttc },
     { id: "demo-rdv-pro-2", vehiculeId: "demo-vehicule-pro-2", jours: -8, heure: "11:30", statut: "TERMINE" as const, facture: "XD-DEMO-000102", regle: 0 },
@@ -183,7 +196,7 @@ async function semerEspacePro(db: PrismaClient, hash: string) {
         categorieVehicule: "SUV",
         secteurId: "secteur-bordeaux-centre",
         operateurId: "demo-operateur-mathieu",
-        dateHeure: dateParis(decalerJour(aujourdhui, r.jours), r.heure),
+        dateHeure: dateParis(jourOuvre(r.jours), r.heure),
         dureeMinutes: tarifPrincipal.dureeMinutes,
         prixTotal: ttc,
         prixHt: tarifPrincipal.prixHt,
@@ -199,7 +212,7 @@ async function semerEspacePro(db: PrismaClient, hash: string) {
         contactSurPlace: "Sandra, accueil atelier",
         emplacementCles: "Tableau de l'atelier",
         numeroFacture: r.facture,
-        dateEcheance: r.facture ? dateParis(decalerJour(aujourdhui, r.jours + 30), "12:00") : null,
+        dateEcheance: r.facture ? dateParis(decalerJour(jourOuvre(r.jours), 30), "12:00") : null,
         statutPaiement: r.facture ? (r.regle >= ttc ? "PAYEE" : "A_PAYER") : null,
         suiviToken: `${r.id}-suivi`,
         photosAvant: photosInitiales(),
@@ -215,7 +228,7 @@ async function semerEspacePro(db: PrismaClient, hash: string) {
           id: `${r.id}-paiement`,
           rendezVousId: r.id,
           montant: r.regle,
-          date: dateParis(decalerJour(aujourdhui, r.jours + 20), "12:00"),
+          date: dateParis(decalerJour(jourOuvre(r.jours), 20), "12:00"),
           moyen: "VIREMENT",
           reference: r.facture,
           saisiPar: `directeur@${DOMAINE_DEMO}`,

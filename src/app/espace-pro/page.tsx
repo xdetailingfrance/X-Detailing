@@ -10,6 +10,7 @@ import {
 import { PERMISSIONS_PRO } from "@/lib/permissions";
 import { euros, LIBELLE_STATUT_ENTREPRISE } from "@/lib/pro";
 import { libelleDateHeure } from "@/lib/heure";
+import { libelleMois } from "@/lib/comptabilite";
 import { Carte, EtatRdv, Rubrique, Titre, Vide } from "@/components/pro/ui";
 import { Stat } from "@/components/backoffice/ui";
 
@@ -59,7 +60,7 @@ export default async function AccueilPro() {
         </Link>
       )}
 
-      <Rubrique titre="Ce mois-ci" aide={bord.mois}>
+      <Rubrique titre="Ce mois-ci" aide={libelleMois(bord.mois)}>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat titre="Véhicules" valeur={String(bord.vehiculesDuMois)} />
           <Stat titre="Total HT" valeur={euros(bord.htDuMois)} ton="accent" detail={`${euros(bord.ttcDuMois)} TTC`} />

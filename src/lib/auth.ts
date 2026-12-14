@@ -96,6 +96,9 @@ export function lirePersonaDemo(valeurCookie: string | undefined): SessionPayloa
       role: data.role as RoleUtilisateur,
       operateurId: typeof data.operateurId === "string" ? data.operateurId : null,
       email: typeof data.email === "string" ? data.email : "demo@xdetailing.fr",
+      // Sans la société, un persona professionnel n'a pas d'espace : c'est
+      // elle qui porte tout ce qu'il a le droit de voir.
+      entrepriseId: typeof data.entrepriseId === "string" ? data.entrepriseId : null,
     };
   } catch {
     return null;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 /**
@@ -80,9 +81,11 @@ export default function Reglement({
             Relancer
           </button>
         )}
-        <a href={`/back-office/facturation`} className="bo-bouton">
+        {/* L'avoir se fait sur le dossier : c'est là que vit l'historique des
+            avoirs déjà émis, et une facture ne se corrige jamais en place. */}
+        <Link href={`/back-office/rendez-vous/${id}#avoirs`} className="bo-bouton">
           Faire un avoir
-        </a>
+        </Link>
       </div>
 
       {ouvert && (
