@@ -12,6 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const maintenant = new Date();
   return [
     { url: `${site}/`, lastModified: maintenant, changeFrequency: "weekly", priority: 1 },
+    { url: `${site}/pro`, lastModified: maintenant, changeFrequency: "monthly", priority: 0.8 },
     { url: `${site}/conditions-generales`, lastModified: maintenant, changeFrequency: "yearly", priority: 0.3 },
   ];
 }
