@@ -235,7 +235,7 @@ test("workflow opérateur : photos et signatures obligatoires avant la clôture"
 
   const final = (await trouverRendezVous(cree.id))!;
   assert.equal(final.statut, "TERMINE");
-  assert.match(final.numeroFacture ?? "", /^XD-\d{4}-/);
+  assert.match(final.numeroFacture ?? "", /^FACT-\d{4}-/);
   assert.equal(final.photosAvant.length, 3);
   assert.equal(final.photosApres.length, 1);
 });
@@ -1271,17 +1271,17 @@ test("les numéros de facture se suivent, sans trou", async () => {
 
   const premier = await pretAEncaisser();
   assert.ok((await appliquerActionWorkflow(premier, { type: "CONFIRMER_PAIEMENT" })).ok);
-  assert.equal(premier.numeroFacture, `XD-${annee}-0001`);
+  assert.equal(premier.numeroFacture, `FACT-${annee}-0001`);
 
   const second = await pretAEncaisser();
   assert.ok((await appliquerActionWorkflow(second, { type: "CONFIRMER_PAIEMENT" })).ok);
-  assert.equal(second.numeroFacture, `XD-${annee}-0002`);
+  assert.equal(second.numeroFacture, `FACT-${annee}-0002`);
 
   // Le numéro est inscrit à l'historique : c'est lui qu'on retrouve en cas
   // de contestation.
   const relu = (await trouverRendezVous(second.id))!;
-  assert.equal(relu.numeroFacture, `XD-${annee}-0002`);
-  assert.ok(relu.historique.some((e) => e.libelle.includes(`XD-${annee}-0002`)));
+  assert.equal(relu.numeroFacture, `FACT-${annee}-0002`);
+  assert.ok(relu.historique.some((e) => e.libelle.includes(`FACT-${annee}-0002`)));
 });
 
 test("deux clôtures simultanées obtiennent deux numéros distincts", async () => {
@@ -1310,15 +1310,27 @@ test("un enregistrement rejeté ne consomme pas de numéro", async () => {
   // Le compteur n'a pas bougé : la facture suivante prend bien le 0001.
   const suivant = await pretAEncaisser();
   assert.ok((await appliquerActionWorkflow(suivant, { type: "CONFIRMER_PAIEMENT" })).ok);
-  assert.equal(suivant.numeroFacture, `XD-${annee}-0001`);
+  assert.equal(suivant.numeroFacture, `FACT-${annee}-0001`);
 });
 
 test("chaque année repart à 0001", async () => {
-  const numero = await attribuerNumeroFacture(db, new Date("2030-03-15T12:00:00Z"));
-  assert.equal(numero, "XD-2030-0001");
-  assert.equal(await attribuerNumeroFacture(db, new Date("2030-11-02T12:00:00Z")), "XD-2030-0002");
+  const numero = await attribuerNumeroFacture(db, false, new Date("2030-03-15T12:00:00Z"));
+  assert.equal(numero, "FACT-2030-0001");
+  assert.equal(await attribuerNumeroFacture(db, false, new Date("2030-11-02T12:00:00Z")), "FACT-2030-0002");
   // Une autre année a son propre compteur.
-  assert.equal(await attribuerNumeroFacture(db, new Date("2031-01-02T12:00:00Z")), "XD-2031-0001");
+  assert.equal(await attribuerNumeroFacture(db, false, new Date("2031-01-02T12:00:00Z")), "FACT-2031-0001");
+});
+
+test("particuliers et professionnels avancent dans deux suites séparées", async () => {
+  // Deux séries distinctes, décidées le 14 décembre 2026 : une facture
+  // pro ne doit jamais consommer un numéro de la suite des particuliers,
+  // ni l'inverse. C'est tout l'intérêt de la séparation — si les deux
+  // compteurs se mélangeaient, chaque suite aurait des trous.
+  const quand = new Date("2032-05-10T12:00:00Z");
+  assert.equal(await attribuerNumeroFacture(db, false, quand), "FACT-2032-0001");
+  assert.equal(await attribuerNumeroFacture(db, true, quand), "PRO-2032-0001");
+  assert.equal(await attribuerNumeroFacture(db, false, quand), "FACT-2032-0002");
+  assert.equal(await attribuerNumeroFacture(db, true, quand), "PRO-2032-0002");
 });
 
 test("terminer une prestation la fait basculer du CA réservé au CA réalisé", async () => {
@@ -1353,7 +1365,7 @@ test("un paiement se confirme encore sur un dossier terminé d'avance", async ()
   await db.rendezVous.update({ where: { id: rdv.id }, data: { modePaiement: "ESPECES", version: { increment: 1 } } });
   const pret = (await trouverRendezVous(rdv.id))!;
   assert.ok((await appliquerActionWorkflow(pret, { type: "CONFIRMER_PAIEMENT" })).ok);
-  assert.ok(pret.numeroFacture?.startsWith("XD-"));
+  assert.ok(pret.numeroFacture?.startsWith("FACT-"));
   assert.ok(pret.paiementConfirmeAt);
 
   // Et pas deux fois.
@@ -1383,12 +1395,12 @@ test("factures, avoirs et devis ont chacun leur séquence", async () => {
   // Mélanger les séries créerait dans la suite des factures des numéros ne
   // correspondant à aucune vente.
   const annee = new Date().getUTCFullYear();
-  assert.equal(await attribuerNumero(db, "FACTURE"), `XD-${annee}-0001`);
+  assert.equal(await attribuerNumero(db, "FACTURE"), `FACT-${annee}-0001`);
   assert.equal(await attribuerNumero(db, "AVOIR"), `AV-${annee}-0001`);
   assert.equal(await attribuerNumero(db, "DEVIS"), `DV-${annee}-0001`);
   // Chacune avance de son côté.
   assert.equal(await attribuerNumero(db, "AVOIR"), `AV-${annee}-0002`);
-  assert.equal(await attribuerNumero(db, "FACTURE"), `XD-${annee}-0002`);
+  assert.equal(await attribuerNumero(db, "FACTURE"), `FACT-${annee}-0002`);
 });
 
 test("annuler une prestation facturée émet un avoir d'office", async () => {

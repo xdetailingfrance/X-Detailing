@@ -51,7 +51,7 @@ export function factureDemo(): Facture {
     modePaiement: "CARTE",
     lienPaiementEnvoyeAt: null,
     paiementConfirmeAt: maintenant,
-    numeroFacture: "XD-DEMO-0001",
+    numeroFacture: "FACT-DEMO-0001",
     historique: [],
     noteClient: null,
     noteClientAt: null,

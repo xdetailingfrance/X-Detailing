@@ -178,9 +178,9 @@ async function semerEspacePro(db: PrismaClient, hash: string) {
   };
 
   const rdvsPro = [
-    { id: "demo-rdv-pro-1", vehiculeId: "demo-vehicule-pro-1", jours: -9, heure: "08:30", statut: "TERMINE" as const, facture: "XD-DEMO-000101", regle: ttc },
-    { id: "demo-rdv-pro-2", vehiculeId: "demo-vehicule-pro-2", jours: -8, heure: "11:30", statut: "TERMINE" as const, facture: "XD-DEMO-000102", regle: 0 },
-    { id: "demo-rdv-pro-3", vehiculeId: "demo-vehicule-pro-3", jours: -2, heure: "08:30", statut: "TERMINE" as const, facture: "XD-DEMO-000103", regle: 0 },
+    { id: "demo-rdv-pro-1", vehiculeId: "demo-vehicule-pro-1", jours: -9, heure: "08:30", statut: "TERMINE" as const, facture: "PRO-DEMO-000101", regle: ttc },
+    { id: "demo-rdv-pro-2", vehiculeId: "demo-vehicule-pro-2", jours: -8, heure: "11:30", statut: "TERMINE" as const, facture: "PRO-DEMO-000102", regle: 0 },
+    { id: "demo-rdv-pro-3", vehiculeId: "demo-vehicule-pro-3", jours: -2, heure: "08:30", statut: "TERMINE" as const, facture: "PRO-DEMO-000103", regle: 0 },
     { id: "demo-rdv-pro-4", vehiculeId: "demo-vehicule-pro-4", jours: 2, heure: "11:30", statut: "CONFIRME" as const, facture: null, regle: 0 },
   ];
   for (const r of rdvsPro) {

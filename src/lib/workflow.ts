@@ -40,9 +40,23 @@ export type ResultatWorkflow =
   | { ok: true; facturer?: boolean; cloture?: boolean }
   | { ok: false; error: string };
 
-/** Les trois séries numérotées, chacune continue et indépendante. */
+/**
+ * Les séries numérotées, chacune continue et indépendante.
+ *
+ * Particuliers et professionnels sont deux séries distinctes, décidé par
+ * la direction le 14 décembre 2026 : la gestion des deux clientèles est
+ * séparée, et le code général des impôts admet plusieurs séries dès lors
+ * que chacune est chronologique et sans trou. La série professionnelle
+ * part donc de 1, puisque aucune facture pro n'a encore été émise.
+ *
+ * Le préfixe des factures aux particuliers passe de `XD` à `FACT` à la
+ * même date. Le compteur, lui, n'est PAS remis à zéro : les factures
+ * émises depuis le 2 décembre 2026 continuent d'avancer dans la même
+ * suite. Un préfixe change de nom, une séquence ne se rejoue pas.
+ */
 export const SERIES = {
-  FACTURE: { prefixe: "XD", serie: "FACTURE" },
+  FACTURE: { prefixe: "FACT", serie: "FACTURE" },
+  FACTURE_PRO: { prefixe: "PRO", serie: "FACTURE_PRO" },
   AVOIR: { prefixe: "AV", serie: "AVOIR" },
   DEVIS: { prefixe: "DV", serie: "DEVIS" },
 } as const;
@@ -80,9 +94,19 @@ export async function attribuerNumero(
   return `${prefixe}-${annee}-${String(ligne.dernier).padStart(4, "0")}`;
 }
 
-/** Raccourci historique : le numéro de facture. */
-export const attribuerNumeroFacture = (tx: Tx, maintenant = new Date()) =>
-  attribuerNumero(tx, "FACTURE", maintenant);
+/**
+ * Le numéro de facture, dans la série de la clientèle concernée.
+ *
+ * C'est le rendez-vous qui tranche : porter une entreprise, c'est être
+ * une facture professionnelle. Rien n'est laissé au choix de l'appelant,
+ * pour qu'un oubli ne puisse pas glisser une facture pro dans la suite
+ * des particuliers.
+ */
+export const attribuerNumeroFacture = (
+  tx: Tx,
+  pro: boolean,
+  maintenant = new Date()
+) => attribuerNumero(tx, pro ? "FACTURE_PRO" : "FACTURE", maintenant);
 
 // Applique l'action au RDV puis l'enregistre (verrou optimiste) et ajoute
 // les événements à son historique. Rejette toute action dont la
@@ -99,7 +123,7 @@ export async function appliquerActionWorkflow(rdv: RendezVous, action: ActionWor
   // séquence qui doit être continue.
   await db.$transaction(async (tx) => {
     if (resultat.facturer && !rdv.numeroFacture) {
-      rdv.numeroFacture = await attribuerNumeroFacture(tx);
+      rdv.numeroFacture = await attribuerNumeroFacture(tx, Boolean(rdv.entrepriseId));
       evenements.push(`Facture ${rdv.numeroFacture} émise.`);
       // Une facture professionnelle vit après son émission : elle a une
       // date limite de règlement, et un état qui en découle.

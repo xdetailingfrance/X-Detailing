@@ -64,12 +64,18 @@ export const ENTREPRISE = {
   /**
    * Coordonnées bancaires portées par les factures professionnelles.
    *
-   * null tant que la direction ne les a pas renseignées : une facture qui
-   * réclame un virement sans dire où l'envoyer ne se paie pas, et un IBAN
-   * inventé serait pire. L'absence s'affiche comme manquante.
+   * Lues dans l'environnement, jamais écrites ici : le dépôt est public,
+   * et un IBAN moissonné sur GitHub n'est pas de la même nature qu'un
+   * IBAN imprimé sur la facture d'un client identifié. Il ne permet pas
+   * de prélever sans mandat, mais un prélèvement frauduleux se conteste —
+   * autant ne pas l'exposer.
+   *
+   * Non renseignées, elles valent null et la facture le signale : mieux
+   * vaut une facture qui annonce la coordonnée manquante qu'une facture
+   * qui réclame un virement sans dire où l'envoyer.
    */
-  iban: null as string | null,
-  bic: null as string | null,
+  iban: (process.env.FACTURATION_IBAN?.trim() || null) as string | null,
+  bic: (process.env.FACTURATION_BIC?.trim() || null) as string | null,
 } as const;
 
 /**
