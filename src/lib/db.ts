@@ -163,6 +163,12 @@ const CHAMPS_RDV = [
   "noteClientAt",
   "acompteStatut",
   "stripeSessionId",
+  // Facture professionnelle : l'échéance et l'avancement du règlement
+  // évoluent après l'émission. Les autres champs pro (entreprise, contrat,
+  // montants figés) restent absents de cette liste : ils sont écrits à la
+  // création et ne doivent jamais être réécrits par une mise à jour.
+  "dateEcheance",
+  "statutPaiement",
 ] as const satisfies readonly (keyof RendezVous)[];
 
 // Enregistre les modifications d'un RDV chargé en mémoire, avec un verrou

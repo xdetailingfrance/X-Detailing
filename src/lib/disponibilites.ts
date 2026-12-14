@@ -39,27 +39,65 @@ export function dateLocale(jour: string, heure = "00:00") {
     return dateParis(jour, heure);
 }
 
-function chevauche(debut: number, fin: number, r: { dateHeure: Date; dureeMinutes: number }) {
+function chevauche(debut: number, fin: number, r: { dateHeure: Date; dureeMinutes: number }, marge: number) {
   const d = r.dateHeure.getTime();
-  const f = d + (r.dureeMinutes + MARGE_MINUTES) * 60000;
-  return d < fin + MARGE_MINUTES * 60000 && f > debut;
+  const f = d + (r.dureeMinutes + marge) * 60000;
+  return d < fin + marge * 60000 && f > debut;
 }
 
-export async function creneauxDisponibles(jour: string, dureeMinutes: number, tx: Tx = db): Promise<string[]> {
+/**
+ * Réglages qui changent le calcul sans changer le moteur.
+ *
+ * Tous sont neutres par défaut : la réservation publique appelle
+ * `creneauxDisponibles(jour, duree)` et obtient exactement ce qu'elle
+ * obtenait avant l'Espace Pro.
+ */
+export type OptionsCreneaux = {
+  /**
+   * Réservation professionnelle : les plages réservées aux pros s'ouvrent,
+   * et elles seules les voient.
+   */
+  pro?: boolean;
+  /**
+   * Temps de route réservé entre deux rendez-vous, en minutes, en plus de
+   * la marge habituelle. L'adresse n'est pas connue à ce stade — elle est
+   * saisie après —, donc le tampon vaut pour tous les voisins : c'est le
+   * choix prudent, celui qui ne promet pas un créneau intenable.
+   */
+  tamponMinutes?: number;
+  /** Délai minimum avant le créneau, en minutes. */
+  delaiMinimumMinutes?: number;
+  /** Horizon de réservation, en jours. */
+  horizonJours?: number;
+};
+
+export async function creneauxDisponibles(
+  jour: string,
+  dureeMinutes: number,
+  tx: Tx = db,
+  options: OptionsCreneaux = {}
+): Promise<string[]> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) return [];
   const debutJour = dateParis(jour);
   if (Number.isNaN(debutJour.getTime())) return [];
-  const limite = Date.now() + DELAI_MINIMUM_MINUTES * 60000;
-  const horizon = Date.now() + JOURS_RESERVABLES * 86400000;
+  const marge = MARGE_MINUTES + Math.max(0, options.tamponMinutes ?? 0);
+  const limite = Date.now() + (options.delaiMinimumMinutes ?? DELAI_MINIMUM_MINUTES) * 60000;
+  const horizon = Date.now() + (options.horizonJours ?? JOURS_RESERVABLES) * 86400000;
   if (debutJour.getTime() > horizon) return [];
 
     const jourSemaine = jourSemaineParis(new Date(debutJour.getTime() + 12 * 3600000));
-    const heures =
+    const heuresDuJour =
       jourSemaine === 0
         ? HEURES_CRENEAUX_DIMANCHE
         : jourSemaine === 6
           ? HEURES_CRENEAUX_SAMEDI
           : HEURES_CRENEAUX;
+
+    // Plages que la direction a réservées aux professionnels : retirées aux
+    // particuliers, offertes aux pros. Table vide = rien ne change.
+    const reservees = await tx.plageReserveePro.findMany({ where: { jourSemaine }, select: { heure: true } });
+    const heuresPro = new Set(reservees.map((p) => p.heure));
+    const heures = options.pro ? heuresDuJour : heuresDuJour.filter((h) => !heuresPro.has(h));
 
   // Requêtes successives : elles peuvent s'exécuter dans une transaction.
   const rdvDuJour = await tx.rendezVous.findMany({
@@ -80,9 +118,9 @@ export async function creneauxDisponibles(jour: string, dureeMinutes: number, tx
         (o) =>
           minutes(o.heureDebut) <= t &&
           t + dureeMinutes <= minutes(o.heureFin) &&
-          !rdvDuJour.some((r) => r.operateurId === o.id && chevauche(debut, fin, r))
+          !rdvDuJour.some((r) => r.operateurId === o.id && chevauche(debut, fin, r, marge))
       ).length;
-      const enAttente = rdvDuJour.filter((r) => !r.operateurId && chevauche(debut, fin, r)).length;
+      const enAttente = rdvDuJour.filter((r) => !r.operateurId && chevauche(debut, fin, r, marge)).length;
       if (libres - enAttente > 0) creneaux.push(heure);
     }
     return creneaux;

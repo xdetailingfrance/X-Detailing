@@ -48,16 +48,25 @@ enum SourceRendezVous {
   LEAD_META
   LAVER_MAINTENANT
   DEVIS
+  ESPACE_PRO
 }
 
 // OWNER = directeur. Les rôles RESPONSABLE et COMPTABLE ont des périmètres
 // limités (voir src/lib/permissions.ts).
+//
+// Les trois rôles PRO_ appartiennent à une société cliente, jamais à
+// X Detailing : ils ne voient que leur propre espace. La table des
+// permissions étant exhaustive par construction, le compilateur refuse de
+// passer tant que chaque décision d'accès n'a pas tranché leur cas.
 enum RoleUtilisateur {
   OWNER
   RESPONSABLE
   COMMERCIAL
   OPERATEUR
   COMPTABLE
+  PRO_RESPONSABLE
+  PRO_UTILISATEUR
+  PRO_COMPTABLE
 }
 
 enum ModePaiement {
@@ -116,8 +125,20 @@ model Utilisateur {
   // directeur qui opère aussi sur le terrain).
   operateurId String?          @unique
   operateur    Operateur?      @relation(fields: [operateurId], references: [id])
+  /// Nom affiché, pour qu'on sache qui a réservé quoi dans un espace pro.
+  nom          String?
+  /// Société à laquelle appartient ce compte. Nulle : quelqu'un de chez
+  /// nous. C'est le seul champ qui décide ce qu'un utilisateur pro voit, et
+  /// il est lu dans la session, jamais dans une requête du navigateur.
+  entrepriseId String?
+  entreprise   Entreprise?     @relation(fields: [entrepriseId], references: [id], onDelete: Cascade)
+  notificationsEmail Boolean   @default(true)
   createdAt    DateTime        @default(now())
   devis        Devis[]
+  notifications      NotificationPro[]
+  rendezVousReserves RendezVous[] @relation("RdvReservePar")
+
+  @@index([entrepriseId])
 }
 
 model Secteur {
@@ -151,6 +172,7 @@ model Client {
   adresses   Adresse[]
   vehicules Vehicule[]
   rendezVous RendezVous[]
+  entreprise Entreprise?
 
     @@index([telephone])
 }
@@ -165,6 +187,9 @@ model Adresse {
   codePostal String?
   latitude   Float?
   longitude Float?
+  /// Sur un site professionnel : qui reçoit l'opérateur, et comment entrer.
+  contactSurPlace String?
+  instructions    String?
   createdAt DateTime      @default(now())
   rendezVous RendezVous[]
 
@@ -229,6 +254,7 @@ model Pack {
   rendezVous      RendezVous[]
   devis           Devis[]
   promotions      Promotion[]
+  tarifsContrat   TarifContrat[]
 }
 
 /// Promotion appliquée au tarif d'une formule.
@@ -386,11 +412,45 @@ model RendezVous {
     acompteStatut            StatutAcompte?
     stripeSessionId          String?               @unique
 
+    // --- Espace Pro ---
+    /// Société pour laquelle ce rendez-vous est posé. Nulle : un
+    /// particulier. C'est ce champ qui cloisonne : toute lecture d'un pro
+    /// est filtrée dessus, depuis la session.
+    entrepriseId              String?
+    entreprise                Entreprise?           @relation(fields: [entrepriseId], references: [id])
+    /// Contrat sous lequel il a été réservé, donc le prix qui s'applique.
+    /// Figé : une grille modifiée plus tard ne rétroagit pas.
+    contratId                 String?
+    contrat                   Contrat?              @relation(fields: [contratId], references: [id])
+    reserveParId              String?
+    reservePar                Utilisateur?          @relation("RdvReservePar", fields: [reserveParId], references: [id])
+    /// Heure à laquelle le véhicule doit être prêt (« livraison client à
+    /// 14 h »), au format HH:mm.
+    pretPour                  String?
+    contactSurPlace           String?
+    emplacementCles           String?
+    commentairePro            String?
+    /// Montants professionnels FIGÉS à la réservation. Le TTC reste porté
+    /// par prixTotal — c'est lui que lisent la comptabilité, les
+    /// indicateurs et la commission —, le HT et la TVA sont conservés parce
+    /// qu'un professionnel raisonne en HT et que les reconstituer par
+    /// division ferait dériver la facture d'un centime.
+    prixHt                    Decimal?              @db.Decimal(10, 2)
+    montantTva                Decimal?              @db.Decimal(10, 2)
+    tauxTva                   Decimal?              @db.Decimal(5, 4)
+    /// Facture professionnelle : date limite de règlement et où en est le
+    /// paiement. Le règlement se fait par virement, il n'y a pas de lien de
+    /// paiement.
+    dateEcheance              DateTime?             @db.Date
+    statutPaiement            StatutPaiementFacture?
+    paiements                 PaiementFacture[]
+
     candidatures              AffectationCandidat[]
     options                   RendezVousOption[]
     sms                       Sms[]
     devis                     Devis[]
 
+    @@index([entrepriseId])
     @@index([operateurId])
     @@index([dateHeure])
     @@index([statut])
@@ -576,6 +636,10 @@ model Reglages {
   commissionActive     Boolean  @default(true)
   /// Taux appliqué aux opérateurs qui n'en ont pas de propre.
   tauxCommissionDefaut Decimal  @default(0.18) @db.Decimal(5, 4)
+  /// Temps de route réservé entre deux rendez-vous à des adresses
+  /// différentes, en minutes. Zéro par défaut : tant qu'il n'est pas réglé,
+  /// le calcul des créneaux reste exactement celui d'aujourd'hui.
+  tamponTrajetMinutes  Int      @default(0)
   updatedAt            DateTime @updatedAt
 }
 
@@ -617,4 +681,255 @@ model ExportComptable {
   createdAt              DateTime @default(now())
 
   @@index([mois])
+}
+
+// ---------------------------------------------------------------------------
+// Espace Pro — module B2B
+//
+// Règle d'architecture : un professionnel sous contrat EST un client de
+// l'application, augmenté d'une surcouche. Sa fiche société pointe vers une
+// fiche Client, ses sites d'intervention sont des Adresse, ses véhicules des
+// Vehicule, et ses réservations des RendezVous ordinaires portant en plus
+// entrepriseId. L'agenda, la tournée, les photos, la facture, la
+// comptabilité et la commission continuent donc de fonctionner sans
+// modification : le parcours particulier n'est pas doublé.
+// ---------------------------------------------------------------------------
+
+enum StatutEntreprise {
+  /// Compte créé, pas encore activé : il ne peut rien réserver.
+  EN_ATTENTE
+  ACTIVE
+  /// Les factures restent consultables, la réservation est fermée.
+  SUSPENDUE
+}
+
+/// « En test » et « actif » permettent tous les deux de réserver : un pro en
+/// période d'essai travaille normalement, sans contrat signé.
+enum StatutContrat {
+  BROUILLON
+  EN_TEST
+  ENVOYE
+  ACTIF
+  SUSPENDU
+  TERMINE
+}
+
+enum ModeValidationRdv {
+  /// Le rendez-vous est confirmé dès qu'il est posé.
+  AUTOMATIQUE
+  /// Il attend l'accord de la direction.
+  MANUELLE
+}
+
+enum ModeFacturation {
+  /// Une facture par prestation, émise à la fin de celle-ci.
+  PAR_PRESTATION
+}
+
+/// Vie d'une facture professionnelle après son émission. Le paiement se
+/// fait par virement à échéance : il n'y a pas de lien de paiement SMS.
+enum StatutPaiementFacture {
+  A_PAYER
+  EN_RETARD
+  PARTIEL
+  PAYEE
+}
+
+/// Société cliente sous contrat.
+model Entreprise {
+  id               String           @id @default(cuid())
+  /// La fiche client qui lui sert de support : ses adresses sont ses sites
+  /// d'intervention, ses véhicules sa flotte.
+  clientId         String           @unique
+  client           Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  siret            String           @unique
+  siren            String?
+  raisonSociale    String
+  formeJuridique   String?
+  codeNaf          String?
+  libelleNaf       String?
+  adresseSiege     String?
+  codePostalSiege  String?
+  villeSiege       String?
+  /// Numéro de TVA intracommunautaire, obligatoire sur la facture dès qu'il
+  /// est connu.
+  tvaIntra         String?
+  logoUrl          String?
+  emailFacturation String?
+  telephone        String?
+  statut           StatutEntreprise @default(EN_ATTENTE)
+  /// Espace de démonstration ou de prospect : jamais compté dans les totaux
+  /// B2B, et retiré par la commande de nettoyage des données de démo.
+  demo             Boolean          @default(false)
+  /// Ce que le prospect a écrit lui-même en demandant son espace (voie B).
+  demande          String?
+  creePar          String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  contrats         Contrat[]
+  utilisateurs     Utilisateur[]
+  invitations      Invitation[]
+  rendezVous       RendezVous[]
+
+  @@index([statut])
+}
+
+/// Contrat d'une société : c'est lui qui pilote les prix et les règles de
+/// son espace. Le pro le voit en lecture seule.
+///
+/// Versionné : un avenant crée une nouvelle version, l'ancienne reste
+/// lisible. Les rendez-vous déjà pris gardent le contrat sous lequel ils
+/// ont été réservés, donc leur prix.
+model Contrat {
+  id                       String              @id @default(cuid())
+  entrepriseId             String
+  entreprise               Entreprise          @relation(fields: [entrepriseId], references: [id], onDelete: Cascade)
+  version                  Int                 @default(1)
+  dateDebut                DateTime            @db.Date
+  /// Calculée depuis la durée, ou saisie. Nulle = sans engagement.
+  dateFin                  DateTime?           @db.Date
+  /// 3, 6, 12, 24, 36… Nulle = sans engagement (donc sans exclusivité).
+  dureeMois                Int?
+  tacitReconduction        Boolean             @default(false)
+  preavisJours             Int                 @default(30)
+  exclusivite              Boolean             @default(false)
+  /// Périmètre de l'exclusivité (tous les véhicules, seulement le VO, le VN,
+  /// un site donné) et le texte de la clause, tels que la direction les
+  /// rédige. Rien n'est pré-rempli : une clause juridique ne s'invente pas.
+  perimetreExclusivite     String?
+  clauseExclusivite        String?
+  /// Remise associée à la durée d'engagement, en pourcentage de la grille.
+  remiseDureePourcent      Decimal             @default(0) @db.Decimal(5, 2)
+  /// Période d'essai : le pro réserve normalement, sans contrat signé.
+  finTest                  DateTime?           @db.Date
+  modeValidation           ModeValidationRdv   @default(AUTOMATIQUE)
+  /// Délai minimum entre la réservation et le créneau, en heures.
+  delaiMinHeures           Int                 @default(24)
+  /// Jusqu'où le pro peut réserver à l'avance.
+  horizonJours             Int                 @default(21)
+  /// Annulation gratuite jusqu'à N heures avant ; au-delà, le pourcentage
+  /// facturé (0, 50 ou 100).
+  annulationGratuiteHeures Int                 @default(12)
+  annulationPourcent       Int                 @default(0)
+  modeFacturation          ModeFacturation     @default(PAR_PRESTATION)
+  /// Relevé récapitulatif envoyé le 1er du mois pour le mois écoulé. C'est
+  /// un document, pas une facture : il ne consomme aucun numéro.
+  releveMensuel            Boolean             @default(true)
+  echeanceJours            Int                 @default(30)
+  tauxTva                  Decimal             @default(0.2) @db.Decimal(5, 4)
+  /// Volume mensuel prévu, pour suivre si l'engagement est tenu.
+  volumeMensuel            Int?
+  /// Temps de route réservé entre deux rendez-vous à des adresses
+  /// différentes, en minutes.
+  tamponTrajetMinutes      Int                 @default(0)
+  statut                   StatutContrat       @default(BROUILLON)
+  signeLe                  DateTime?
+  signataire               String?
+  signatureDataUrl         String?
+  /// PDF signé déposé en stockage privé, quand la signature s'est faite
+  /// hors de l'application.
+  signatureChemin          String?
+  creePar                  String?
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+  tarifs                   TarifContrat[]
+  supplements              SupplementContrat[]
+  rendezVous               RendezVous[]
+
+  @@unique([entrepriseId, version])
+  @@index([entrepriseId])
+}
+
+/// Une ligne de la grille du contrat : une prestation, un prix HT, et la
+/// durée qui bloquera le créneau. Le prix est en HT — c'est le sens de
+/// lecture d'un professionnel — et le TTC s'en déduit au taux du contrat.
+model TarifContrat {
+  id           String             @id @default(cuid())
+  contratId    String
+  contrat      Contrat            @relation(fields: [contratId], references: [id], onDelete: Cascade)
+  packId       String
+  pack         Pack               @relation(fields: [packId], references: [id])
+  /// Catégorie de véhicule concernée. Nulle : le même prix pour toutes.
+  categorie    CategorieVehicule?
+  prixHt       Decimal            @db.Decimal(10, 2)
+  dureeMinutes Int
+  actif        Boolean            @default(true)
+
+  @@index([contratId])
+}
+
+/// Supplément prévu au contrat (poils d'animaux, sable, taches tenaces),
+/// ajouté par la direction à la fin de la prestation.
+model SupplementContrat {
+  id        String   @id @default(cuid())
+  contratId String
+  contrat   Contrat  @relation(fields: [contratId], references: [id], onDelete: Cascade)
+  libelle   String
+  prixHt    Decimal  @db.Decimal(10, 2)
+  actif     Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([contratId])
+}
+
+/// Invitation à rejoindre un espace pro. Le jeton n'est jamais stocké en
+/// clair : seule son empreinte l'est, comme un mot de passe. À usage
+/// unique, et périmé au bout de sept jours.
+model Invitation {
+  id           String          @id @default(cuid())
+  entrepriseId String
+  entreprise   Entreprise      @relation(fields: [entrepriseId], references: [id], onDelete: Cascade)
+  email        String
+  role         RoleUtilisateur
+  jetonHash    String          @unique
+  expireLe     DateTime
+  utiliseeLe   DateTime?
+  envoyeePar   String?
+  createdAt    DateTime        @default(now())
+
+  @@index([entrepriseId])
+}
+
+/// Encaissement rattaché à une facture professionnelle. Une facture peut
+/// être partiellement payée : un montant par versement, jamais un total
+/// réécrit.
+model PaiementFacture {
+  id           String     @id @default(cuid())
+  rendezVousId String
+  rendezVous   RendezVous @relation(fields: [rendezVousId], references: [id], onDelete: Cascade)
+  montant      Decimal    @db.Decimal(10, 2)
+  date         DateTime   @db.Date
+  moyen        String
+  reference    String?
+  saisiPar     String?
+  createdAt    DateTime   @default(now())
+
+  @@index([rendezVousId])
+}
+
+/// Entrée du centre de notifications d'un utilisateur.
+model NotificationPro {
+  id            String      @id @default(cuid())
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  type          String
+  titre         String
+  corps         String?
+  lien          String?
+  lu            Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+
+  @@index([utilisateurId, lu])
+}
+
+/// Créneau que seuls les professionnels peuvent prendre (ex. tous les
+/// lundis matin). Les particuliers ne le voient pas.
+model PlageReserveePro {
+  id          String   @id @default(cuid())
+  /// 0 = dimanche, 6 = samedi.
+  jourSemaine Int
+  heure       String
+  createdAt   DateTime @default(now())
+
+  @@unique([jourSemaine, heure])
 }

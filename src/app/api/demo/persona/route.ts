@@ -9,13 +9,25 @@ import {
   type SessionPayload,
 } from "@/lib/auth";
 
-const ROLES_VALIDES: RoleUtilisateur[] = ["OWNER", "RESPONSABLE", "COMMERCIAL", "OPERATEUR", "COMPTABLE"];
+const ROLES_VALIDES: RoleUtilisateur[] = [
+  "OWNER",
+  "RESPONSABLE",
+  "COMMERCIAL",
+  "OPERATEUR",
+  "COMPTABLE",
+  "PRO_RESPONSABLE",
+  "PRO_UTILISATEUR",
+  "PRO_COMPTABLE",
+];
 const DESTINATION_PAR_ROLE: Record<RoleUtilisateur, string> = {
   OWNER: "/back-office",
   RESPONSABLE: "/back-office",
   COMMERCIAL: "/back-office",
   OPERATEUR: "/operateur",
   COMPTABLE: "/back-office",
+  PRO_RESPONSABLE: "/espace-pro",
+  PRO_UTILISATEUR: "/espace-pro",
+  PRO_COMPTABLE: "/espace-pro/factures",
 };
 
 // Pose le cookie "persona de démo" (page /demo) puis redirige vers
@@ -42,6 +54,9 @@ export async function GET(request: Request) {
       role,
       operateurId: utilisateur?.operateurId ?? null,
       email: utilisateur?.email ?? `demo-${role.toLowerCase()}@xdetailing.fr`,
+      // Sans société rattachée, un persona professionnel ne verrait rien :
+      // c'est l'entreprise qui porte tout son espace.
+      entrepriseId: utilisateur?.entrepriseId ?? null,
     };
 
     const response = NextResponse.redirect(new URL(DESTINATION_PAR_ROLE[role], request.url));

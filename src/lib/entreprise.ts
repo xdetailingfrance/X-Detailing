@@ -60,6 +60,33 @@ export const ENTREPRISE = {
    * numéro de TVA : en avoir un ne signifie pas facturer la TVA.
    */
   regimeTva: { type: "ASSUJETTI", taux: 0.2 } as { type: "FRANCHISE" } | { type: "ASSUJETTI"; taux: number } | null,
+
+  /**
+   * Coordonnées bancaires portées par les factures professionnelles.
+   *
+   * null tant que la direction ne les a pas renseignées : une facture qui
+   * réclame un virement sans dire où l'envoyer ne se paie pas, et un IBAN
+   * inventé serait pire. L'absence s'affiche comme manquante.
+   */
+  iban: null as string | null,
+  bic: null as string | null,
+} as const;
+
+/**
+ * Mentions obligatoires entre professionnels (articles L441-9 et D441-5 du
+ * code de commerce). Elles n'ont pas lieu d'être sur une facture à un
+ * particulier — c'est pourquoi elles n'existaient pas jusqu'ici.
+ *
+ * Le taux de pénalité retenu est le minimum légal : trois fois le taux
+ * d'intérêt légal. Il est écrit ici, à un seul endroit, pour qu'une
+ * correction validée par l'expert-comptable se fasse en une ligne.
+ */
+export const MENTIONS_PRO = {
+  penalitesRetard:
+    "En cas de retard de paiement, des pénalités au taux de trois fois le taux d'intérêt légal sont exigibles le jour suivant la date de règlement figurant sur la facture.",
+  indemniteRecouvrement:
+    "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 € (article D441-5 du code de commerce).",
+  escompte: "Aucun escompte n'est accordé pour paiement anticipé.",
 } as const;
 
 export type VentilationTva =
@@ -98,5 +125,18 @@ export function mentionsManquantes(): string[] {
   if (!ENTREPRISE.capital) manquantes.push("capital social");
   if (!ENTREPRISE.email) manquantes.push("adresse e-mail de contact");
   if (!ENTREPRISE.regimeTva) manquantes.push("régime de TVA");
+  return manquantes;
+}
+
+/**
+ * Ce qui manque pour facturer un professionnel.
+ *
+ * Distinct des mentions légales générales : une facture à un particulier
+ * est complète sans IBAN, celle d'un professionnel qui règle par virement
+ * ne l'est pas.
+ */
+export function mentionsProManquantes(): string[] {
+  const manquantes = mentionsManquantes();
+  if (!ENTREPRISE.iban) manquantes.push("IBAN pour les virements");
   return manquantes;
 }

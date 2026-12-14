@@ -12,6 +12,14 @@ export type SessionPayload = {
   role: RoleUtilisateur;
   operateurId: string | null;
   email: string;
+  /**
+   * Société du compte, pour un rôle professionnel. C'est LE champ qui
+   * cloisonne l'Espace Pro : il voyage dans le cookie signé, jamais dans
+   * une URL ni dans un corps de requête, et aucune lecture pro ne se fait
+   * sans lui. Un utilisateur qui changerait l'identifiant dans l'URL
+   * n'atteindrait donc rien d'autre que sa propre société.
+   */
+  entrepriseId?: string | null;
 };
 
 function secret() {
@@ -47,6 +55,7 @@ export async function verifierSession(token: string): Promise<SessionPayload | n
       role: payload.role as RoleUtilisateur,
       operateurId: (payload.operateurId as string | null) ?? null,
       email: payload.email as string,
+      entrepriseId: (payload.entrepriseId as string | null) ?? null,
     };
     } catch {
       return null;

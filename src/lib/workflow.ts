@@ -8,7 +8,8 @@
 import type { ModePaiement, PhotoPrestation, RendezVous } from "@/lib/types";
 import { db, enregistrerRdv, historiserRdv, versRdv, type Tx } from "@/lib/db";
 import { figerCommission } from "@/lib/commission";
-import { composantesParis } from "@/lib/heure";
+import { composantesParis, jourParis } from "@/lib/heure";
+import { dateEcheance } from "@/lib/pro";
 
 export type ActionWorkflow =
   | { type: "DEMARRER_ROUTE" }
@@ -100,6 +101,19 @@ export async function appliquerActionWorkflow(rdv: RendezVous, action: ActionWor
     if (resultat.facturer && !rdv.numeroFacture) {
       rdv.numeroFacture = await attribuerNumeroFacture(tx);
       evenements.push(`Facture ${rdv.numeroFacture} émise.`);
+      // Une facture professionnelle vit après son émission : elle a une
+      // date limite de règlement, et un état qui en découle.
+      if (rdv.contratId) {
+        const contrat = await tx.contrat.findUnique({
+          where: { id: rdv.contratId },
+          select: { echeanceJours: true },
+        });
+        if (contrat) {
+          rdv.dateEcheance = dateEcheance(new Date(), contrat.echeanceJours);
+          rdv.statutPaiement = "A_PAYER";
+          evenements.push(`Règlement attendu au plus tard le ${jourParis(rdv.dateEcheance)}.`);
+        }
+      }
     }
     // La commission est figée dès que la prestation est close, qu'elle soit
     // facturée ou non : c'est le taux du jour qui compte, pas celui qu'on
@@ -278,6 +292,11 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
          * paiement se valide à part. Le CA réalisé bouge, le CA encaissé
          * attend la confirmation du règlement.
          *
+         * Pour un professionnel, c'est différent : il règle par virement à
+         * échéance, il n'y a donc rien à encaisser sur place et la facture
+         * part dès la fin de la prestation. C'est la seule différence entre
+         * les deux parcours le jour J.
+         *
          * Elle contourne le relevé de l'application opérateur — photos
          * avant et après, signature du client. Ces pièces protègent en cas
          * de litige, donc leur absence est inscrite à l'historique plutôt
@@ -293,7 +312,7 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
               ? "Prestation terminée depuis le back-office — sans relevé photo ni signature du client."
               : "Prestation terminée depuis le back-office."
           );
-          return { ok: true, cloture: true };
+          return { ok: true, cloture: true, facturer: !!rdv.entrepriseId };
         }
 
         case "CONFIRMER_PAIEMENT": {

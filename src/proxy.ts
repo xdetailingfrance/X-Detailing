@@ -7,7 +7,8 @@ import {
   authDesactivee,
   type SessionPayload,
 } from "@/lib/auth";
-import { accueilDuRole, aLaPermission, permissionRequise } from "@/lib/permissions";
+import { accueilDuRole, aLaPermission, aLaPermissionPro, permissionRequise, permissionProRequise } from "@/lib/permissions";
+import { estRolePro } from "@/lib/pro";
 
 // Permissions par rôle appliquées côté serveur (src/lib/permissions.ts) :
 // un rôle non autorisé n'atteint jamais la page NI l'API — impossible de
@@ -31,7 +32,12 @@ function estCheminPublic(pathname: string) {
     // demandé. Bloquer ici lui renverrait un 401 avant toute vérification.
     pathname.startsWith("/api/photos/") ||
     pathname.startsWith("/api/devis-public/") ||
-    pathname.startsWith("/devis/")
+    pathname.startsWith("/devis/") ||
+    // Demande d'espace pro et acceptation d'une invitation : par définition,
+    // celui qui les appelle n'a pas encore de compte. Les deux routes
+    // vérifient elles-mêmes ce qu'elles reçoivent (SIRET, jeton à usage
+    // unique et daté).
+    pathname.startsWith("/api/pro-public/")
   );
 }
 
@@ -78,6 +84,36 @@ export async function proxy(request: NextRequest) {
     }
 
     const role = session.role;
+
+    // --- Espace Pro ---------------------------------------------------------
+    //
+    // Un compte professionnel ne voit QUE son espace : jamais le
+    // back-office, jamais l'espace opérateur, jamais une API de gestion.
+    // Le filtrage par société, lui, se fait dans chaque lecture à partir de
+    // l'entreprise portée par la session (src/lib/espacePro.ts) — ce
+    // contrôle-ci ne fait qu'interdire les chemins.
+    if (estRolePro(role)) {
+      const estChemiPro = pathname.startsWith("/espace-pro") || pathname.startsWith("/api/pro/");
+      if (!estChemiPro) {
+        return reponseInterdite(request, pathname, session);
+      }
+      const permissionPro = permissionProRequise(pathname);
+      if (permissionPro && !aLaPermissionPro(role, permissionPro)) {
+        return reponseInterdite(request, pathname, session);
+      }
+      return NextResponse.next();
+    }
+
+    // La direction peut ouvrir un espace pro en aperçu (lecture seule) :
+    // c'est la page elle-même qui refuse toute écriture, à partir de la
+    // société passée en paramètre.
+    if (pathname.startsWith("/espace-pro") || pathname.startsWith("/api/pro/")) {
+      if (!aLaPermission(role, "pro")) {
+        return reponseInterdite(request, pathname, session);
+      }
+      return NextResponse.next();
+    }
+
     // Un OWNER peut être aussi opérateur n°1 (lancement solo — Mathieu) :
     // il garde l'accès complet Direction ET son propre espace opérateur.
     const peutOperer = role === "OPERATEUR" || (!!session.operateurId && role !== "COMPTABLE");
@@ -124,6 +160,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/back-office/:path*", "/operateur/:path*", "/api/:path*"],
+  matcher: ["/back-office/:path*", "/operateur/:path*", "/espace-pro/:path*", "/api/:path*"],
 };
 

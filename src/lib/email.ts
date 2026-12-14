@@ -2,7 +2,7 @@ import { journaliser } from "@/lib/audit";
 import { db, historiserRdv } from "@/lib/db";
 import { dureeLisible, formatParis } from "@/lib/heure";
 import { titrePrestation } from "@/lib/prestationsPubliques";
-import { ENTREPRISE } from "@/lib/entreprise";
+import { ENTREPRISE, MENTIONS_PRO } from "@/lib/entreprise";
 import { factureDemo } from "@/lib/factureDemo";
 import { creneauxDisponibles } from "@/lib/disponibilites";
 import { heureParis, jourParis } from "@/lib/heure";
@@ -710,5 +710,328 @@ export async function emailFactureTest(destinataire: string) {
     action: "EMAIL_TEST",
     entite: "Systeme",
     entiteId: "test",
+  });
+}
+
+/* ── Espace Pro ────────────────────────────────────────────────────────── */
+
+/** Les informations d'un rendez-vous professionnel, pour les messages. */
+async function contextePro(rdv: RendezVous) {
+  const [entreprise, site, pack, contrat] = await Promise.all([
+    rdv.entrepriseId ? db.entreprise.findUnique({ where: { id: rdv.entrepriseId } }) : Promise.resolve(null),
+    db.adresse.findUnique({ where: { id: rdv.adresseId } }),
+    db.pack.findUnique({ where: { id: rdv.packId } }),
+    rdv.contratId ? db.contrat.findUnique({ where: { id: rdv.contratId } }) : Promise.resolve(null),
+  ]);
+  const vehicule = await db.vehicule.findUnique({ where: { id: rdv.vehiculeId } });
+  return { entreprise, site, pack, contrat, vehicule };
+}
+
+/** Les trois montants d'un rendez-vous professionnel, en tableau. */
+function lignesMontantsPro(rdv: RendezVous) {
+  const ht = rdv.prixHt != null ? Number(rdv.prixHt) : null;
+  const tva = rdv.montantTva != null ? Number(rdv.montantTva) : null;
+  if (ht == null || tva == null) {
+    return `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Total</td><td><strong>${euros(Number(rdv.prixTotal))}</strong></td></tr>`;
+  }
+  return `
+    <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Total HT</td><td>${euros(ht)}</td></tr>
+    <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">TVA ${Math.round(Number(rdv.tauxTva ?? 0.2) * 100)} %</td><td>${euros(tva)}</td></tr>
+    <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Total TTC</td><td><strong>${euros(Number(rdv.prixTotal))}</strong></td></tr>`;
+}
+
+/**
+ * Invitation à rejoindre un espace professionnel.
+ *
+ * Le lien porte le jeton en clair : c'est la seule fois où il existe, et
+ * c'est pour cela qu'il est à usage unique et daté. Le destinataire choisit
+ * son mot de passe lui-même — nous n'en fabriquons jamais un pour lui.
+ */
+export async function emailInvitationPro(params: {
+  destinataire: string;
+  raisonSociale: string;
+  role: string;
+  jeton: string;
+  expireLe: Date;
+  entrepriseId: string;
+}) {
+  const lien = `${origineSite()}/pro/invitation/${params.jeton}`;
+  const corps = `
+    <p>Bonjour,</p>
+    <p><strong>${params.raisonSociale}</strong> dispose désormais d'un Espace Pro X Detailing, et vous y êtes invité${
+      params.role === "PRO_COMPTABLE" ? " en tant que comptable" : ""
+    }.</p>
+    <p>Vous y réserverez vos lavages sur nos disponibilités réelles, suivrez vos prestations et retrouverez vos factures.</p>
+    <p style="margin-top:16px;font-size:14px;color:#6b6b78">Ce lien est personnel, à usage unique, et expire le ${quand(params.expireLe)}.</p>`;
+
+  return envoyerEmail({
+    destinataire: params.destinataire,
+    sujet: `Votre Espace Pro X Detailing — ${params.raisonSociale}`,
+    html: gabarit("Créez votre accès", corps, { libelle: "Choisir mon mot de passe", href: lien }),
+    action: "EMAIL_INVITATION_PRO",
+    entite: "Entreprise",
+    entiteId: params.entrepriseId,
+  });
+}
+
+/** L'espace d'une société vient d'être activé : elle peut réserver. */
+export async function emailEspaceProActive(params: {
+  destinataire: string;
+  raisonSociale: string;
+  entrepriseId: string;
+}) {
+  const corps = `
+    <p>Bonjour,</p>
+    <p>L'Espace Pro de <strong>${params.raisonSociale}</strong> est activé. Vous pouvez réserver dès maintenant,
+    sur nos disponibilités réelles, aux conditions de votre contrat.</p>`;
+  return envoyerEmail({
+    destinataire: params.destinataire,
+    sujet: "Votre Espace Pro est activé",
+    html: gabarit("Votre espace est ouvert", corps, {
+      libelle: "Ouvrir mon espace",
+      href: `${origineSite()}/espace-pro`,
+    }),
+    action: "EMAIL_ESPACE_PRO_ACTIVE",
+    entite: "Entreprise",
+    entiteId: params.entrepriseId,
+  });
+}
+
+/** Avis de réservation professionnelle, adressé à la direction. */
+export async function emailNouveauRdvPro(rdv: RendezVous) {
+  if (!ENTREPRISE.email) return { envoye: false, erreur: "adresse de contact non configurée" };
+  const { entreprise, site, pack, vehicule } = await contextePro(rdv);
+
+  const corps = `
+    <p>Nouvelle réservation depuis l'Espace Pro.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Société</td><td><strong>${entreprise?.raisonSociale ?? ""}</strong></td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Quand</td><td><strong>${quand(rdv.dateHeure)}</strong></td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Prestation</td><td>${pack?.nom ?? ""} · ${dureeLisible(rdv.dureeMinutes)}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Véhicule</td><td>${vehicule?.immatriculation ?? ""}${vehicule?.modele ? ` · ${vehicule.modele}` : ""}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Site</td><td>${site?.libelle ? `${site.libelle} — ` : ""}${site?.adresse ?? ""} ${site?.ville ?? ""}</td></tr>
+      ${rdv.pretPour ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Prêt pour</td><td>${rdv.pretPour}</td></tr>` : ""}
+      ${lignesMontantsPro(rdv)}
+    </table>
+    ${rdv.commentairePro ? `<p style="margin-top:16px">« ${rdv.commentairePro} »</p>` : ""}
+    ${rdv.statut === "EN_ATTENTE" ? `<p style="margin-top:16px"><strong>Ce rendez-vous attend votre accord.</strong></p>` : ""}`;
+
+  return envoyerEmail({
+    destinataire: ENTREPRISE.email,
+    sujet: `RDV pro — ${entreprise?.raisonSociale ?? ""} — ${quand(rdv.dateHeure)}`,
+    html: gabarit("Réservation professionnelle", corps, {
+      libelle: "Ouvrir le dossier",
+      href: `${origineSite()}/back-office/rendez-vous/${rdv.id}`,
+    }),
+    action: "EMAIL_RDV_PRO",
+    entite: "RendezVous",
+    entiteId: rdv.id,
+    rendezVous: rdv,
+  });
+}
+
+/** Confirmation adressée au professionnel qui vient de réserver. */
+export async function emailConfirmationRdvPro(rdv: RendezVous, destinataire: string) {
+  const { entreprise, site, pack, vehicule } = await contextePro(rdv);
+  const enAttente = rdv.statut === "EN_ATTENTE";
+
+  const corps = `
+    <p>Bonjour,</p>
+    <p>${
+      enAttente
+        ? "Votre demande de rendez-vous est bien reçue. Nous vous confirmons le créneau très vite."
+        : "Votre rendez-vous est confirmé."
+    }</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Quand</td><td><strong>${quand(rdv.dateHeure)}</strong></td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Véhicule</td><td>${vehicule?.immatriculation ?? ""}${vehicule?.modele ? ` · ${vehicule.modele}` : ""}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Prestation</td><td>${pack?.nom ?? ""}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Lieu</td><td>${site?.libelle ? `${site.libelle} — ` : ""}${site?.adresse ?? ""} ${site?.ville ?? ""}</td></tr>
+      ${rdv.pretPour ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Prêt pour</td><td>${rdv.pretPour}</td></tr>` : ""}
+      ${lignesMontantsPro(rdv)}
+    </table>
+    <p style="margin-top:20px;font-size:14px;color:#6b6b78">${entreprise?.raisonSociale ?? ""} — aucun règlement n'est demandé à la réservation : la facture suit la prestation.</p>`;
+
+  return envoyerEmail({
+    destinataire,
+    sujet: `${enAttente ? "Demande reçue" : "Rendez-vous confirmé"} — ${quand(rdv.dateHeure)}`,
+    html: gabarit(enAttente ? "Demande bien reçue" : "C'est noté", corps, {
+      libelle: "Voir dans mon espace",
+      href: `${origineSite()}/espace-pro/rendez-vous`,
+    }),
+    action: "EMAIL_CONFIRMATION_RDV_PRO",
+    entite: "RendezVous",
+    entiteId: rdv.id,
+    rendezVous: rdv,
+  });
+}
+
+/** Les coordonnées de virement, ou rien si elles ne sont pas renseignées. */
+function blocVirement() {
+  if (!ENTREPRISE.iban) return "";
+  return `<p style="margin-top:16px;font-size:14px">Règlement par virement : <strong>${ENTREPRISE.iban}</strong>${
+    ENTREPRISE.bic ? ` · BIC ${ENTREPRISE.bic}` : ""
+  }</p>`;
+}
+
+/** La facture d'une prestation professionnelle, à son émission. */
+export async function emailFacturePro(rdv: RendezVous, destinataire: string) {
+  const { entreprise, pack, vehicule } = await contextePro(rdv);
+  const corps = `
+    <p>Bonjour,</p>
+    <p>Voici la facture <strong>${rdv.numeroFacture}</strong> pour la prestation du ${quand(rdv.dateHeure)}.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Prestation</td><td>${pack?.nom ?? ""}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Véhicule</td><td>${vehicule?.immatriculation ?? ""}${vehicule?.modele ? ` · ${vehicule.modele}` : ""}</td></tr>
+      ${lignesMontantsPro(rdv)}
+      ${rdv.dateEcheance ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">À régler avant le</td><td><strong>${formatParis(rdv.dateEcheance, { dateStyle: "long" })}</strong></td></tr>` : ""}
+    </table>
+    ${blocVirement()}
+    <p style="margin-top:20px;font-size:12px;color:#6b6b78">${MENTIONS_PRO.penalitesRetard} ${MENTIONS_PRO.indemniteRecouvrement}</p>`;
+
+  return envoyerEmail({
+    destinataire,
+    sujet: `Facture ${rdv.numeroFacture} — ${entreprise?.raisonSociale ?? "X Detailing"}`,
+    html: gabarit("Votre facture", corps, {
+      libelle: "Télécharger la facture",
+      href: `${origineSite()}/espace-pro/factures`,
+    }),
+    action: "EMAIL_FACTURE_PRO",
+    entite: "RendezVous",
+    entiteId: rdv.id,
+    rendezVous: rdv,
+  });
+}
+
+/**
+ * Relance d'une facture professionnelle.
+ *
+ * Le ton suit le jalon : à J-3 c'est un rappel, après l'échéance c'est une
+ * relance. Les deux restent courtois — un client en retard reste un client.
+ */
+export async function emailRelanceFacturePro(rdv: RendezVous, jours: number, destinataire: string) {
+  const avantEcheance = jours < 0;
+  const echeance = rdv.dateEcheance ? formatParis(rdv.dateEcheance, { dateStyle: "long" }) : "";
+  const corps = `
+    <p>Bonjour,</p>
+    <p>${
+      avantEcheance
+        ? `La facture <strong>${rdv.numeroFacture}</strong> arrive à échéance le ${echeance}.`
+        : `La facture <strong>${rdv.numeroFacture}</strong>, échue le ${echeance}, n'a pas encore été réglée.`
+    }</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
+      ${lignesMontantsPro(rdv)}
+    </table>
+    ${blocVirement()}
+    <p style="margin-top:16px;font-size:14px;color:#6b6b78">Si le règlement vient d'être émis, considérez ce message comme sans objet.</p>`;
+
+  return envoyerEmail({
+    destinataire,
+    sujet: avantEcheance
+      ? `Rappel — facture ${rdv.numeroFacture} à échéance`
+      : `Relance — facture ${rdv.numeroFacture}`,
+    html: gabarit(avantEcheance ? "Échéance proche" : "Facture en attente de règlement", corps, {
+      libelle: "Voir la facture",
+      href: `${origineSite()}/espace-pro/factures`,
+    }),
+    action: "EMAIL_RELANCE_FACTURE_PRO",
+    entite: "RendezVous",
+    entiteId: rdv.id,
+    rendezVous: rdv,
+  });
+}
+
+/** Un professionnel a demandé un espace depuis la page publique. */
+export async function emailDemandeEspacePro(params: {
+  entrepriseId: string;
+  raisonSociale: string;
+  siret: string;
+  contact: string;
+  email: string;
+  telephone: string;
+  message: string | null;
+}) {
+  if (!ENTREPRISE.email) return { envoye: false, erreur: "adresse de contact non configurée" };
+  const corps = `
+    <p>Un professionnel demande l'ouverture d'un Espace Pro.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Société</td><td><strong>${params.raisonSociale}</strong></td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">SIRET</td><td>${params.siret}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Contact</td><td>${params.contact} · ${params.telephone}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">E-mail</td><td>${params.email}</td></tr>
+    </table>
+    ${params.message ? `<p style="margin-top:16px">« ${params.message} »</p>` : ""}
+    <p style="margin-top:16px">Le compte est créé en attente : il ne peut rien réserver tant que le contrat n'est pas posé.</p>`;
+
+  return envoyerEmail({
+    destinataire: ENTREPRISE.email,
+    sujet: `Demande d'Espace Pro — ${params.raisonSociale}`,
+    html: gabarit("Nouvelle demande professionnelle", corps, {
+      libelle: "Ouvrir la fiche",
+      href: `${origineSite()}/back-office/espaces-pro/${params.entrepriseId}`,
+    }),
+    action: "EMAIL_DEMANDE_ESPACE_PRO",
+    entite: "Entreprise",
+    entiteId: params.entrepriseId,
+  });
+}
+
+/** Un contrat arrive à son terme : la direction est prévenue à J-60, J-30, J-7. */
+export async function emailFinContratProche(params: {
+  entrepriseId: string;
+  raisonSociale: string;
+  dateFin: Date;
+  jours: number;
+}) {
+  if (!ENTREPRISE.email) return { envoye: false, erreur: "adresse de contact non configurée" };
+  const corps = `
+    <p>Le contrat de <strong>${params.raisonSociale}</strong> se termine le ${formatParis(params.dateFin, { dateStyle: "long" })},
+    dans ${params.jours} jour${params.jours > 1 ? "s" : ""}.</p>
+    <p>Passé cette date et sans reconduction, la société gardera l'accès à ses factures mais ne pourra plus réserver.</p>`;
+  return envoyerEmail({
+    destinataire: ENTREPRISE.email,
+    sujet: `Contrat ${params.raisonSociale} — fin dans ${params.jours} jours`,
+    html: gabarit("Contrat à renouveler", corps, {
+      libelle: "Ouvrir la fiche",
+      href: `${origineSite()}/back-office/espaces-pro/${params.entrepriseId}`,
+    }),
+    action: "EMAIL_FIN_CONTRAT_PRO",
+    entite: "Entreprise",
+    entiteId: params.entrepriseId,
+  });
+}
+
+/** Le relevé du mois écoulé, adressé au professionnel et à son comptable. */
+export async function emailReleveMensuel(params: {
+  destinataire: string;
+  entrepriseId: string;
+  raisonSociale: string;
+  libelleMois: string;
+  nbVehicules: number;
+  totalHt: number;
+  totalTtc: number;
+  resteDu: number;
+}) {
+  const corps = `
+    <p>Bonjour,</p>
+    <p>Voici le relevé de <strong>${params.libelleMois}</strong> pour ${params.raisonSociale}.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Véhicules traités</td><td><strong>${params.nbVehicules}</strong></td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Total HT</td><td>${euros(params.totalHt)}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Total TTC</td><td><strong>${euros(params.totalTtc)}</strong></td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Reste dû</td><td>${euros(params.resteDu)}</td></tr>
+    </table>
+    <p style="margin-top:16px;font-size:14px;color:#6b6b78">Ce relevé récapitule les factures du mois : il ne les remplace pas et n'est pas lui-même une facture.</p>`;
+
+  return envoyerEmail({
+    destinataire: params.destinataire,
+    sujet: `Relevé ${params.libelleMois} — ${params.raisonSociale}`,
+    html: gabarit("Votre relevé mensuel", corps, {
+      libelle: "Voir le détail",
+      href: `${origineSite()}/espace-pro/factures`,
+    }),
+    action: "EMAIL_RELEVE_MENSUEL",
+    entite: "Entreprise",
+    entiteId: params.entrepriseId,
   });
 }
