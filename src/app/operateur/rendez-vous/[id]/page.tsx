@@ -51,6 +51,11 @@ export default async function RendezVousOperateurPage({ params }: { params: Prom
           numeroFacture={rdv.numeroFacture}
           historique={rdv.historique.map((h) => ({ horodatage: h.horodatage.toISOString(), libelle: h.libelle }))}
           suiviToken={rdv.suiviToken}
+          societe={rdv.entreprise?.raisonSociale ?? null}
+          pretPour={rdv.pretPour}
+          contactSurPlace={rdv.contactSurPlace ?? rdv.adresse.contactSurPlace}
+          emplacementCles={rdv.emplacementCles}
+          commentairePro={rdv.commentairePro}
         />
       </div>
     );

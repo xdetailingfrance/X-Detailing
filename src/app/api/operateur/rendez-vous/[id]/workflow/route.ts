@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { ConflitDeVersion, db } from "@/lib/db";
-import { emailFacture, emailLienPaiement, emailOperateurEnRoute } from "@/lib/email";
+import { emailFacture, emailFacturePro, emailLienPaiement, emailOperateurEnRoute } from "@/lib/email";
+import { notifierEntreprise } from "@/lib/notificationsPro";
+import { jourParis } from "@/lib/heure";
 import { rendezVousAvecRelations } from "@/lib/queries";
 import { trouverRendezVous } from "@/lib/rendezVous";
 import { getSession } from "@/lib/session";
@@ -68,6 +70,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
      case "CONFIRMER_PAIEMENT":
        action = { type: body.type };
        break;
+     /*
+      * Terminer sans encaisser : le cas d'une prestation faite pour une
+      * société. Elle règle par virement à échéance, il n'y a rien à prendre
+      * sur place, et la facture part dès que la prestation est finie.
+      *
+      * Réservée à ce cas : chez un particulier, terminer sans passer par le
+      * paiement ferait perdre l'encaissement.
+      */
+     case "TERMINER_PRESTATION":
+       if (!rdv.entrepriseId) {
+         return NextResponse.json(
+           { error: "Passez par l'étape de paiement : ce rendez-vous s'encaisse sur place." },
+           { status: 400 }
+         );
+       }
+       action = { type: "TERMINER_PRESTATION" };
+       break;
      case "SIGNATURE_CONTROLE":
      case "SIGNATURE_FIN":
        if (typeof body.dataUrl !== "string" || !body.dataUrl.startsWith("data:image/")) {
@@ -106,11 +125,45 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (action.type === "CONFIRMER_PAIEMENT" && rdv.statut === "TERMINE") {
         await emailFacture(rdv);
       }
+      /*
+       * Fin d'une prestation professionnelle : la facture part à l'adresse
+       * de facturation de la société, la cloche de son espace s'allume, et
+       * les photos après y sont déjà visibles.
+       */
+      if (action.type === "TERMINER_PRESTATION" && rdv.numeroFacture && rdv.entrepriseId) {
+        const entreprise = await db.entreprise.findUnique({
+          where: { id: rdv.entrepriseId },
+          select: { emailFacturation: true },
+        });
+        if (entreprise?.emailFacturation) await emailFacturePro(rdv, entreprise.emailFacturation);
+        await notifierEntreprise(rdv.entrepriseId, "factures", {
+          type: "FACTURE_EMISE",
+          titre: `Facture ${rdv.numeroFacture} — prestation terminée`,
+          corps: rdv.dateEcheance ? `À régler avant le ${jourParis(rdv.dateEcheance)}.` : null,
+          lien: "/espace-pro/factures",
+        });
+      }
       // Départ de l'opérateur : le client est prévenu et reçoit le lien de
       // suivi au moment où il lui sert, et non des semaines plus tôt dans
       // l'e-mail de confirmation.
       if (action.type === "DEMARRER_ROUTE" && rdv.statut === "EN_ROUTE") {
         await emailOperateurEnRoute(rdv);
+      }
+      /*
+       * Les deux moments que la société veut connaître sans appeler : on
+       * arrive, et on a commencé. La cloche de son espace suffit — un
+       * e-mail par étape finirait en courrier indésirable.
+       */
+      if (rdv.entrepriseId && (action.type === "DEMARRER_ROUTE" || action.type === "PASSER_LAVAGE")) {
+        await notifierEntreprise(rdv.entrepriseId, "planning", {
+          type: action.type === "DEMARRER_ROUTE" ? "OPERATEUR_EN_ROUTE" : "PRESTATION_DEMARREE",
+          titre:
+            action.type === "DEMARRER_ROUTE"
+              ? "Notre opérateur est en route"
+              : "La prestation a commencé — photos avant disponibles",
+          corps: null,
+          lien: `/espace-pro/rendez-vous/${rdv.id}`,
+        });
       }
       /*
        * Lien de paiement du solde : une vraie session Stripe, envoyée par SMS

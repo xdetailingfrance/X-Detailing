@@ -1,4 +1,6 @@
 {
-    "crons": [{ "path": "/api/cron/rappels-sms", "schedule": "0 16 * * *" }]
+    "crons": [
+        { "path": "/api/cron/rappels-sms", "schedule": "0 16 * * *" },
+        { "path": "/api/cron/suivi-pro", "schedule": "30 6 * * *" }
+    ]
 }
-

@@ -48,7 +48,9 @@ test("lecture : clients, planning, opérateurs, catalogue, devis, SMS", async ()
    const aujourdhui = jourParis(new Date());
    const planning = await outil("lister_rendez_vous", { du: aujourdhui, au: decalerJour(aujourdhui, 6) });
    assert.equal(planning.erreur, false);
-   assert.equal(planning.resultat.length, 7);
+   // Sept rendez-vous de particuliers, plus celui de la concession de
+   // démonstration : l'assistante voit la semaine entière, pros compris.
+   assert.equal(planning.resultat.length, 8);
 
   const operateurs = await outil("lister_operateurs", {});
   assert.equal(operateurs.resultat.length, 4);

@@ -1,5 +1,5 @@
 import LogoMarque from "@/components/accueil/LogoMarque";
-import { authDesactivee } from "@/lib/auth";
+import { authDesactivee, type RoleUtilisateur } from "@/lib/auth";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -18,11 +18,17 @@ export default async function DemoPage() {
   let emailOwner: string | undefined;
   let emailCommercial: string | undefined;
   let emailOperateur: string | undefined;
+  let emailProResponsable: string | undefined;
+  let emailProComptable: string | undefined;
+  let societeDemo: string | undefined;
   if (desactive) {
-    const parRole = (role: "OWNER" | "COMMERCIAL" | "OPERATEUR") => db.utilisateur.findFirst({ where: { role }, orderBy: { createdAt: "asc" } });
+    const parRole = (role: RoleUtilisateur) => db.utilisateur.findFirst({ where: { role }, orderBy: { createdAt: "asc" } });
     emailOwner = (await parRole("OWNER"))?.email;
     emailCommercial = (await parRole("COMMERCIAL"))?.email;
     emailOperateur = (await parRole("OPERATEUR"))?.email;
+    emailProResponsable = (await parRole("PRO_RESPONSABLE"))?.email;
+    emailProComptable = (await parRole("PRO_COMPTABLE"))?.email;
+    societeDemo = (await db.entreprise.findFirst({ where: { demo: true } }))?.raisonSociale;
   }
 
   const cartes: Carte[] = [
@@ -52,6 +58,21 @@ export default async function DemoPage() {
       href: "/api/demo/persona?role=OWNER",
       email: emailOwner,
       disponible: true,
+    },
+    {
+      titre: "Professionnel",
+      description: `Espace Pro de ${societeDemo ?? "la société de démonstration"} : réserver un lavage, planning, véhicules par plaque, factures et relevé du mois, contrat en lecture seule. Il ne voit rien de ce qui se passe chez les autres.`,
+      href: "/api/demo/persona?role=PRO_RESPONSABLE",
+      email: emailProResponsable,
+      disponible: Boolean(emailProResponsable),
+    },
+    {
+      titre: "Comptable du professionnel",
+      description:
+        "Le même espace, réduit aux factures et aux relevés : aucun accès au planning ni à la réservation. C'est le cloisonnement dans le cloisonnement.",
+      href: "/api/demo/persona?role=PRO_COMPTABLE",
+      email: emailProComptable,
+      disponible: Boolean(emailProComptable),
     },
   ];
 

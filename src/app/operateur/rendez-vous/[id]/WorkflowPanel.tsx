@@ -59,6 +59,11 @@ export default function WorkflowPanel({
   numeroFacture,
   historique,
   suiviToken,
+  societe,
+  pretPour,
+  contactSurPlace,
+  emplacementCles,
+  commentairePro,
 }: {
   rendezVousId: string;
   statut: StatutRendezVous;
@@ -80,6 +85,12 @@ export default function WorkflowPanel({
   numeroFacture: string | null;
   historique: Historique[];
   suiviToken: string;
+  /** Raison sociale, quand la prestation est faite pour une société. */
+  societe: string | null;
+  pretPour: string | null;
+  contactSurPlace: string | null;
+  emplacementCles: string | null;
+  commentairePro: string | null;
 }) {
   const router = useRouter();
   const [etat, setEtat] = useState<EtatWorkflow>({
@@ -235,7 +246,14 @@ export default function WorkflowPanel({
    return (
      <div className="flex flex-col gap-6">
        <div>
-         <h1 className="text-2xl font-semibold">{client}</h1>
+         <h1 className="text-2xl font-semibold">
+           {societe ?? client}
+           {societe && (
+             <span className="ml-2 align-middle rounded-full border border-[var(--accent)]/50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-clair)]">
+               Pro
+             </span>
+           )}
+         </h1>
          <p className="text-[var(--muted)] text-sm mt-1">
            {formatParis(new Date(dateHeure), { dateStyle: "long", timeStyle: "short" })} ·{" "}
            {LIBELLE_STATUT[etat.statut]}
@@ -247,7 +265,18 @@ export default function WorkflowPanel({
         <Info titre="Véhicule" valeur={vehicule} />
         <Info titre="Pack" valeur={`${pack} (${dureeLisible(dureeMinutes)})`} />
         <Info titre="Options" valeur={options.length > 0 ? options.join(", ") : "Aucune"} />
-        <Info titre="Reste à payer" valeur={`${reste.toFixed(2)} €`} />
+        {/* Un professionnel règle par virement à échéance : il n'y a rien à
+            encaisser sur place, et afficher un montant ferait réclamer de
+            l'argent à un accueil qui n'a pas à en donner. */}
+        {societe ? (
+          <Info titre="Facturation" valeur="Société — virement à échéance" />
+        ) : (
+          <Info titre="Reste à payer" valeur={`${reste.toFixed(2)} €`} />
+        )}
+        {pretPour && <Info titre="Véhicule attendu pour" valeur={pretPour} />}
+        {contactSurPlace && <Info titre="Contact sur place" valeur={contactSurPlace} />}
+        {emplacementCles && <Info titre="Clés" valeur={emplacementCles} />}
+        {commentairePro && <Info titre="Consigne" valeur={commentairePro} />}
         <Info
           titre="Lien de suivi client"
           valeur={`/suivi/${suiviToken}`}
@@ -373,7 +402,7 @@ export default function WorkflowPanel({
               disabled={enCours}
             />
           )}
-          {etat.signatureFinDataUrl && (
+          {etat.signatureFinDataUrl && !societe && (
             <>
               <p className="text-sm text-[var(--success)]">Signature enregistrée ✅</p>
               <button
@@ -382,6 +411,28 @@ export default function WorkflowPanel({
                 className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium hover:bg-[var(--accent-2)]transition disabled:opacity-50 self-start"
               >
                 Continuer vers le paiement
+              </button>
+            </>
+          )}
+          {/*
+            Chez un professionnel, terminer suffit : la facture part toute
+            seule à l'adresse de facturation, et la signature du responsable
+            n'est demandée que si son contrat la prévoit — à un accueil de
+            concession, personne n'est forcément là pour signer.
+          */}
+          {societe && etat.photosApres.length > 0 && (
+            <>
+              {!etat.signatureFinDataUrl && (
+                <p className="text-sm text-[var(--muted)]">
+                  Signature facultative pour {societe}. Vous pouvez terminer sans.
+                </p>
+              )}
+              <button
+                onClick={() => envoyer({ type: "TERMINER_PRESTATION" })}
+                disabled={enCours}
+                className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium transition hover:bg-[var(--accent-2)] disabled:opacity-50 self-start"
+              >
+                {enCours ? "…" : "Terminer — la facture part à la société"}
               </button>
             </>
           )}

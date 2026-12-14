@@ -4,6 +4,8 @@ import { fournisseurSms } from "@/lib/sms";
 import { LIBELLE_ROLE } from "@/lib/permissions";
 import { formatParis } from "@/lib/heure";
 import { EnTete, Panneau, Section } from "@/components/backoffice/ui";
+import { HEURES_CRENEAUX, HEURES_CRENEAUX_DIMANCHE, HEURES_CRENEAUX_SAMEDI } from "@/lib/disponibilites";
+import ReglagesPro from "./ReglagesPro";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +16,10 @@ export default async function ParametresPage() {
     select: { id: true, email: true, role: true, actif: true, createdAt: true, operateur: { select: { prenom: true, nom: true } } },
     orderBy: [{ actif: "desc" }, { role: "asc" }, { email: "asc" }],
   });
+
+  // Réglages qui pilotent les disponibilités professionnelles.
+  const reglages = await db.reglages.findUnique({ where: { verrou: 1 }, select: { tamponTrajetMinutes: true } });
+  const plagesPro = await db.plageReserveePro.findMany({ orderBy: [{ jourSemaine: "asc" }, { heure: "asc" }] });
 
   const integrations = [
     { nom: "Base de données", ok: Boolean(process.env.DATABASE_URL), detail: "PostgreSQL" },
@@ -41,6 +47,16 @@ export default async function ParametresPage() {
              <p className="mt-1 text-sm text-[var(--muted)]">Connexions, paiements, tarifs, affectations, annulations.</p>
           </a>
         </div>
+
+      <Section titre="Espaces Pro" aide="Temps de route et créneaux réservés">
+        <Panneau>
+          <ReglagesPro
+            tamponInitial={reglages?.tamponTrajetMinutes ?? 0}
+            plagesInitiales={plagesPro.map((p) => ({ id: p.id, jourSemaine: p.jourSemaine, heure: p.heure }))}
+            heuresPossibles={[...new Set([...HEURES_CRENEAUX, ...HEURES_CRENEAUX_SAMEDI, ...HEURES_CRENEAUX_DIMANCHE])].sort()}
+          />
+        </Panneau>
+      </Section>
 
       <Section titre="Intégrations">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

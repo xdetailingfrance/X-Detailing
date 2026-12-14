@@ -19,7 +19,22 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json().catch(() => null);
-  const data: { commissionActive?: boolean; tauxCommissionDefaut?: number } = {};
+  const data: { commissionActive?: boolean; tauxCommissionDefaut?: number; tamponTrajetMinutes?: number } = {};
+
+  /*
+   * Temps de route proposé par défaut aux nouveaux contrats professionnels.
+   *
+   * Il ne touche aucun contrat existant : chacun porte le sien, et changer
+   * ce réglage ne doit pas déplacer les disponibilités déjà annoncées à un
+   * client. C'est une valeur de départ, pas une règle rétroactive.
+   */
+  if (body?.tamponTrajetMinutes != null) {
+    const tampon = Number(body.tamponTrajetMinutes);
+    if (!Number.isInteger(tampon) || tampon < 0 || tampon > 240) {
+      return NextResponse.json({ error: "Temps de route hors limites (0 à 240 minutes)." }, { status: 400 });
+    }
+    data.tamponTrajetMinutes = tampon;
+  }
 
   if (typeof body?.commissionActive === "boolean") data.commissionActive = body.commissionActive;
   if (body?.tauxCommissionDefaut != null) {

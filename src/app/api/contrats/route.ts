@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { tamponParDefaut } from "@/lib/reglages";
 import { getSession } from "@/lib/session";
 import { aLaPermission } from "@/lib/permissions";
 import { creerVersionContrat, type DonneesContrat } from "@/lib/entreprises";
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
     echeanceJours: Number(corps.echeanceJours ?? 30),
     tauxTva: Number(corps.tauxTva ?? 0.2),
     volumeMensuel: corps.volumeMensuel ? Number(corps.volumeMensuel) : null,
-    tamponTrajetMinutes: Number(corps.tamponTrajetMinutes ?? 0),
+    tamponTrajetMinutes: Number(corps.tamponTrajetMinutes ?? (await tamponParDefaut())),
     statut: corps.statut ?? "BROUILLON",
   };
 

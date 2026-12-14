@@ -91,9 +91,19 @@ export default async function EspaceOperateurPage() {
                         <span className="font-medium">
                           {formatParis(r.dateHeure, { hour: "2-digit", minute: "2-digit" })}
                           {" — "}
-                          {r.client.prenom} {r.client.nom}
+                          {/* Chez un professionnel, c'est la société qu'on
+                              annonce : l'opérateur se présente à un accueil,
+                              pas chez quelqu'un. */}
+                          {r.entreprise ? r.entreprise.raisonSociale : `${r.client.prenom} ${r.client.nom}`}
                         </span>
-                        <span className="text-xs text-[var(--muted)]">{LIBELLE_STATUT[r.statut]}</span>
+                        <span className="flex items-center gap-2">
+                          {r.entreprise && (
+                            <span className="rounded-full border border-[var(--accent)]/50 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-clair)]">
+                              Pro
+                            </span>
+                          )}
+                          <span className="text-xs text-[var(--muted)]">{LIBELLE_STATUT[r.statut]}</span>
+                        </span>
                       </div>
                       <p className="text-[var(--muted)]">
                         {r.adresse.adresse}, {r.adresse.ville}
@@ -104,9 +114,29 @@ export default async function EspaceOperateurPage() {
                         {r.options.length > 0 ? ` + ${r.options.map((o) => o.option.nom).join(", ")}` : ""} ·{""}
                         {dureeLisible(r.dureeMinutes)}
                       </p>
+                      {/* Les informations pratiques du site professionnel :
+                          sans elles l'opérateur cherche les clés ou la
+                          personne à qui parler. */}
+                      {(r.pretPour || r.contactSurPlace || r.emplacementCles) && (
+                        <p className="text-[var(--muted)]">
+                          {[
+                            r.pretPour ? `Prêt pour ${r.pretPour}` : "",
+                            r.contactSurPlace ? `Contact : ${r.contactSurPlace}` : "",
+                            r.emplacementCles ? `Clés : ${r.emplacementCles}` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      )}
                       <div className="flex items-center justify-between pt-1">
                         <span className="text-xs text-[var(--accent)]">Ouvrir le suivi de prestation →</span>
-                        <span className="text-sm font-medium">Reste à payer : {resteAPayer.toFixed(2)} €</span>
+                        {/* Rien à encaisser chez un professionnel : il règle
+                            par virement à échéance, et afficher un montant
+                            ferait réclamer de l'argent à un accueil qui n'a
+                            pas à en donner. */}
+                        <span className="text-sm font-medium">
+                          {r.entreprise ? "Réglé par virement" : `Reste à payer : ${resteAPayer.toFixed(2)} €`}
+                        </span>
                       </div>
                     </Link>
                   );

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { euros, normaliserPlaque, plaqueFrancaise, ventilerHt, prixApresRemiseDuree } from "@/lib/pro";
@@ -84,7 +85,15 @@ export default function FormulaireReservation({
   const [contactSurPlace, setContactSurPlace] = useState("");
   const [emplacementCles, setEmplacementCles] = useState("");
   const [commentaire, setCommentaire] = useState("");
+  /*
+   * Les véhicules suivants, quand une concession en confie plusieurs d'un
+   * coup. Ils se posent sur les créneaux libres qui suivent celui choisi :
+   * personne ne veut remplir cinq fois le même formulaire pour une même
+   * tournée, au même endroit, avec le même contact.
+   */
+  const [suivants, setSuivants] = useState<{ plaque: string; modele: string }[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [partiel, setPartiel] = useState<string[] | null>(null);
   const [envoi, setEnvoi] = useState(false);
 
   // La grille peut donner un prix par catégorie : on prend la ligne la plus
@@ -140,10 +149,17 @@ export default function FormulaireReservation({
 
   const complet = jour && heureChoisie && packId && plaque.length >= 4 && siteId;
 
+  // Le premier véhicule en tête, puis ceux dont la plaque est renseignée.
+  const flotte = [
+    { plaque, modele: modele || null },
+    ...suivants.filter((v) => v.plaque.length >= 4).map((v) => ({ plaque: v.plaque, modele: v.modele || null })),
+  ];
+
   async function envoyer() {
     if (!complet || envoi) return;
     setEnvoi(true);
     setErreur(null);
+    setPartiel(null);
     const reponse = await fetch("/api/pro/reservations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -155,6 +171,7 @@ export default function FormulaireReservation({
         plaque,
         modele: modele || null,
         couleur: couleur || null,
+        ...(flotte.length > 1 ? { vehicules: flotte } : {}),
         siteId,
         pretPour: pretPour || null,
         contactSurPlace: contactSurPlace || null,
@@ -163,6 +180,17 @@ export default function FormulaireReservation({
       }),
     });
     const donnees = await reponse.json().catch(() => null);
+    if (reponse.ok && Array.isArray(donnees?.refus) && donnees.refus.length > 0) {
+      /*
+       * Posés en partie : on le dit au lieu de rediriger comme si tout
+       * était passé. Une concession qui croit avoir déposé cinq voitures et
+       * n'en voit que trois au planning perd sa journée.
+       */
+      setPartiel(donnees.refus.map((r: { plaque?: string; erreur?: string }) => `${r.plaque ?? ""} — ${r.erreur ?? "sans créneau"}`));
+      setEnvoi(false);
+      router.refresh();
+      return;
+    }
     if (!reponse.ok) {
       setErreur(donnees?.error ?? "La réservation n'a pas pu être enregistrée.");
       setEnvoi(false);
@@ -267,6 +295,66 @@ export default function FormulaireReservation({
               <input className="bo-champ" value={couleur} onChange={(e) => setCouleur(e.target.value)} />
             </label>
           </div>
+
+          {/* Plusieurs véhicules d'un coup : le créneau choisi pour le
+              premier, puis les créneaux libres suivants pour les autres. */}
+          {suivants.length > 0 && (
+            <div className="flex flex-col gap-3 border-t border-[var(--border)] pt-4">
+              {suivants.map((v, index) => (
+                <div key={index} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                  <label className="flex flex-col gap-1 text-sm">
+                    Plaque du véhicule {index + 2}
+                    <input
+                      className="bo-champ uppercase tabular-nums"
+                      value={v.plaque}
+                      onChange={(e) =>
+                        setSuivants((liste) =>
+                          liste.map((x, i) =>
+                            i === index ? { ...x, plaque: normaliserPlaque(e.target.value) } : x
+                          )
+                        )
+                      }
+                      placeholder="AA-123-AA"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm">
+                    Modèle
+                    <input
+                      className="bo-champ"
+                      value={v.modele}
+                      onChange={(e) =>
+                        setSuivants((liste) => liste.map((x, i) => (i === index ? { ...x, modele: e.target.value } : x)))
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setSuivants((liste) => liste.filter((_, i) => i !== index))}
+                    className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--muted)] transition-colors hover:border-[var(--danger)]/50 hover:text-[var(--danger)]"
+                    aria-label={`Retirer le véhicule ${index + 2}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setSuivants((liste) => [...liste, { plaque: "", modele: "" }])}
+            className="w-fit rounded-full border border-[var(--border)] px-4 py-2 text-sm text-[var(--muted)] transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent-clair)]"
+          >
+            + Réserver un autre véhicule
+          </button>
+          {suivants.length > 0 && (
+            <p className="text-xs text-[var(--muted)]">
+              Chaque véhicule prend le créneau libre suivant, au même site et avec le même contact. La même prestation
+              leur est appliquée.
+            </p>
+          )}
         </Carte>
       </Rubrique>
 
@@ -356,8 +444,18 @@ export default function FormulaireReservation({
               <dd>{jour && heureChoisie ? `${jour} à ${heureChoisie}` : "À choisir"}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-[var(--muted)]">Véhicule</dt>
-              <dd>{plaque || "À saisir"}{modele ? ` · ${modele}` : ""}</dd>
+              <dt className="text-xs uppercase tracking-wide text-[var(--muted)]">
+                {flotte.length > 1 ? `Véhicules (${flotte.length})` : "Véhicule"}
+              </dt>
+              <dd>
+                {plaque || "À saisir"}
+                {modele ? ` · ${modele}` : ""}
+                {flotte.length > 1 && (
+                  <span className="block text-xs text-[var(--muted)]">
+                    puis {flotte.slice(1).map((v) => v.plaque).join(", ")}
+                  </span>
+                )}
+              </dd>
             </div>
             <div>
               <dt className="text-xs uppercase tracking-wide text-[var(--muted)]">Prestation</dt>
@@ -386,13 +484,31 @@ export default function FormulaireReservation({
             </p>
           )}
 
+          {partiel && (
+            <div className="flex flex-col gap-2 rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-3 text-sm">
+              <p className="font-medium">Une partie seulement a pu être posée.</p>
+              <ul className="flex flex-col gap-1 text-xs">
+                {partiel.map((ligne) => (
+                  <li key={ligne}>{ligne}</li>
+                ))}
+              </ul>
+              <Link href="/espace-pro/rendez-vous" className="w-fit text-xs underline">
+                Voir les rendez-vous enregistrés
+              </Link>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={envoyer}
             disabled={!complet || envoi}
             className="rounded-full bg-[var(--accent-2)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {envoi ? "Enregistrement…" : "Confirmer le rendez-vous"}
+            {envoi
+              ? "Enregistrement…"
+              : flotte.length > 1
+                ? `Confirmer les ${flotte.length} rendez-vous`
+                : "Confirmer le rendez-vous"}
           </button>
         </Carte>
       </Rubrique>

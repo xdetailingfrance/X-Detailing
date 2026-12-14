@@ -12,8 +12,9 @@
  */
 import type { CategorieVehicule, RendezVous } from "@/lib/types";
 import { photosInitiales } from "@/lib/types";
-import { db, genToken, premierEvenement, versRdv } from "@/lib/db";
+import { db, genToken, premierEvenement, versRdv, type Tx } from "@/lib/db";
 import { creneauxDisponibles } from "@/lib/disponibilites";
+import { ajouterAjustement } from "@/lib/rendezVous";
 import { dateParis, jourParis } from "@/lib/heure";
 import {
   normaliserPlaque,
@@ -300,4 +301,60 @@ export async function creerReservationsPro(
   }
 
   return { poses, refus };
+}
+
+/**
+ * Une correction de montant sur une prestation professionnelle.
+ *
+ * Deux différences avec la correction posée chez un particulier : le
+ * montant s'entend HT, parce que c'est la seule unité dans laquelle un
+ * contrat professionnel est écrit, et les trois montants figés sur la
+ * ligne sont reventilés ensemble.
+ *
+ * Sans cette reventilation, le TTC bougeait et le HT restait celui de la
+ * réservation : la facture annonçait alors une TVA qui ne tombait pas
+ * juste, ce qu'un contrôle voit tout de suite.
+ */
+export async function corrigerMontantPro(
+  rdv: RendezVous,
+  montantHt: number,
+  motif: string,
+  tx: Tx = db
+): Promise<ResultatPro<{ ht: number; tva: number; ttc: number }>> {
+  if (!Number.isFinite(montantHt) || montantHt === 0) return { ok: false, erreur: "Montant nul." };
+  /*
+   * Un supplément facturé à une société se justifie par une image.
+   *
+   * La société ne voit pas la prestation : elle reçoit une facture plus
+   * élevée que la grille de son contrat, et son comptable demandera
+   * pourquoi. Une photo au dossier répond sans discussion.
+   *
+   * La contrainte ne vaut que dans le sens qui coûte de l'argent au
+   * client : retirer un montant n'a jamais besoin d'être prouvé.
+   */
+  if (montantHt > 0 && rdv.photosAvant.length === 0 && rdv.photosApres.length === 0) {
+    return { ok: false, erreur: "Ajoutez d'abord une photo qui justifie le supplément." };
+  }
+  const taux = rdv.tauxTva ?? 0.2;
+  const ancienHt = rdv.prixHt ?? 0;
+  const nouveauHt = Math.round((ancienHt + montantHt) * 100) / 100;
+  if (nouveauHt <= 0) return { ok: false, erreur: "La correction dépasse le montant de la prestation." };
+
+  // Le TTC se recalcule depuis le HT total, jamais en additionnant des TTC
+  // de lignes : deux arrondis successifs décalent la facture d'un centime.
+  const ventilation = ventilerHt(nouveauHt, taux);
+  const delta = Math.round((ventilation.ttc - rdv.prixTotal) * 100) / 100;
+  const ajustement = await ajouterAjustement(rdv, delta, motif, tx);
+  if (!ajustement.ok) return { ok: false, erreur: ajustement.error };
+
+  rdv.prixHt = nouveauHt;
+  rdv.montantTva = ventilation.tva;
+  // Écriture étroite et explicite : ces deux colonnes restent hors de
+  // enregistrerRdv pour qu'aucune mise à jour ordinaire ne puisse réécrire
+  // un prix figé par inadvertance.
+  await tx.rendezVous.update({
+    where: { id: rdv.id },
+    data: { prixHt: nouveauHt, montantTva: ventilation.tva },
+  });
+  return { ok: true, valeur: { ht: nouveauHt, tva: ventilation.tva, ttc: ventilation.ttc } };
 }

@@ -19,7 +19,16 @@ function graduations(max: number) {
   return Array.from({ length: Math.ceil(max / pas) + 1 }, (_, i) => i * pas);
 }
 
-export default function GraphiqueCA({ points, titre }: { points: Point[]; titre: string }) {
+export default function GraphiqueCA({
+  points,
+  titre,
+  libelles = { reserve: "Réservé", realise: "Réalisé" },
+}: {
+  points: Point[];
+  titre: string;
+  /** Noms des deux séries : le même graphique sert à plusieurs lectures. */
+  libelles?: { reserve: string; realise: string };
+}) {
   const [survol, setSurvol] = useState<number | null>(null);
   const [tableau, setTableau] = useState(false);
 
@@ -50,10 +59,10 @@ export default function GraphiqueCA({ points, titre }: { points: Point[]; titre:
         <figcaption className="text-sm font-medium">{titre}</figcaption>
         <div className="flex items-center gap-4 text-xs text-[var(--muted)]">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: COULEURS.reserve }} /> Réservé
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: COULEURS.reserve }} /> {libelles.reserve}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: COULEURS.realise }} /> Réalisé
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: COULEURS.realise }} /> {libelles.realise}
           </span>
           <button type="button" onClick={() => setTableau((t) => !t)} className="underline-offset-2 hover:underline">
             {tableau ? "Voir le graphique" : "Voir le tableau"}
@@ -67,8 +76,8 @@ export default function GraphiqueCA({ points, titre }: { points: Point[]; titre:
             <thead className="text-left text-[var(--muted)]">
               <tr>
                 <th className="px-3 py-2">Période</th>
-                <th className="px-3 py-2 text-right">Réservé</th>
-                <th className="px-3 py-2 text-right">Réalisé</th>
+                <th className="px-3 py-2 text-right">{libelles.reserve}</th>
+                <th className="px-3 py-2 text-right">{libelles.realise}</th>
               </tr>
             </thead>
             <tbody>
@@ -115,10 +124,10 @@ export default function GraphiqueCA({ points, titre }: { points: Point[]; titre:
             >
               <p className="font-medium">{points[survol].libelle}</p>
               <p className="mt-1 flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-sm" style={{ background: COULEURS.reserve }} /> Réservé : {euros(points[survol].reserve)}
+                <span className="h-2 w-2 rounded-sm" style={{ background: COULEURS.reserve }} /> {libelles.reserve} : {euros(points[survol].reserve)}
               </p>
               <p className="flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-sm" style={{ background: COULEURS.realise }} /> Réalisé : {euros(points[survol].realise)}
+                <span className="h-2 w-2 rounded-sm" style={{ background: COULEURS.realise }} /> {libelles.realise} : {euros(points[survol].realise)}
               </p>
             </div>
           )}

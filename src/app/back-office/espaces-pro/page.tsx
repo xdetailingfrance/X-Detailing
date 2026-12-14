@@ -3,6 +3,8 @@ import { contratsAEcheance, listerEntreprises, totauxB2B } from "@/lib/entrepris
 import { euros, joursAvantFin, LIBELLE_STATUT_CONTRAT, LIBELLE_STATUT_ENTREPRISE } from "@/lib/pro";
 import { debutMoisParis, formatParis, moisParis } from "@/lib/heure";
 import { EnTete, Panneau, Section, Stat } from "@/components/backoffice/ui";
+import GraphiqueCA from "@/components/backoffice/GraphiqueCA";
+import { db } from "@/lib/db";
 import { Pastille } from "@/components/pro/ui";
 import NouvelEspacePro from "./NouvelEspacePro";
 
@@ -25,6 +27,42 @@ export default async function EspacesPro() {
   const enTest = entreprises.filter((e) => e.contrats[0]?.statut === "EN_TEST");
   const avecExclusivite = entreprises.filter((e) => e.contrats[0]?.exclusivite).length;
 
+  /*
+   * L'évolution mois par mois.
+   *
+   * Deux lectures côte à côte : ce qui a été facturé, et ce qui est
+   * réellement rentré. Chez des professionnels payant à trente jours,
+   * l'écart entre les deux EST l'information — un bon mois de facturation
+   * peut cacher une trésorerie qui n'a pas bougé.
+   */
+  const debutHistorique = new Date(Date.UTC(maintenant.getUTCFullYear(), maintenant.getUTCMonth() - 11, 1));
+  const lignesHistorique = await db.rendezVous.findMany({
+    where: {
+      entrepriseId: { not: null },
+      statut: { not: "ANNULE" },
+      dateHeure: { gte: debutHistorique },
+      entreprise: { demo: false },
+    },
+    select: { dateHeure: true, prixHt: true, paiements: { select: { montant: true } } },
+  });
+  const parMois = new Map<string, { reserve: number; realise: number }>();
+  for (let i = 11; i >= 0; i -= 1) {
+    const date = new Date(Date.UTC(maintenant.getUTCFullYear(), maintenant.getUTCMonth() - i, 1));
+    parMois.set(moisParis(date), { reserve: 0, realise: 0 });
+  }
+  for (const ligne of lignesHistorique) {
+    const cle = moisParis(ligne.dateHeure);
+    const courant = parMois.get(cle);
+    if (!courant) continue;
+    courant.reserve += ligne.prixHt?.toNumber() ?? 0;
+    courant.realise += ligne.paiements.reduce((somme, p) => somme + p.montant.toNumber(), 0);
+  }
+  const evolution = [...parMois.entries()].map(([cle, valeurs]) => ({
+    libelle: cle.slice(5),
+    reserve: Math.round(valeurs.reserve * 100) / 100,
+    realise: Math.round(valeurs.realise * 100) / 100,
+  }));
+
   return (
     <div className="flex flex-col gap-8">
       <EnTete
@@ -32,7 +70,17 @@ export default async function EspacesPro() {
         sousTitre={`${totaux.actifs} société${totaux.actifs > 1 ? "s" : ""} active${totaux.actifs > 1 ? "s" : ""} — ${moisParis(maintenant)}`}
       />
 
-      <Section titre="Ce mois-ci">
+      <Section titre="Évolution du chiffre d'affaires professionnel" aide="Douze derniers mois, hors démonstrations">
+        <Panneau>
+          <GraphiqueCA
+            points={evolution}
+            titre="CA professionnel par mois"
+            libelles={{ reserve: "Facturé HT", realise: "Encaissé TTC" }}
+          />
+        </Panneau>
+      </Section>
+
+      <Section titre="Contrats">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Stat titre="CA pro HT" valeur={euros(totaux.ht)} ton="accent" detail={`${euros(totaux.ttc)} TTC`} />
           <Stat titre="Véhicules" valeur={String(totaux.vehicules)} />
@@ -49,6 +97,16 @@ export default async function EspacesPro() {
             detail={totaux.enAttente > 0 ? "À traiter" : "Rien en attente"}
           />
         </div>
+      </Section>
+
+      <Section titre="Évolution du chiffre d'affaires professionnel" aide="Douze derniers mois, hors démonstrations">
+        <Panneau>
+          <GraphiqueCA
+            points={evolution}
+            titre="CA professionnel par mois"
+            libelles={{ reserve: "Facturé HT", realise: "Encaissé TTC" }}
+          />
+        </Panneau>
       </Section>
 
       <Section titre="Contrats">
