@@ -276,6 +276,11 @@ export default async function FicheEspacePro({ params }: { params: Promise<{ id:
                 ))}
               </div>
             )}
+            <div className="flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
+              <a href={`/api/contrats/${contrat.id}/pdf`} target="_blank" rel="noreferrer" className="bo-bouton">
+                Contrat en PDF
+              </a>
+            </div>
             {entreprise.contrats.length > 1 && (
               <p className="text-xs text-[var(--muted)]">
                 {entreprise.contrats.length} versions au total — les rendez-vous déjà pris restent au prix de la leur.

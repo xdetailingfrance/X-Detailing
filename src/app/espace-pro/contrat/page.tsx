@@ -177,6 +177,23 @@ export default async function ContratPro() {
         </Rubrique>
       )}
 
+      <Rubrique titre="Le document" aide="À relire, à archiver, à faire signer">
+        <Carte className="flex flex-col gap-3">
+          <p className="text-sm text-[var(--muted)]">
+            Votre contrat reprend la grille, les durées, les règles d&apos;annulation et de règlement telles
+            qu&apos;elles s&apos;appliquent aujourd&apos;hui.
+          </p>
+          <a
+            href="/api/pro/contrat/pdf"
+            target="_blank"
+            rel="noreferrer"
+            className="w-fit rounded-full border border-[var(--border)] px-4 py-2 text-sm transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent-clair)]"
+          >
+            Télécharger le contrat en PDF
+          </a>
+        </Carte>
+      </Rubrique>
+
       {peutSigner && (
         <Rubrique titre="Signature" aide="Signer n'est pas obligatoire pour réserver">
           <SignatureContrat version={contrat.version} />
