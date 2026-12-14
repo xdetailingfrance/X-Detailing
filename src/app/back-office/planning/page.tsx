@@ -30,12 +30,21 @@ type Rdv = Awaited<ReturnType<typeof listerRendezVousAvecRelations>>[number];
 export default async function PlanningPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; vue?: string }>;
+  searchParams: Promise<{ date?: string; vue?: string; clientele?: string }>;
 }) {
   const params = await searchParams;
   const aujourdhui = jourParis(new Date());
   const date = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : aujourdhui;
   const vueJour = params.vue === "jour";
+  /*
+   * Particuliers, pros, ou tout.
+   *
+   * Une tournée mélangée se lit mal quand on prépare une facturation
+   * mensuelle ou qu'on cherche un créneau pour une concession. Le filtre
+   * porte sur la présence d'une société, pas sur un champ recopié : un
+   * rendez-vous professionnel EST un rendez-vous qui porte une entreprise.
+   */
+  const clientele = params.clientele === "pros" ? "pros" : params.clientele === "particuliers" ? "particuliers" : "tous";
 
   const debut = vueJour ? date : jourParis(debutSemaineParis(dateParis(date, "12:00")));
   const nbJours = vueJour ? 1 : 7;
@@ -43,11 +52,17 @@ export default async function PlanningPage({
 
   const rendezVous = await listerRendezVousAvecRelations({
     dateHeure: { gte: dateParis(debut), lt: dateParis(fin) },
+    ...(clientele === "pros"
+      ? { entrepriseId: { not: null } }
+      : clientele === "particuliers"
+        ? { entrepriseId: null }
+        : {}),
   });
   const operateurs = await db.operateur.findMany({ where: { statut: "ACTIF" }, orderBy: { nom: "asc" } });
 
   const jours = Array.from({ length: nbJours }, (_, i) => decalerJour(debut, i));
-  const lien = (d: string) => `/back-office/planning?date=${d}${vueJour ? "&vue=jour" : ""}`;
+  const suffixe = `${vueJour ? "&vue=jour" : ""}${clientele === "tous" ? "" : `&clientele=${clientele}`}`;
+  const lien = (d: string) => `/back-office/planning?date=${d}${suffixe}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -73,11 +88,28 @@ export default async function PlanningPage({
             →
           </Link>
           <Link
-            href={`/back-office/planning?date=${date}${vueJour ? "" : "&vue=jour"}`}
+            href={`/back-office/planning?date=${date}${vueJour ? "" : "&vue=jour"}${
+              clientele === "tous" ? "" : `&clientele=${clientele}`
+            }`}
             className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1 hover:bg-[var(--surface-2)]"
           >
             {vueJour ? "Vue semaine" : "Vue jour"}
           </Link>
+          {(["tous", "particuliers", "pros"] as const).map((valeur) => (
+            <Link
+              key={valeur}
+              href={`/back-office/planning?date=${date}${vueJour ? "&vue=jour" : ""}${
+                valeur === "tous" ? "" : `&clientele=${valeur}`
+              }`}
+              className={`rounded-md border px-3 py-1 ${
+                clientele === valeur
+                  ? "border-[var(--accent)] bg-[var(--surface-2)] text-[var(--accent-clair)]"
+                  : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-2)]"
+              }`}
+            >
+              {valeur === "tous" ? "Tous" : valeur === "pros" ? "Pros" : "Particuliers"}
+            </Link>
+          ))}
         </div>
       </div>
 

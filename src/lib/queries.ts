@@ -45,6 +45,8 @@ const INCLUDE_RDV = {
   operateur: true,
   options: { include: { option: true } },
   candidatures: { orderBy: { rang: "asc" }, include: { operateur: { include: { secteur: true } } } },
+  // La société, quand il y en a une : l'agenda doit pouvoir l'annoncer.
+  entreprise: { select: { id: true, raisonSociale: true, logoUrl: true } },
 } satisfies Prisma.RendezVousInclude;
 
 export async function rendezVousAvecRelations(id: string) {

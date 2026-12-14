@@ -15,6 +15,7 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { db, sansDecimal, versRdv, type Tx } from "@/lib/db";
+import { cookies } from "next/headers";
 import { getSession } from "@/lib/session";
 import type { SessionPayload } from "@/lib/auth";
 import { aLaPermission } from "@/lib/permissions";
@@ -42,8 +43,26 @@ export type ContextePro = {
  * un compte professionnel il est purement et simplement ignoré : sa société
  * vient de son cookie signé.
  */
+export const COOKIE_APERCU = "xd_apercu_pro";
+
 export async function contextePro(entrepriseDemandee?: string | null): Promise<ContextePro | null> {
-  return contexteDepuisSession(await getSession(), entrepriseDemandee);
+  const session = await getSession();
+  if (!session) return null;
+  /*
+   * Le mode aperçu de la direction.
+   *
+   * La société regardée est posée dans un cookie par une route
+   * d'administration, et non lue dans l'URL : une mise en page ne reçoit
+   * pas les paramètres de requête, et surtout, un identifiant d'URL
+   * ressemblerait trop à ce que le cloisonnement interdit.
+   *
+   * Ce cookie n'ouvre rien à personne d'autre : la règle ci-dessous ne le
+   * regarde que pour un compte interne ayant la permission « pro », qui a
+   * de toute façon accès à toutes les fiches depuis le back-office. Pour un
+   * compte professionnel il est purement ignoré.
+   */
+  const apercu = estRolePro(session.role) ? null : (await cookies()).get(COOKIE_APERCU)?.value;
+  return contexteDepuisSession(session, entrepriseDemandee ?? apercu ?? null);
 }
 
 /**

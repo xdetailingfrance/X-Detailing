@@ -29,6 +29,21 @@ const MARGE_MINUTES = 15; // même marge que le moteur d'affectation
 export const DELAI_MINIMUM_MINUTES = 45;
 export const JOURS_RESERVABLES = 21;
 
+/**
+ * Les heures de départ d'un jour donné.
+ *
+ * Exportée pour le planning professionnel : il affiche la grille entière,
+ * les créneaux libres en couleur et les autres grisés sans aucun détail.
+ * Sans cette fonction il recopierait les horaires, et les deux listes
+ * divergeraient au premier changement.
+ */
+export function heuresDuJour(jour: string): string[] {
+  const jourSemaine = jourSemaineParis(dateParis(jour, "12:00"));
+  if (jourSemaine === 0) return HEURES_CRENEAUX_DIMANCHE;
+  if (jourSemaine === 6) return HEURES_CRENEAUX_SAMEDI;
+  return HEURES_CRENEAUX;
+}
+
 function minutes(hhmm: string) {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;

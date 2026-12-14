@@ -27,6 +27,8 @@ export type RdvPlanning = {
   vehicule: { categorie: string; marque: string | null } | null;
   adresse: { ville: string };
   pack: { nom: string };
+  /** Société professionnelle, quand le rendez-vous en vient. */
+  entreprise?: { id: string; raisonSociale: string; logoUrl: string | null } | null;
 };
 
 function Carte({ rdv, compact }: { rdv: RdvPlanning; compact?: boolean }) {
@@ -51,9 +53,16 @@ function Carte({ rdv, compact }: { rdv: RdvPlanning; compact?: boolean }) {
           style={{ background: COULEUR_ETAT[etat] }}
         />
         <span className="font-medium leading-snug">
-          {rdv.client.prenom} {rdv.client.nom}
+          {/* Pour un professionnel, c'est la société qu'on reconnaît, pas le
+              nom du contact : c'est elle qui réserve et qui paie. */}
+          {rdv.entreprise ? rdv.entreprise.raisonSociale : `${rdv.client.prenom} ${rdv.client.nom}`}
         </span>
       </span>
+      {rdv.entreprise && (
+        <span className="mt-1 inline-block rounded-full border border-[var(--accent)]/50 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wider text-[var(--accent-clair)]">
+          Pro
+        </span>
+      )}
       <span className="mt-0.5 block leading-snug text-[var(--muted)]">{rdv.pack.nom}</span>
       <span className="block leading-snug text-[var(--muted)]">{vehicule}</span>
       <span className="block leading-snug text-[var(--muted)]">{rdv.adresse.ville}</span>

@@ -5,7 +5,8 @@ import type { Permission } from "@/lib/permissions";
 
 export type Icone =
   | "accueil" | "crm" | "meta" | "clients" | "devis" | "reservations" | "planning" | "operateurs" | "gps"
-  | "interventions" | "facturation" | "comptabilite" | "depenses" | "marketing" | "automatisations" | "lola" | "rapports" | "parametres";
+  | "interventions" | "facturation" | "comptabilite" | "depenses" | "marketing" | "automatisations" | "lola" | "rapports" | "parametres"
+  | "espacesPro";
 
 export type Rubrique = { href: string; libelle: string; permission: Permission; icone: Icone; groupe: string; bientot?: boolean };
 
@@ -19,6 +20,10 @@ export const RUBRIQUES: Rubrique[] = [
   // commerciales, elles, se lancent et s'arrêtent souvent : elles méritent
   // leur entrée.
   { href: "/back-office/promotions", libelle: "Promotions", permission: "tarifs", icone: "marketing", groupe: "Commercial" },
+  // Les espaces professionnels sont une activité commerciale à part : des
+  // contrats, des grilles négociées, des encours. Ils ne se confondent pas
+  // avec la liste des clients particuliers.
+  { href: "/back-office/espaces-pro", libelle: "Espaces Pro", permission: "pro", icone: "espacesPro", groupe: "Commercial" },
   { href: "/back-office/reservations", libelle: "Réservations", permission: "planning", icone: "reservations", groupe: "Opérations" },
   { href: "/back-office/planning", libelle: "Planning", permission: "planning", icone: "planning", groupe: "Opérations" },
   { href: "/back-office/operateurs", libelle: "Opérateurs", permission: "operateurs", icone: "operateurs", groupe: "Opérations" },

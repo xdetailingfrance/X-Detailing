@@ -3,14 +3,19 @@ import { lirePhoto } from "@/lib/photos";
 import { trouverRendezVous } from "@/lib/rendezVous";
 import { getSession } from "@/lib/session";
 import { rendezVousParToken } from "@/lib/workflow";
+import { estRolePro } from "@/lib/pro";
 
 /**
  * Service d'une photo de prestation.
  *
- * Le stockage est privé : rien n'est accessible par une URL devinable. Trois
- * accès seulement — le client qui détient le jeton de suivi de SON rendez-vous,
- * l'opérateur à qui il est affecté, et l'encadrement. Un commercial ou un
+ * Le stockage est privé : rien n'est accessible par une URL devinable.
+ * Quatre accès seulement — le client qui détient le jeton de suivi de SON
+ * rendez-vous, l'opérateur à qui il est affecté, l'encadrement, et la
+ * société professionnelle dont c'est le véhicule. Un commercial ou un
  * comptable n'a rien à faire dans les photos du véhicule d'un client.
+ *
+ * L'accès professionnel passe par la session, pas par l'URL : c'est le
+ * rendez-vous qui doit porter l'entreprise du demandeur, et non l'inverse.
  *
  * Le jeton est comparé à celui du rendez-vous demandé, jamais utilisé seul :
  * sans cela, un jeton valide donnerait accès aux photos de n'importe quel
@@ -43,7 +48,12 @@ export async function GET(
     autorise = Boolean(
       session &&
         ((session.operateurId && session.operateurId === rdv.operateurId) ||
-          ROLES_AUTORISES.includes(session.role)),
+          ROLES_AUTORISES.includes(session.role) ||
+          // La société voit les photos de SES véhicules, et d'aucun autre :
+          // l'entreprise comparée est celle du cookie signé.
+          (estRolePro(session.role) &&
+            session.entrepriseId &&
+            rdv.entrepriseId === session.entrepriseId)),
     );
   }
   if (!autorise) return new NextResponse(null, { status: 403 });
