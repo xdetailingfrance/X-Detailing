@@ -518,10 +518,12 @@ export default function NouveauRdvForm({
                 Prestations : {euros(sousTotal!)} · remise {remisePourcent} % : − {euros(remiseMontant)}
               </span>
             )}
+            {/* Les deux montants, jamais leur différence : « + 31 € » se lit
+                comme un supplément par-dessus l'épaule, et un prix convenu
+                n'est pas un supplément. */}
             {negocie != null && sousTotal != null && (
               <span className="text-[var(--muted)]">
-                Grille : {euros(sousTotal)} · prix négocié{" "}
-                {negocie >= sousTotal ? `+ ${euros(negocie - sousTotal)}` : `− ${euros(sousTotal - negocie)}`}
+                Grille : {euros(sousTotal)} · convenu : {euros(negocie)}
               </span>
             )}
             <span>
