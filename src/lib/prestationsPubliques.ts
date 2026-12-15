@@ -1,6 +1,7 @@
 // Prestations proposées à la réservation en ligne (page d'accueil). Les
 // prix et les options viennent TOUJOURS de la grille du back-office
 // (Packs & Tarifs) : ce fichier ne fait que les présenter.
+import { lignesDescription, type IconePoint, type LigneFormule } from "@/lib/descriptionFormule";
 import { listerOptionsActives, listerPacksAvecTarifs, promotionsEnCours } from "@/lib/queries";
 import { plageDureeLisible } from "@/lib/heure";
 import { ID_OFFRE_NOEL, meilleurePromotion, mentionPromotion, promotionDominante } from "@/lib/promotions";
@@ -12,7 +13,8 @@ export type PrestationPublique = {
   surtitre: string | null;
   accroche: string;
   /** Ce que la formule comprend, en quelques lignes. Vide : rien n'est listé. */
-  points: PointFormule[];
+  /** Ce que comprend la formule, ligne par ligne. */
+  lignes: LigneFormule[];
   /** La formule mise en avant dans la grille. */
   vedette: boolean;
   description: string | null;
@@ -27,27 +29,9 @@ export type PrestationPublique = {
    * (src/lib/rendezVous.ts) : le prix annoncé est le prix facturé.
    */
   tarifs: { categorie: string; prix: number; prixPlein: number }[];
-  promotion: { nom: string; mention: string } | null;
+  /** `noel` : la remise est celle des fêtes, son badge porte le bonnet. */
+  promotion: { nom: string; mention: string; noel: boolean } | null;
 };
-
-/** Pictogrammes disponibles pour un point de formule (dessinés dans vitrine/ui). */
-export type IconePoint =
-  | "aspiration"
-  | "ouvrant"
-  | "shampoing"
-  | "siege"
-  | "vitre"
-  | "eclat"
-  | "plus"
-  | "mousse"
-  | "eponge"
-  | "roue"
-  | "sechage"
-  | "etoile"
-  | "controle";
-
-/** Un geste compris dans la formule : une ligne de la carte. */
-export type PointFormule = { icone: IconePoint; texte: string };
 
 export type OptionPublique = {
   id: string;
@@ -68,7 +52,7 @@ export type OptionPublique = {
  */
 const PRESENTATION: Record<
   string,
-  { titre: string; surtitre: string; accroche: string; points: PointFormule[]; vedette?: boolean }
+  { titre: string; surtitre: string; accroche: string; points: { icone: IconePoint; texte: string }[]; vedette?: boolean }
 > = {
   "pack-concession": {
     titre: "Concession",
@@ -110,6 +94,7 @@ export async function prestationsPubliques(): Promise<PrestationPublique[]> {
   const [packs, promos] = await Promise.all([listerPacksAvecTarifs(), promotionsEnCours()]);
   // Les formules connues d'abord, dans l'ordre de la présentation ; une
   // formule créée au back-office sans présentation vient ensuite.
+  const offreNoelEnCours = promos.some((p) => p.id === ID_OFFRE_NOEL);
   const rang = (id: string) => {
     const i = ORDRE_FORMULES.indexOf(id);
     return i === -1 ? ORDRE_FORMULES.length : i;
@@ -128,8 +113,13 @@ export async function prestationsPubliques(): Promise<PrestationPublique[]> {
         packId: p.id,
         titre: titrePrestation(p.id, p.nom),
         surtitre: presentation?.surtitre ?? null,
-        accroche: presentation?.accroche ?? p.description ?? "",
-        points: presentation?.points ?? [],
+        // Sans présentation, la description est déjà rendue ligne à ligne.
+        accroche: presentation?.accroche ?? "",
+        // Formule du catalogue : ses points rédigés. Formule créée au
+        // back-office : sa description, découpée en lignes.
+        lignes: presentation
+          ? presentation.points.map((point) => ({ type: "point" as const, ...point }))
+          : lignesDescription(p.description),
         vedette: presentation?.vedette ?? false,
         description: p.description,
         duree: plageDureeLisible(p.dureeMinMinutes, p.dureeMaxMinutes),
@@ -140,7 +130,13 @@ export async function prestationsPubliques(): Promise<PrestationPublique[]> {
           prix: retenues[i]?.prix ?? t.prix,
           prixPlein: t.prix,
         })),
-        promotion: dominante ? { nom: dominante.nom, mention: mentionPromotion(dominante) } : null,
+        promotion: dominante
+          ? {
+              nom: dominante.nom,
+              mention: mentionPromotion(dominante),
+              noel: offreNoelEnCours || /no[ëe]l/i.test(`${dominante.nom} ${mentionPromotion(dominante)}`),
+            }
+          : null,
       };
     });
 }

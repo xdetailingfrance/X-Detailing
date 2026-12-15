@@ -1,4 +1,4 @@
-import type { IconePoint, PointFormule } from "@/lib/prestationsPubliques";
+import type { IconePoint, LigneFormule } from "@/lib/descriptionFormule";
 import type { CSSProperties, ReactNode } from "react";
 
 /** Police à chasse fixe des surtitres et des compteurs. */
@@ -100,6 +100,8 @@ const cercle = (cx: number, cy: number, r: number) =>
 
 // Un tracé par geste, au trait, sur une grille de 24.
 const TRACES_POINTS: Record<IconePoint, string> = {
+  coche: "M20 6L9 17l-5-5",
+  sans: "M6 6l12 12M18 6L6 18",
   aspiration: `${cercle(7, 18, 3)}M10 18h7a3 3 0 0 0 3-3v-4a2 2 0 0 0-2-2h-4L10 4H6`,
   ouvrant: "M5 20V11l5-7h9v16zM5 11h14M14 15h2",
   shampoing: "M12 2.7l5.7 5.6a8 8 0 1 1-11.3 0z",
@@ -117,11 +119,45 @@ const TRACES_POINTS: Record<IconePoint, string> = {
   controle: "M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4",
 };
 
+const PASTILLE: CSSProperties = {
+  width: "34px",
+  height: "34px",
+  borderRadius: "11px",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+};
+
+function Pictogramme({ icone }: { icone: IconePoint }) {
+  const sans = icone === "sans";
+  return (
+    <span
+      aria-hidden="true"
+      style={{ ...PASTILLE, background: sans ? "#F3F1F6" : "#F5F3FF", color: sans ? "#7A7488" : "#6D28D9" }}
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d={TRACES_POINTS[icone]} />
+      </svg>
+    </span>
+  );
+}
+
 /**
- * Ce que comprend une formule : un geste par ligne, chacun avec son
- * pictogramme. Partagé par les cartes de l'accueil et celles des tarifs.
+ * Ce que comprend une formule : une phrase d'introduction, des rubriques,
+ * un geste par ligne avec son pictogramme, et ce qui n'est pas compris en
+ * gris. Partagé par les cartes de l'accueil et celles des tarifs.
  */
-export function PointsFormule({ points }: { points: PointFormule[] }) {
+export function LignesFormule({ lignes }: { lignes: LigneFormule[] }) {
   return (
     <ul
       style={{
@@ -134,48 +170,50 @@ export function PointsFormule({ points }: { points: PointFormule[] }) {
         flexGrow: 1,
       }}
     >
-      {points.map((point) => (
-        <li
-          key={point.texte}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            fontSize: "15px",
-            lineHeight: 1.35,
-            color: "#1F1A2E",
-          }}
-        >
-          <span
-            aria-hidden="true"
+      {lignes.map((ligne, i) => {
+        const cle = `${i}-${ligne.texte}`;
+        if (ligne.type === "texte") {
+          return (
+            <li key={cle} style={{ fontSize: "15px", lineHeight: 1.5, color: "#4A4458", paddingBottom: "4px" }}>
+              {ligne.texte}
+            </li>
+          );
+        }
+        if (ligne.type === "titre") {
+          return (
+            <li
+              key={cle}
+              style={{
+                fontSize: "12px",
+                fontWeight: 600,
+                letterSpacing: ".1em",
+                textTransform: "uppercase",
+                color: "#5E5870",
+                paddingTop: i === 0 ? 0 : "8px",
+              }}
+            >
+              {ligne.texte}
+            </li>
+          );
+        }
+        const sans = ligne.type === "sans";
+        return (
+          <li
+            key={cle}
             style={{
-              width: "34px",
-              height: "34px",
-              borderRadius: "11px",
-              background: "#F5F3FF",
-              color: "#6D28D9",
               display: "flex",
               alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
+              gap: "12px",
+              fontSize: "15px",
+              lineHeight: 1.35,
+              color: sans ? "#7A7488" : "#1F1A2E",
             }}
           >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d={TRACES_POINTS[point.icone]} />
-            </svg>
-          </span>
-          {point.texte}
-        </li>
-      ))}
+            <Pictogramme icone={sans ? "sans" : ligne.icone} />
+            {ligne.texte}
+          </li>
+        );
+      })}
     </ul>
   );
 }

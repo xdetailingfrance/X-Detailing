@@ -58,7 +58,7 @@ export default function DonneesStructurees({
       itemListElement: prestations.map((p) => ({
         "@type": "Offer",
         name: p.titre,
-        description: p.accroche,
+        description: p.accroche || p.description || undefined,
         ...(p.tarifs.length > 0
           ? {
               priceSpecification: {

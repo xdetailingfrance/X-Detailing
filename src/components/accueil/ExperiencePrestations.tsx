@@ -8,7 +8,7 @@ import Agent from "./voiture/Agent";
 import type { OptionPublique, PrestationPublique } from "@/lib/prestationsPubliques";
 import { dateParis, decalerJour, formatParis, jourParis } from "@/lib/heure";
 import { DISTANCE_MAX_TARIFEE } from "@/lib/deplacement";
-import { PointsFormule } from "@/components/vitrine/ui";
+import { Bonnet, LignesFormule } from "@/components/vitrine/ui";
 import { prixCourt } from "@/lib/vitrine";
 
 // Parcours de réservation immersif de la page d'accueil.
@@ -272,8 +272,13 @@ function CartePrestation({
               fontWeight: 600,
               letterSpacing: ".06em",
               textTransform: "uppercase",
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              flexShrink: 0,
             }}
           >
+            {prestation.promotion.noel && <Bonnet largeur={18} hauteur={16} />}
             {prestation.promotion.mention}
           </span>
         )}
@@ -295,9 +300,11 @@ function CartePrestation({
         <h3 style={{ margin: 0, fontWeight: 700, fontSize: "25px", lineHeight: 1.15, letterSpacing: "-.03em" }}>
           {prestation.titre}
         </h3>
-        <p style={{ margin: 0, fontSize: "15px", lineHeight: 1.5, color: "#4A4458" }}>{prestation.accroche}</p>
+        {prestation.accroche && (
+          <p style={{ margin: 0, fontSize: "15px", lineHeight: 1.5, color: "#4A4458" }}>{prestation.accroche}</p>
+        )}
       </div>
-      <PointsFormule points={prestation.points} />
+      <LignesFormule lignes={prestation.lignes} />
       {moinsCher && (
         <div
           style={{

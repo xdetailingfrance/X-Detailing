@@ -5,7 +5,7 @@ import { formatParis } from "@/lib/heure";
 import type { PrestationPublique } from "@/lib/prestationsPubliques";
 import { prixCourt, telephoneLisible } from "@/lib/vitrine";
 import { Unite } from "./Horloge";
-import { Bonnet, Fleche, MONO, PointsFormule, Surtitre } from "./ui";
+import { Bonnet, Fleche, MONO, LignesFormule, Surtitre } from "./ui";
 
 /*
  * Blocs communs aux pages internes : ouverture, bandeau d'offre, grille
@@ -386,7 +386,7 @@ export function GrilleFormules({
                 )}
               </span>
             </div>
-            <PointsFormule points={p.points} />
+            <LignesFormule lignes={p.lignes} />
             <Link
               className="btn"
               href={`/?formule=${p.packId}#formules`}
