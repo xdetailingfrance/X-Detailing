@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { aLaPermission } from "@/lib/permissions";
-import { entrepriseComplete } from "@/lib/entreprises";
+import { archiverEntreprise, creerInvitation, entrepriseComplete } from "@/lib/entreprises";
 import { db } from "@/lib/db";
-import { emailEspaceProActive } from "@/lib/email";
+import { emailEspaceProActive, emailInvitationPro } from "@/lib/email";
 import { journaliser } from "@/lib/audit";
 import type { StatutEntreprise } from "@/lib/pro";
 
@@ -58,11 +58,39 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (avant.statut !== "ACTIVE" && apres.statut === "ACTIVE") {
     const destinataire = apres.emailFacturation;
     if (destinataire) {
-      await emailEspaceProActive({
-        destinataire,
-        raisonSociale: apres.raisonSociale,
-        entrepriseId: apres.id,
-      });
+      // Une société qui vient de demander son espace n'a encore aucun
+      // compte : lui annoncer que l'espace est ouvert sans lui donner de
+      // quoi s'y connecter, c'est lui montrer une porte fermée. On lui
+      // envoie donc l'invitation, qui est le seul chemin vers un mot de
+      // passe — celui-ci se choisit, il ne s'expédie jamais par e-mail.
+      const comptes = await db.utilisateur.count({ where: { entrepriseId: apres.id, actif: true } });
+      if (comptes === 0) {
+        const invitation = await creerInvitation(apres.id, destinataire, "PRO_RESPONSABLE", session.email);
+        if (invitation.ok) {
+          await emailInvitationPro({
+            destinataire,
+            raisonSociale: apres.raisonSociale,
+            role: "responsable",
+            jeton: invitation.valeur.jeton,
+            expireLe: invitation.valeur.expireLe,
+            entrepriseId: apres.id,
+          });
+        } else {
+          // L'invitation a échoué (adresse déjà prise, par exemple) : la
+          // société est activée quand même, et reçoit l'annonce simple.
+          await emailEspaceProActive({
+            destinataire,
+            raisonSociale: apres.raisonSociale,
+            entrepriseId: apres.id,
+          });
+        }
+      } else {
+        await emailEspaceProActive({
+          destinataire,
+          raisonSociale: apres.raisonSociale,
+          entrepriseId: apres.id,
+        });
+      }
     }
   }
 
@@ -74,4 +102,31 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     details: avant.statut !== apres.statut ? `Statut ${avant.statut} → ${apres.statut}` : "Fiche mise à jour",
   });
   return NextResponse.json({ ok: true });
+}
+
+/**
+ * Retirer une société de l'Espace Pro.
+ *
+ * Ce n'est pas une suppression de données : les rendez-vous, les factures
+ * et les règlements restent, parce qu'une pièce comptable se conserve. Ce
+ * qui disparaît, ce sont les accès — les comptes sont révoqués, les
+ * invitations en cours annulées, et la société sort de toutes les listes.
+ */
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  if (!aLaPermission(session.role, "pro")) return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
+
+  const { id } = await params;
+  const resultat = await archiverEntreprise(id, session.email);
+  if (!resultat.ok) return NextResponse.json({ error: resultat.erreur }, { status: 400 });
+
+  await journaliser({
+    acteur: session,
+    action: "ESPACE_PRO_RETIRE",
+    entite: "Entreprise",
+    entiteId: id,
+    details: `${resultat.valeur.comptesRevoques} compte(s) révoqué(s), ${resultat.valeur.facturesConservees} facture(s) conservée(s)`,
+  });
+  return NextResponse.json(resultat.valeur);
 }

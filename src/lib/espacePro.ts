@@ -18,6 +18,7 @@ import { db, sansDecimal, versRdv, type Tx } from "@/lib/db";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/session";
 import type { SessionPayload } from "@/lib/auth";
+import { ajouterSite, modifierSite, retirerSite, type DonneesSite } from "@/lib/entreprises";
 import { aLaPermission } from "@/lib/permissions";
 import { estRolePro, statutPaiement, type RolePro } from "@/lib/pro";
 import { debutMoisParis, moisParis } from "@/lib/heure";
@@ -106,10 +107,13 @@ export function contexteDepuisSession(
 // --- Société et contrat ----------------------------------------------------
 
 export async function entrepriseDuContexte(ctx: ContextePro, tx: Tx = db) {
-  const ligne = await tx.entreprise.findUnique({
-    where: { id: ctx.entrepriseId },
+  const ligne = await tx.entreprise.findFirst({
+    // Une société retirée ne rouvre pas son espace parce qu'un cookie
+    // traîne encore : la session survit à la révocation des comptes, pas
+    // la porte. Ici elle se referme pour de bon.
+    where: { id: ctx.entrepriseId, archiveeLe: null },
     include: {
-      client: { include: { adresses: { orderBy: { createdAt: "asc" } } } },
+      client: { include: { adresses: { where: { actif: true }, orderBy: { createdAt: "asc" } } } },
     },
   });
   return ligne ? sansDecimal(ligne) : null;
@@ -260,7 +264,31 @@ export async function sitesDeLEntreprise(ctx: ContextePro, tx: Tx = db) {
     select: { clientId: true },
   });
   if (!entreprise) return [];
-  return tx.adresse.findMany({ where: { clientId: entreprise.clientId }, orderBy: { createdAt: "asc" } });
+  // Les sites retirés sortent des listes mais restent attachés aux
+  // rendez-vous passés : on ne réserve plus dessus, on les y relit.
+  return tx.adresse.findMany({
+    where: { clientId: entreprise.clientId, actif: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+/**
+ * Les sites, gérés par la société elle-même.
+ *
+ * Chaque opération repart de la société portée par la session et vérifie
+ * que le site lui appartient : un identifiant venu du navigateur ne suffit
+ * jamais, même pour sa propre adresse.
+ */
+export async function ajouterSitePro(ctx: ContextePro, site: DonneesSite) {
+  return ajouterSite(ctx.entrepriseId, site);
+}
+
+export async function modifierSitePro(ctx: ContextePro, siteId: string, site: DonneesSite) {
+  return modifierSite(ctx.entrepriseId, siteId, site);
+}
+
+export async function retirerSitePro(ctx: ContextePro, siteId: string) {
+  return retirerSite(ctx.entrepriseId, siteId);
 }
 
 // --- Équipe ----------------------------------------------------------------

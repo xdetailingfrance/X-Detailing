@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { entrepriseComplete } from "@/lib/entreprises";
+import { entrepriseComplete, porteeDuRetrait } from "@/lib/entreprises";
 import { releveDuMois } from "@/lib/relevePro";
 import { db } from "@/lib/db";
 import {
@@ -15,6 +15,8 @@ import { LIBELLE_ROLE } from "@/lib/permissions";
 import { formatParis, libelleDateHeure, moisParis } from "@/lib/heure";
 import { EnTete, Panneau, Section, Stat } from "@/components/backoffice/ui";
 import { EtatPaiement, Pastille } from "@/components/pro/ui";
+import GestionSites from "@/components/pro/GestionSites";
+import Contresignature from "./Contresignature";
 import StatutEspace from "./StatutEspace";
 import FormulaireContrat from "./FormulaireContrat";
 import Reglement from "./Reglement";
@@ -35,6 +37,11 @@ export default async function FicheEspacePro({ params }: { params: Promise<{ id:
   const mois = moisParis(maintenant);
   const contrat = entreprise.contrats[0] ?? null;
   const releve = await releveDuMois(id, mois, contrat?.tauxTva ?? 0.2);
+  // Les sites retirés ne s'affichent pas : ils ne servent plus à réserver.
+  const sites = entreprise.client.adresses.filter((a) => a.actif);
+  // Ce qu'un retrait emporterait, et surtout ce qu'il conserve : le dire
+  // avant, pas après.
+  const porte = await porteeDuRetrait(id);
 
   // Tous les rendez-vous de la société, et le détail du règlement de chacun.
   const rendezVous = await db.rendezVous.findMany({
@@ -166,15 +173,10 @@ export default async function FicheEspacePro({ params }: { params: Promise<{ id:
             <div className="flex justify-between gap-3">
               <dt className="text-[var(--muted)]">Sites</dt>
               <dd className="text-right">
-                {entreprise.client.adresses.length === 0 ? (
+                {sites.length === 0 ? (
                   <span className="text-[var(--warning)]">aucun</span>
                 ) : (
-                  entreprise.client.adresses.map((a) => (
-                    <span key={a.id} className="block text-xs">
-                      {a.libelle ? `${a.libelle} — ` : ""}
-                      {a.adresse}, {a.ville}
-                    </span>
-                  ))
+                  `${sites.length} site${sites.length > 1 ? "s" : ""}`
                 )}
               </dd>
             </div>
@@ -184,7 +186,12 @@ export default async function FicheEspacePro({ params }: { params: Promise<{ id:
               « {entreprise.demande} »
             </p>
           )}
-          <StatutEspace id={entreprise.id} statut={entreprise.statut} />
+          <StatutEspace
+            id={entreprise.id}
+            statut={entreprise.statut}
+            raisonSociale={entreprise.raisonSociale}
+            porte={porte}
+          />
         </Panneau>
 
         <Panneau className="flex flex-col gap-3">
@@ -211,6 +218,12 @@ export default async function FicheEspacePro({ params }: { params: Promise<{ id:
           )}
         </Panneau>
       </div>
+
+      <Section titre="Sites d'intervention" aide="Chaque établissement se réserve indépendamment">
+        <Panneau>
+          <GestionSites sites={sites} base={`/api/entreprises/${entreprise.id}/sites`} />
+        </Panneau>
+      </Section>
 
       <Section
         titre="Contrat"
@@ -276,11 +289,27 @@ export default async function FicheEspacePro({ params }: { params: Promise<{ id:
                 ))}
               </div>
             )}
-            <div className="flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
+            <div className="flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-3">
               <a href={`/api/contrats/${contrat.id}/pdf`} target="_blank" rel="noreferrer" className="bo-bouton">
                 Contrat en PDF
               </a>
+              <span className="text-xs text-[var(--muted)]">
+                {contrat.signeLe && contrat.contresigneLe
+                  ? "Signé des deux parties."
+                  : contrat.signeLe
+                    ? "Signé par le client — votre contresignature manque."
+                    : contrat.contresigneLe
+                      ? "Contresigné — la signature du client manque."
+                      : "Aucune signature pour l'instant."}
+              </span>
             </div>
+            {!contrat.contresigneLe && (
+              <Contresignature
+                contratId={contrat.id}
+                version={contrat.version}
+                signeParLeClient={contrat.signeLe != null}
+              />
+            )}
             {entreprise.contrats.length > 1 && (
               <p className="text-xs text-[var(--muted)]">
                 {entreprise.contrats.length} versions au total — les rendez-vous déjà pris restent au prix de la leur.

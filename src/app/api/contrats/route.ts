@@ -53,6 +53,12 @@ export async function POST(request: Request) {
     tauxTva: Number(corps.tauxTva ?? 0.2),
     volumeMensuel: corps.volumeMensuel ? Number(corps.volumeMensuel) : null,
     tamponTrajetMinutes: Number(corps.tamponTrajetMinutes ?? (await tamponParDefaut())),
+    confidentialiteMois: Number(corps.confidentialiteMois ?? 24),
+    nonSollicitationMois: Number(corps.nonSollicitationMois ?? 12),
+    penaliteForfaitaire:
+      corps.penaliteForfaitaire == null || corps.penaliteForfaitaire === ""
+        ? null
+        : Number(corps.penaliteForfaitaire),
     statut: corps.statut ?? "BROUILLON",
   };
 

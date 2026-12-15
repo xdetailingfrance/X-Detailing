@@ -64,6 +64,9 @@ export default function FormulaireContrat({
   const [exclusivite, setExclusivite] = useState(false);
   const [perimetreExclusivite, setPerimetreExclusivite] = useState("");
   const [clauseExclusivite, setClauseExclusivite] = useState("");
+  const [confidentialiteMois, setConfidentialiteMois] = useState("24");
+  const [nonSollicitationMois, setNonSollicitationMois] = useState("12");
+  const [penaliteForfaitaire, setPenaliteForfaitaire] = useState("");
   const [finTest, setFinTest] = useState("");
   const [grille, setGrille] = useState<LigneGrille[]>([
     { packId: packs[0]?.id ?? "", categorie: "", prixHt: "", dureeMinutes: "120" },
@@ -107,6 +110,9 @@ export default function FormulaireContrat({
         tauxTva: Number(tauxTva) / 100,
         volumeMensuel: volumeMensuel ? Number(volumeMensuel) : null,
         tamponTrajetMinutes: Number(tamponTrajetMinutes),
+        confidentialiteMois: Number(confidentialiteMois),
+        nonSollicitationMois: Number(nonSollicitationMois),
+        penaliteForfaitaire: penaliteForfaitaire || null,
         statut,
       }),
     });
@@ -351,6 +357,63 @@ export default function FormulaireContrat({
           )}
         </div>
       )}
+
+      <div className="flex flex-col gap-3 border-t border-[var(--border)] pt-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--muted)]">
+          Clauses de protection
+        </p>
+        <p className="text-xs text-[var(--warning)]">
+          Le contrat porte des clauses de non-contournement, de non-sollicitation, de confidentialité, de
+          résiliation et de pénalités. Leur texte est figé sur le contrat au moment où vous l&apos;établissez.
+          Il n&apos;a pas été relu par un avocat : faites-le avant la première signature.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="flex flex-col gap-1 text-sm">
+            Confidentialité, après le terme
+            <div className="flex items-center gap-2">
+              <input
+                className="bo-champ"
+                type="number"
+                min={0}
+                value={confidentialiteMois}
+                onChange={(e) => setConfidentialiteMois(e.target.value)}
+              />
+              <span className="text-xs text-[var(--muted)]">mois</span>
+            </div>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            Non-sollicitation, après le terme
+            <div className="flex items-center gap-2">
+              <input
+                className="bo-champ"
+                type="number"
+                min={0}
+                value={nonSollicitationMois}
+                onChange={(e) => setNonSollicitationMois(e.target.value)}
+              />
+              <span className="text-xs text-[var(--muted)]">mois</span>
+            </div>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            Pénalité par manquement
+            <div className="flex items-center gap-2">
+              <input
+                className="bo-champ"
+                type="number"
+                min={0}
+                step={100}
+                value={penaliteForfaitaire}
+                onChange={(e) => setPenaliteForfaitaire(e.target.value)}
+                placeholder="aucune"
+              />
+              <span className="text-xs text-[var(--muted)]">€ HT</span>
+            </div>
+            <span className="text-xs text-[var(--muted)]">
+              Un juge peut la réduire si elle est manifestement excessive.
+            </span>
+          </label>
+        </div>
+      </div>
 
       <div className="flex flex-col gap-3 border-t border-[var(--border)] pt-4">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--muted)]">Grille de prix HT</p>

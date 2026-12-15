@@ -9,6 +9,8 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { db, sansDecimal, type Tx } from "@/lib/db";
 import { hashMotDePasse } from "@/lib/auth";
+import { clausesEnTexte, redigerClauses } from "@/lib/clausesContrat";
+import { ENTREPRISE } from "@/lib/entreprise";
 import type { RoleUtilisateur } from "@/lib/types";
 import {
   finDEngagement,
@@ -41,8 +43,9 @@ export async function entrepriseComplete(id: string) {
 
 export type EntrepriseComplete = NonNullable<Awaited<ReturnType<typeof entrepriseComplete>>>;
 
-export async function listerEntreprises() {
+export async function listerEntreprises(options: { archivees?: boolean } = {}) {
   const lignes = await db.entreprise.findMany({
+    where: { archiveeLe: options.archivees ? { not: null } : null },
     include: {
       contrats: { orderBy: { version: "desc" }, take: 1 },
       _count: { select: { rendezVous: true, utilisateurs: true } },
@@ -193,14 +196,7 @@ export async function creerEntreprise(
 /** Ajoute un site d'intervention à une société. */
 export async function ajouterSite(
   entrepriseId: string,
-  site: {
-    libelle: string;
-    adresse: string;
-    ville: string;
-    codePostal?: string | null;
-    contactSurPlace?: string | null;
-    instructions?: string | null;
-  }
+  site: DonneesSite
 ): Promise<Resultat<{ id: string }>> {
   const entreprise = await db.entreprise.findUnique({ where: { id: entrepriseId }, select: { clientId: true } });
   if (!entreprise) return { ok: false, erreur: "Société inconnue." };
@@ -208,7 +204,7 @@ export async function ajouterSite(
   const ligne = await db.adresse.create({
     data: {
       clientId: entreprise.clientId,
-      libelle: site.libelle.trim() || null,
+      libelle: site.libelle?.trim() || null,
       adresse: site.adresse.trim(),
       ville: site.ville.trim(),
       codePostal: site.codePostal?.trim() || null,
@@ -242,6 +238,10 @@ export type DonneesContrat = {
   tauxTva: number;
   volumeMensuel: number | null;
   tamponTrajetMinutes: number;
+  /// Durées des clauses de protection. Absentes, les valeurs d'usage.
+  confidentialiteMois?: number;
+  nonSollicitationMois?: number;
+  penaliteForfaitaire?: number | null;
   statut: StatutContrat;
 };
 
@@ -261,6 +261,15 @@ export async function creerVersionContrat(
   const debut = new Date(`${donnees.dateDebut}T00:00:00.000Z`);
   if (Number.isNaN(debut.getTime())) return { ok: false, erreur: "Date de début invalide." };
   if (donnees.tauxTva < 0 || donnees.tauxTva > 1) return { ok: false, erreur: "Taux de TVA invalide." };
+
+  const confidentialiteMois = donnees.confidentialiteMois ?? 24;
+  const nonSollicitationMois = donnees.nonSollicitationMois ?? 12;
+
+  const entreprise = await db.entreprise.findUnique({
+    where: { id: entrepriseId },
+    select: { raisonSociale: true },
+  });
+  if (!entreprise) return { ok: false, erreur: "Société inconnue." };
 
   const precedent = await db.contrat.findFirst({
     where: { entrepriseId },
@@ -294,6 +303,26 @@ export async function creerVersionContrat(
         echeanceJours: donnees.echeanceJours,
         tauxTva: donnees.tauxTva,
         volumeMensuel: donnees.volumeMensuel,
+        confidentialiteMois: confidentialiteMois,
+        nonSollicitationMois: nonSollicitationMois,
+        penaliteForfaitaire: donnees.penaliteForfaitaire ?? null,
+        // Le texte des clauses se fige ici, à l'établissement. Retoucher
+        // le modèle plus tard ne réécrira donc pas ce contrat-ci.
+        clausesJuridiques: clausesEnTexte(
+          redigerClauses({
+            prestataire: ENTREPRISE.raisonSociale,
+            client: entreprise.raisonSociale,
+            exclusivite: donnees.dureeMois ? donnees.exclusivite : false,
+            perimetreExclusivite: donnees.perimetreExclusivite,
+            clauseExclusivite: donnees.clauseExclusivite,
+            dureeMois: donnees.dureeMois,
+            preavisJours: donnees.preavisJours,
+            confidentialiteMois,
+            nonSollicitationMois,
+            penaliteForfaitaire: donnees.penaliteForfaitaire ?? null,
+            echeanceJours: donnees.echeanceJours,
+          })
+        ),
         tamponTrajetMinutes: donnees.tamponTrajetMinutes,
         statut: donnees.statut,
         creePar: acteur,
@@ -411,6 +440,161 @@ export async function signerContrat(
     select: { id: true },
   });
   return { ok: true, valeur: contrat };
+}
+
+/**
+ * La contresignature de X Detailing.
+ *
+ * Le contrat devient actif dès que le client a signé — la réservation ne
+ * doit pas attendre notre plume. La contresignature, elle, achève le
+ * document : c'est elle qui fait qu'un exemplaire signé des deux côtés
+ * existe, et le PDF le dit tant qu'elle manque.
+ */
+export async function contresignerContrat(
+  contratId: string,
+  signataire: string,
+  signatureDataUrl: string
+): Promise<Resultat<{ id: string; complet: boolean; entrepriseId: string }>> {
+  if (!signatureDataUrl.startsWith("data:image/")) return { ok: false, erreur: "Signature illisible." };
+  if (signataire.trim().length < 3) return { ok: false, erreur: "Indiquez votre nom." };
+  const contrat = await db.contrat.update({
+    where: { id: contratId },
+    data: {
+      contresignataire: signataire.trim(),
+      contresignatureDataUrl: signatureDataUrl,
+      contresigneLe: new Date(),
+    },
+    select: { id: true, signeLe: true, entrepriseId: true },
+  });
+  return { ok: true, valeur: { id: contrat.id, complet: contrat.signeLe != null, entrepriseId: contrat.entrepriseId } };
+}
+
+// --- Sites d'intervention --------------------------------------------------
+
+export type DonneesSite = {
+  libelle?: string | null;
+  adresse: string;
+  ville: string;
+  codePostal?: string | null;
+  contactSurPlace?: string | null;
+  instructions?: string | null;
+};
+
+/**
+ * Modifier un site.
+ *
+ * L'identifiant de la société est exigé en plus de celui du site : sans
+ * lui, l'adresse d'un autre client se modifierait en changeant un numéro
+ * dans l'URL. La vérification ne se fait pas sur la confiance.
+ */
+export async function modifierSite(
+  entrepriseId: string,
+  siteId: string,
+  site: DonneesSite
+): Promise<Resultat<{ id: string }>> {
+  if (!site.adresse.trim() || !site.ville.trim()) return { ok: false, erreur: "Adresse et ville sont requises." };
+  const entreprise = await db.entreprise.findUnique({ where: { id: entrepriseId }, select: { clientId: true } });
+  if (!entreprise) return { ok: false, erreur: "Société inconnue." };
+  const modifies = await db.adresse.updateMany({
+    where: { id: siteId, clientId: entreprise.clientId },
+    data: {
+      libelle: site.libelle?.trim() || null,
+      adresse: site.adresse.trim(),
+      ville: site.ville.trim(),
+      codePostal: site.codePostal?.trim() || null,
+      contactSurPlace: site.contactSurPlace?.trim() || null,
+      instructions: site.instructions?.trim() || null,
+      // Une adresse modifiée doit être regéocodée avant d'être utilisée.
+      latitude: null,
+      longitude: null,
+    },
+  });
+  if (modifies.count === 0) return { ok: false, erreur: "Site introuvable." };
+  return { ok: true, valeur: { id: siteId } };
+}
+
+/**
+ * Retirer un site.
+ *
+ * Deux cas, et le bon se choisit tout seul : un site jamais utilisé
+ * disparaît ; un site qui porte des rendez-vous est archivé. Effacer le
+ * second ferait perdre l'adresse d'interventions déjà facturées — une
+ * facture doit pouvoir dire où la prestation a eu lieu.
+ */
+export async function retirerSite(
+  entrepriseId: string,
+  siteId: string
+): Promise<Resultat<{ archive: boolean }>> {
+  const entreprise = await db.entreprise.findUnique({ where: { id: entrepriseId }, select: { clientId: true } });
+  if (!entreprise) return { ok: false, erreur: "Société inconnue." };
+  const site = await db.adresse.findFirst({
+    where: { id: siteId, clientId: entreprise.clientId },
+    select: { id: true, _count: { select: { rendezVous: true } } },
+  });
+  if (!site) return { ok: false, erreur: "Site introuvable." };
+
+  if (site._count.rendezVous === 0) {
+    await db.adresse.delete({ where: { id: siteId } });
+    return { ok: true, valeur: { archive: false } };
+  }
+  await db.adresse.update({ where: { id: siteId }, data: { actif: false } });
+  return { ok: true, valeur: { archive: true } };
+}
+
+// --- Retrait d'une société -------------------------------------------------
+
+/**
+ * Retirer une société de l'Espace Pro.
+ *
+ * Ses comptes ne se connectent plus, elle sort de toutes les listes, et
+ * plus personne ne réserve en son nom. Mais ses rendez-vous, ses factures,
+ * ses avoirs et ses règlements restent intacts : une pièce comptable se
+ * conserve, elle ne s'efface pas parce qu'un client s'en va. Le livre de
+ * recettes doit rester complet, et il le reste.
+ */
+export async function archiverEntreprise(
+  entrepriseId: string,
+  acteur: string
+): Promise<Resultat<{ comptesRevoques: number; facturesConservees: number }>> {
+  const entreprise = await db.entreprise.findUnique({
+    where: { id: entrepriseId },
+    select: { id: true, archiveeLe: true },
+  });
+  if (!entreprise) return { ok: false, erreur: "Société inconnue." };
+  if (entreprise.archiveeLe) return { ok: false, erreur: "Société déjà retirée." };
+
+  return db.$transaction(async (tx) => {
+    const facturesConservees = await tx.rendezVous.count({
+      where: { entrepriseId, numeroFacture: { not: null } },
+    });
+    // Les comptes sont désactivés, pas supprimés : l'audit doit continuer
+    // de dire qui a réservé quoi, et un nom d'utilisateur effacé rendrait
+    // l'historique illisible.
+    const comptes = await tx.utilisateur.updateMany({
+      where: { entrepriseId },
+      data: { actif: false },
+    });
+    // Les invitations en cours deviennent sans objet.
+    await tx.invitation.deleteMany({ where: { entrepriseId, utiliseeLe: null } });
+    await tx.entreprise.update({
+      where: { id: entrepriseId },
+      data: { archiveeLe: new Date(), archiveePar: acteur, statut: "SUSPENDUE" },
+    });
+    return { ok: true as const, valeur: { comptesRevoques: comptes.count, facturesConservees } };
+  });
+}
+
+/** Ce qu'une suppression emporterait, pour le dire avant de la faire. */
+export async function porteeDuRetrait(entrepriseId: string) {
+  const [rendezVous, factures, comptes, vehicules] = await Promise.all([
+    db.rendezVous.count({ where: { entrepriseId } }),
+    db.rendezVous.count({ where: { entrepriseId, numeroFacture: { not: null } } }),
+    db.utilisateur.count({ where: { entrepriseId, actif: true } }),
+    db.entreprise
+      .findUnique({ where: { id: entrepriseId }, select: { client: { select: { _count: { select: { vehicules: true } } } } } })
+      .then((e) => e?.client._count.vehicules ?? 0),
+  ]);
+  return { rendezVous, factures, comptes, vehicules };
 }
 
 // --- Invitations -----------------------------------------------------------

@@ -44,6 +44,10 @@ export async function contratEnPdf(contratId: string): Promise<{ pdf: Uint8Array
     signeLe: contrat.signeLe,
     signataire: contrat.signataire,
     signatureDataUrl: contrat.signatureDataUrl,
+    contresigneLe: contrat.contresigneLe,
+    contresignataire: contrat.contresignataire,
+    contresignatureDataUrl: contrat.contresignatureDataUrl,
+    clausesJuridiques: contrat.clausesJuridiques,
     tarifs: contrat.tarifs.map((t) => ({
       packNom: t.pack.nom,
       categorie: t.categorie,

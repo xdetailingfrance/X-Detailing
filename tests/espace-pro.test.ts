@@ -21,13 +21,24 @@ import {
   facturesDeLEntreprise,
   rendezVousDeLEntreprise,
   rendezVousPro,
+  sitesDeLEntreprise,
   vehiculesDeLEntreprise,
   type ContextePro,
 } from "@/lib/espacePro";
 import { calculerPrixPro, corrigerMontantPro, creerReservationPro } from "@/lib/reservationPro";
 import { creerRendezVous, trouverRendezVous } from "@/lib/rendezVous";
 import { creneauxDisponibles } from "@/lib/disponibilites";
-import { creerEntreprise, creerVersionContrat, enregistrerPaiement, remplacerGrille } from "@/lib/entreprises";
+import {
+  archiverEntreprise,
+  contresignerContrat,
+  creerEntreprise,
+  creerVersionContrat,
+  enregistrerPaiement,
+  modifierSite,
+  remplacerGrille,
+  retirerSite,
+} from "@/lib/entreprises";
+import { clausesDepuisTexte, redigerClauses } from "@/lib/clausesContrat";
 import { aLaPermissionPro, permissionProRequise } from "@/lib/permissions";
 import { refusDeReservation, statutPaiement, ventilerHt } from "@/lib/pro";
 import { appliquerActionWorkflow } from "@/lib/workflow";
@@ -620,4 +631,249 @@ test("un supplément professionnel s'entend HT, se justifie par une photo et rev
   assert.equal(relu.prixHt, 130);
   assert.equal(relu.montantTva, 26);
   assert.equal(relu.prixTotal, 156);
+});
+
+/*
+ * Les sites d'intervention : les deux côtés gèrent, aucun ne déborde.
+ */
+
+test("un pro ne modifie ni ne retire le site d'une autre société", async () => {
+  const a = await societe("Alpha Sites", "11111111100099", 90);
+  const b = await societe("Bravo Sites", "22222222200099", 120);
+
+  const siteDeB = await db.adresse.findFirstOrThrow({
+    where: { client: { entreprise: { id: b.entrepriseId } } },
+  });
+
+  // L'identifiant du site est exact, celui de la société ne l'est pas :
+  // c'est exactement la manipulation qu'un utilisateur curieux tente.
+  const modification = await modifierSite(a.entrepriseId, siteDeB.id, {
+    adresse: "999 rue Détournée",
+    ville: "Ailleurs",
+  });
+  assert.equal(modification.ok, false);
+
+  const retrait = await retirerSite(a.entrepriseId, siteDeB.id);
+  assert.equal(retrait.ok, false);
+
+  // Et le site du voisin n'a pas bougé d'un caractère.
+  const relu = await db.adresse.findUniqueOrThrow({ where: { id: siteDeB.id } });
+  assert.equal(relu.adresse, siteDeB.adresse);
+  assert.equal(relu.actif, true);
+});
+
+test("un site qui porte des rendez-vous est archivé, pas effacé", async () => {
+  const a = await societe("Charlie Sites", "33333333300099", 90);
+  const op = await operateur();
+  const site = await db.adresse.findFirstOrThrow({
+    where: { client: { entreprise: { id: a.entrepriseId } } },
+  });
+
+  const contrat = await contratApplicable(a.entrepriseId);
+  const entreprise = await entrepriseDuContexte(a.ctx);
+  assert.ok(contrat && entreprise);
+  await creerReservationPro(a.ctx, entreprise, contrat, {
+    jour: jourOuvre(),
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "AA-111-AA",
+    modele: "Clio",
+    siteId: site.id,
+  });
+
+  const retrait = await retirerSite(a.entrepriseId, site.id);
+  assert.equal(retrait.ok, true);
+  assert.equal(retrait.ok && retrait.valeur.archive, true);
+
+  // L'adresse existe toujours — le rendez-vous doit pouvoir dire où il a
+  // eu lieu — mais elle ne se propose plus à la réservation.
+  const relu = await db.adresse.findUniqueOrThrow({ where: { id: site.id } });
+  assert.equal(relu.actif, false);
+  const proposes = await sitesDeLEntreprise(a.ctx);
+  assert.equal(proposes.length, 0);
+  assert.ok(op);
+});
+
+test("un site jamais utilisé disparaît vraiment", async () => {
+  const a = await societe("Delta Sites", "44444444400099", 90);
+  const site = await db.adresse.findFirstOrThrow({
+    where: { client: { entreprise: { id: a.entrepriseId } } },
+  });
+
+  const retrait = await retirerSite(a.entrepriseId, site.id);
+  assert.equal(retrait.ok, true);
+  assert.equal(retrait.ok && retrait.valeur.archive, false);
+  assert.equal(await db.adresse.count({ where: { id: site.id } }), 0);
+});
+
+/*
+ * Le retrait d'une société : les accès tombent, la comptabilité reste.
+ */
+
+test("retirer une société révoque ses accès et conserve ses factures", async () => {
+  const a = await societe("Echo Retrait", "55555555500099", 90);
+  await operateur();
+  const site = await db.adresse.findFirstOrThrow({
+    where: { client: { entreprise: { id: a.entrepriseId } } },
+  });
+
+  const contrat = await contratApplicable(a.entrepriseId);
+  const entreprise = await entrepriseDuContexte(a.ctx);
+  assert.ok(contrat && entreprise);
+  const reservation = await creerReservationPro(a.ctx, entreprise, contrat, {
+    jour: jourOuvre(),
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "BB-222-BB",
+    modele: "Kangoo",
+    siteId: site.id,
+  });
+  assert.equal(reservation.ok, true);
+  const rdvId = reservation.ok ? reservation.valeur.id : "";
+  // Une facture émise : c'est elle qui doit survivre au retrait.
+  await db.rendezVous.update({
+    where: { id: rdvId },
+    data: { numeroFacture: "PRO-TEST-0001", statut: "TERMINE" },
+  });
+
+  const retrait = await archiverEntreprise(a.entrepriseId, "tests");
+  assert.equal(retrait.ok, true);
+  assert.equal(retrait.ok && retrait.valeur.facturesConservees, 1);
+
+  // La facture est intacte.
+  const facture = await db.rendezVous.findUniqueOrThrow({ where: { id: rdvId } });
+  assert.equal(facture.numeroFacture, "PRO-TEST-0001");
+  assert.equal(facture.entrepriseId, a.entrepriseId);
+
+  // Les comptes ne se connectent plus.
+  const actifs = await db.utilisateur.count({ where: { entrepriseId: a.entrepriseId, actif: true } });
+  assert.equal(actifs, 0);
+
+  // Et même avec une session encore valide, l'espace ne s'ouvre plus.
+  assert.equal(await entrepriseDuContexte(a.ctx), null);
+
+  // Retirer deux fois ne passe pas.
+  assert.equal((await archiverEntreprise(a.entrepriseId, "tests")).ok, false);
+});
+
+/*
+ * Les clauses : écrites une fois, figées pour toujours.
+ */
+
+test("le texte des clauses est figé sur le contrat à son établissement", async () => {
+  const a = await societe("Foxtrot Clauses", "66666666600099", 90);
+  const contrat = await db.contrat.findFirstOrThrow({
+    where: { entrepriseId: a.entrepriseId },
+    orderBy: { version: "desc" },
+  });
+
+  // Le contrat porte son propre texte, pas une référence au modèle.
+  assert.ok(contrat.clausesJuridiques && contrat.clausesJuridiques.length > 0);
+  assert.match(contrat.clausesJuridiques, /## Confidentialité/);
+  assert.match(contrat.clausesJuridiques, /## Non-contournement/);
+
+  // Et ce texte se relit tel quel : ce que le PDF imprimera.
+  const relues = clausesDepuisTexte(contrat.clausesJuridiques);
+  assert.ok(relues.length >= 5);
+  assert.ok(relues.every((c) => c.titre.length > 0 && c.alineas.length > 0));
+
+  // Une clause pénale non convenue ne s'invente pas.
+  assert.equal(
+    relues.some((c) => c.titre.startsWith("Pénalités")),
+    false
+  );
+});
+
+test("la clause pénale n'apparaît que si un montant a été convenu", async () => {
+  const avec = redigerClauses({
+    prestataire: "X Detailing",
+    client: "Essai",
+    exclusivite: false,
+    preavisJours: 30,
+    confidentialiteMois: 24,
+    nonSollicitationMois: 12,
+    penaliteForfaitaire: 2000,
+    echeanceJours: 30,
+  });
+  const penale = avec.find((c) => c.titre.startsWith("Pénalités"));
+  assert.ok(penale);
+  // Les trois mentions sans lesquelles elle se fait écarter en justice.
+  const texte = penale.alineas.join(" ");
+  assert.match(texte, /1231-5/);
+  assert.match(texte, /mise en demeure/);
+  assert.match(texte, /2000,00/);
+
+  const sans = redigerClauses({
+    prestataire: "X Detailing",
+    client: "Essai",
+    exclusivite: false,
+    preavisJours: 30,
+    confidentialiteMois: 24,
+    nonSollicitationMois: 12,
+    penaliteForfaitaire: null,
+    echeanceJours: 30,
+  });
+  assert.equal(
+    sans.some((c) => c.titre.startsWith("Pénalités")),
+    false
+  );
+});
+
+test("l'exclusivité ne se rédige pas quand elle n'est pas convenue", async () => {
+  const clauses = redigerClauses({
+    prestataire: "X Detailing",
+    client: "Essai",
+    exclusivite: false,
+    preavisJours: 30,
+    confidentialiteMois: 24,
+    nonSollicitationMois: 12,
+    echeanceJours: 30,
+  });
+  assert.equal(
+    clauses.some((c) => c.titre.startsWith("Exclusivité")),
+    false
+  );
+
+  // Convenue, elle est bornée au terme : une exclusivité perpétuelle
+  // n'est pas défendable.
+  const avec = redigerClauses({
+    prestataire: "X Detailing",
+    client: "Essai",
+    exclusivite: true,
+    dureeMois: 12,
+    preavisJours: 30,
+    confidentialiteMois: 24,
+    nonSollicitationMois: 12,
+    echeanceJours: 30,
+  });
+  const exclusivite = avec.find((c) => c.titre.startsWith("Exclusivité"));
+  assert.ok(exclusivite);
+  assert.match(exclusivite.alineas.join(" "), /prend fin de plein droit au terme/);
+});
+
+test("la contresignature n'achève le contrat que si le client a signé", async () => {
+  const a = await societe("Golf Signature", "77777777700099", 90);
+  const contrat = await db.contrat.findFirstOrThrow({
+    where: { entrepriseId: a.entrepriseId },
+    orderBy: { version: "desc" },
+  });
+
+  const signature = "data:image/png;base64,iVBORw0KGgo=";
+  const seul = await contresignerContrat(contrat.id, "Mathieu Caumeil, président", signature);
+  assert.equal(seul.ok, true);
+  assert.equal(seul.ok && seul.valeur.complet, false);
+
+  await db.contrat.update({
+    where: { id: contrat.id },
+    data: { signeLe: new Date(), signataire: "Sandra, gérante", signatureDataUrl: signature },
+  });
+  const complet = await contresignerContrat(contrat.id, "Mathieu Caumeil, président", signature);
+  assert.equal(complet.ok && complet.valeur.complet, true);
+
+  // Une signature qui n'est pas une image n'est pas une signature.
+  assert.equal((await contresignerContrat(contrat.id, "Quelqu'un", "pas-une-image")).ok, false);
+  // Ni un signataire anonyme.
+  assert.equal((await contresignerContrat(contrat.id, "X", signature)).ok, false);
 });

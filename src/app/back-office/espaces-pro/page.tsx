@@ -18,10 +18,11 @@ import NouvelEspacePro from "./NouvelEspacePro";
  */
 export default async function EspacesPro() {
   const maintenant = new Date();
-  const [entreprises, totaux, echeances] = await Promise.all([
+  const [entreprises, totaux, echeances, retirees] = await Promise.all([
     listerEntreprises(),
     totauxB2B(debutMoisParis(maintenant)),
     contratsAEcheance(60),
+    listerEntreprises({ archivees: true }),
   ]);
 
   const enAttente = entreprises.filter((e) => e.statut === "EN_ATTENTE");
@@ -224,6 +225,25 @@ export default async function EspacesPro() {
           </table>
         </Panneau>
       </Section>
+
+      {retirees.length > 0 && (
+        <Section
+          titre="Sociétés retirées"
+          aide="Leurs accès sont révoqués ; leurs factures restent au dossier"
+        >
+          <Panneau className="flex flex-col gap-2">
+            {retirees.map((e) => (
+              <div key={e.id} className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <span>{e.raisonSociale}</span>
+                <span className="text-xs text-[var(--muted)]">
+                  Retirée le {e.archiveeLe ? formatParis(e.archiveeLe, { dateStyle: "long" }) : "—"}
+                  {e.archiveePar ? ` par ${e.archiveePar}` : ""} · {e._count.rendezVous} rendez-vous conservés
+                </span>
+              </div>
+            ))}
+          </Panneau>
+        </Section>
+      )}
 
       <Section titre="Ouvrir un espace" aide="Depuis un SIRET, en deux minutes">
         <NouvelEspacePro />

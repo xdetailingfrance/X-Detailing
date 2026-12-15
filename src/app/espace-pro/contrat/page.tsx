@@ -69,10 +69,21 @@ export default async function ContratPro() {
             )}
             {contrat.signeLe && (
               <div className="flex justify-between gap-3">
-                <dt className="text-[var(--muted)]">Signé</dt>
+                <dt className="text-[var(--muted)]">Votre signature</dt>
                 <dd className="text-right">
                   {formatParis(contrat.signeLe, { dateStyle: "long" })}
                   {contrat.signataire && <span className="block text-xs text-[var(--muted)]">{contrat.signataire}</span>}
+                </dd>
+              </div>
+            )}
+            {contrat.contresigneLe && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-[var(--muted)]">Signature X Detailing</dt>
+                <dd className="text-right">
+                  {formatParis(contrat.contresigneLe, { dateStyle: "long" })}
+                  {contrat.contresignataire && (
+                    <span className="block text-xs text-[var(--muted)]">{contrat.contresignataire}</span>
+                  )}
                 </dd>
               </div>
             )}
@@ -180,8 +191,13 @@ export default async function ContratPro() {
       <Rubrique titre="Le document" aide="À relire, à archiver, à faire signer">
         <Carte className="flex flex-col gap-3">
           <p className="text-sm text-[var(--muted)]">
-            Votre contrat reprend la grille, les durées, les règles d&apos;annulation et de règlement telles
-            qu&apos;elles s&apos;appliquent aujourd&apos;hui.
+            {contrat.signeLe && contrat.contresigneLe
+              ? "Votre contrat est signé des deux parties. L'exemplaire ci-dessous porte les deux signatures."
+              : contrat.signeLe
+                ? "Vous avez signé. Le document portera les deux signatures dès que X Detailing aura contresigné."
+                : contrat.contresigneLe
+                  ? "X Detailing a signé. Le contrat sera complet dès votre signature, ci-dessous."
+                  : "Votre contrat reprend la grille, les durées, les règles d'annulation et de règlement telles qu'elles s'appliquent aujourd'hui."}
           </p>
           <a
             href="/api/pro/contrat/pdf"

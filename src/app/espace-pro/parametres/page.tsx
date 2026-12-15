@@ -1,7 +1,8 @@
 import { contextePro, entrepriseDuContexte, sitesDeLEntreprise } from "@/lib/espacePro";
 import { aLaPermissionPro, LIBELLE_ROLE } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { Carte, Rubrique, Titre, Vide } from "@/components/pro/ui";
+import { Carte, Rubrique, Titre } from "@/components/pro/ui";
+import GestionSites from "@/components/pro/GestionSites";
 import FormulaireParametres from "./FormulaireParametres";
 
 /** Les réglages : sites, facturation, notifications, mot de passe. */
@@ -21,30 +22,26 @@ export default async function ParametresPro() {
         });
 
   const gereFacturation = ctx.role !== "DIRECTION" && aLaPermissionPro(ctx.role, "factures");
+  // En mode aperçu, la direction regarde sans toucher : les sites d'une
+  // société se modifient depuis sa fiche, pas en se glissant chez elle.
+  const gereSites = ctx.role !== "DIRECTION" && !ctx.lectureSeule && aLaPermissionPro(ctx.role, "sites");
 
   return (
     <div className="flex flex-col gap-6">
       <Titre titre="Paramètres" sousTitre={ctx.role === "DIRECTION" ? "Mode aperçu" : LIBELLE_ROLE[ctx.role]} />
 
-      <Rubrique titre="Sites d'intervention" aide="Pour en ajouter un, dites-le-nous : nous vérifions la zone">
-        {sites.length === 0 ? (
-          <Vide>Aucun site enregistré.</Vide>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {sites.map((site) => (
-              <Carte key={site.id} className="text-sm">
-                <p className="font-medium">{site.libelle ?? site.ville}</p>
-                <p className="text-[var(--muted)]">
-                  {site.adresse}
-                  {site.codePostal ? `, ${site.codePostal}` : ""} {site.ville}
-                </p>
-                {site.contactSurPlace && (
-                  <p className="mt-1 text-xs text-[var(--muted)]">Contact sur place : {site.contactSurPlace}</p>
-                )}
-              </Carte>
-            ))}
-          </div>
-        )}
+      <Rubrique
+        titre="Sites d'intervention"
+        aide="Agences, concessions, ateliers — chacun se réserve indépendamment"
+      >
+        <Carte>
+          <GestionSites sites={sites} base="/api/pro/sites" lectureSeule={!gereSites} />
+          {!gereSites && (
+            <p className="mt-3 text-xs text-[var(--muted)]">
+              Seul le responsable du compte peut ajouter ou modifier un site.
+            </p>
+          )}
+        </Carte>
       </Rubrique>
 
       <Rubrique titre="Société">

@@ -190,6 +190,10 @@ model Adresse {
   /// Sur un site professionnel : qui reçoit l'opérateur, et comment entrer.
   contactSurPlace String?
   instructions    String?
+  /// Un site retiré n'est pas effacé : des rendez-vous passés y renvoient,
+  /// et une facture doit pouvoir dire où la prestation a eu lieu. Il sort
+  /// des listes de réservation, il reste dans l'historique.
+  actif      Boolean      @default(true)
   createdAt DateTime      @default(now())
   rendezVous RendezVous[]
 
@@ -758,6 +762,12 @@ model Entreprise {
   emailFacturation String?
   telephone        String?
   statut           StatutEntreprise @default(EN_ATTENTE)
+  /// Société retirée de l'Espace Pro. Ses comptes ne se connectent plus et
+  /// elle sort de toutes les listes, mais ses rendez-vous, ses factures et
+  /// ses avoirs restent : une pièce comptable se conserve, elle ne
+  /// s'efface pas parce qu'un client s'en va.
+  archiveeLe       DateTime?
+  archiveePar      String?
   /// Espace de démonstration ou de prospect : jamais compté dans les totaux
   /// B2B, et retiré par la commande de nettoyage des données de démo.
   demo             Boolean          @default(false)
@@ -826,6 +836,21 @@ model Contrat {
   signeLe                  DateTime?
   signataire               String?
   signatureDataUrl         String?
+  /// Contresignature de X Detailing. Un contrat n'engage que signé des
+  /// deux côtés : tant qu'elle manque, le document porte la mention.
+  contresigneLe            DateTime?
+  contresignataire         String?
+  contresignatureDataUrl   String?
+  /// Durées des clauses de protection, en mois, et montant de la clause
+  /// pénale. Ce sont des paramètres parce qu'ils se négocient ; le texte
+  /// qu'ils produisent, lui, est figé ci-dessous.
+  confidentialiteMois      Int                 @default(24)
+  nonSollicitationMois     Int                 @default(12)
+  penaliteForfaitaire      Decimal?            @db.Decimal(10, 2)
+  /// Le texte intégral des clauses, figé à l'établissement du contrat.
+  /// Sans cela, une retouche du modèle réécrirait après coup un contrat
+  /// déjà signé — ce que le document imprimé contredirait.
+  clausesJuridiques        String?
   /// PDF signé déposé en stockage privé, quand la signature s'est faite
   /// hors de l'application.
   signatureChemin          String?

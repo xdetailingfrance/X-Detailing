@@ -116,10 +116,11 @@ export type PermissionPro =
   | "reserver" // poser, déplacer, annuler un rendez-vous
   | "factures" // factures, relevés, exports
   | "equipe" // inviter et retirer des collègues
+  | "sites" // ajouter, modifier, retirer un site d'intervention
   | "contrat"; // consulter le contrat et le signer
 
 export const PERMISSIONS_PRO: Record<RolePro, PermissionPro[]> = {
-  PRO_RESPONSABLE: ["planning", "reserver", "factures", "equipe", "contrat"],
+  PRO_RESPONSABLE: ["planning", "reserver", "factures", "equipe", "sites", "contrat"],
   PRO_UTILISATEUR: ["planning", "reserver"],
   // Le comptable lit les factures et n'atteint JAMAIS le planning : il n'a
   // pas à savoir où et quand les véhicules de la société sont lavés.
