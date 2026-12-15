@@ -55,8 +55,9 @@ export async function POST(request: Request) {
     "demande publique"
   );
   if (!resultat.ok) {
-    // Un SIRET déjà connu n'est pas une erreur à exposer : on remercie, la
-    // direction verra la demande en double.
+    // Un SIRET déjà actif n'est pas une erreur à exposer : on remercie, la
+    // direction verra la demande en double. Une société retirée, elle, n'est
+    // plus dans ce cas : sa fiche vient d'être rouverte juste au-dessus.
     return NextResponse.json({ ok: true, deja: true });
   }
 
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
     action: "DEMANDE_ESPACE_PRO",
     entite: "Entreprise",
     entiteId: resultat.valeur.id,
-    details: raisonSociale,
+    details: resultat.valeur.reouverte ? `${raisonSociale} — fiche rouverte` : raisonSociale,
   });
   await emailDemandeEspacePro({
     entrepriseId: resultat.valeur.id,
@@ -75,6 +76,7 @@ export async function POST(request: Request) {
     email,
     telephone,
     message: message || null,
+    retour: resultat.valeur.reouverte,
   });
   return NextResponse.json({ ok: true }, { status: 201 });
 }

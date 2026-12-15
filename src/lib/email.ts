@@ -950,10 +950,20 @@ export async function emailDemandeEspacePro(params: {
   email: string;
   telephone: string;
   message: string | null;
+  /** La société avait déjà été retirée : sa fiche a été rouverte. */
+  retour?: boolean;
 }) {
   if (!ENTREPRISE.email) return { envoye: false, erreur: "adresse de contact non configurée" };
   const corps = `
     <p>Un professionnel demande l'ouverture d'un Espace Pro.</p>
+    ${
+      params.retour
+        ? `<p style="margin-top:12px;padding:10px 14px;border-radius:10px;background:#fff6e5;color:#8a5a00">
+             Cette société avait déjà été retirée de l'Espace Pro. Sa fiche a été rouverte avec tout
+             son historique : ses anciens rendez-vous et ses anciennes factures lui sont toujours rattachés.
+           </p>`
+        : ""
+    }
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Société</td><td><strong>${params.raisonSociale}</strong></td></tr>
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">SIRET</td><td>${params.siret}</td></tr>
@@ -965,7 +975,7 @@ export async function emailDemandeEspacePro(params: {
 
   return envoyerEmail({
     destinataire: ENTREPRISE.email,
-    sujet: `Demande d'Espace Pro — ${params.raisonSociale}`,
+    sujet: `Demande d'Espace Pro — ${params.raisonSociale}${params.retour ? " (retour)" : ""}`,
     html: gabarit("Nouvelle demande professionnelle", corps, {
       libelle: "Ouvrir la fiche",
       href: `${origineSite()}/back-office/espaces-pro/${params.entrepriseId}`,

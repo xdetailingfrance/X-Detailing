@@ -148,14 +148,21 @@ export type Resultat<T> = { ok: true; valeur: T } | { ok: false; erreur: string 
 export async function creerEntreprise(
   donnees: DonneesEntreprise,
   acteur: string
-): Promise<Resultat<{ id: string }>> {
+): Promise<Resultat<{ id: string; reouverte: boolean }>> {
   const siret = normaliserSiret(donnees.siret);
   if (!siretValide(siret)) return { ok: false, erreur: "Le SIRET doit comporter 14 chiffres." };
   const raisonSociale = donnees.raisonSociale.trim();
   if (raisonSociale.length < 2) return { ok: false, erreur: "Indiquez la raison sociale." };
 
-  const existante = await db.entreprise.findUnique({ where: { siret }, select: { id: true } });
-  if (existante) return { ok: false, erreur: "Une société porte déjà ce SIRET." };
+  const existante = await db.entreprise.findUnique({
+    where: { siret },
+    select: { id: true, archiveeLe: true },
+  });
+  if (existante && !existante.archiveeLe) return { ok: false, erreur: "Une société porte déjà ce SIRET." };
+  // Une société retirée qui revient est la même personne morale. Lui créer
+  // une seconde fiche sous le même SIRET couperait son historique en deux ;
+  // on rouvre la sienne, et elle repart en attente de validation.
+  if (existante) return rouvrirEntreprise(existante.id, donnees, acteur);
 
   const entreprise = await db.$transaction(async (tx) => {
     const client = await tx.client.create({
@@ -190,7 +197,36 @@ export async function creerEntreprise(
       select: { id: true },
     });
   });
-  return { ok: true, valeur: entreprise };
+  return { ok: true, valeur: { id: entreprise.id, reouverte: false } };
+}
+
+/**
+ * Rouvre la fiche d'une société retirée qui redemande un espace.
+ *
+ * Tout ce qu'elle avait lui reste : ses rendez-vous, ses factures, ses
+ * contrats passés. Ce que la réouverture remet à zéro, c'est son statut —
+ * elle redevient une demande en attente, que la direction accepte ou non,
+ * exactement comme la première fois.
+ */
+async function rouvrirEntreprise(
+  entrepriseId: string,
+  donnees: DonneesEntreprise,
+  acteur: string
+): Promise<Resultat<{ id: string; reouverte: boolean }>> {
+  await db.entreprise.update({
+    where: { id: entrepriseId },
+    data: {
+      archiveeLe: null,
+      archiveePar: null,
+      statut: donnees.statut ?? "EN_ATTENTE",
+      raisonSociale: donnees.raisonSociale.trim(),
+      emailFacturation: donnees.emailFacturation?.trim() || undefined,
+      telephone: donnees.telephone?.trim() || undefined,
+      demande: donnees.demande?.trim() || null,
+      creePar: acteur,
+    },
+  });
+  return { ok: true, valeur: { id: entrepriseId, reouverte: true } };
 }
 
 /** Ajoute un site d'intervention à une société. */
@@ -584,6 +620,46 @@ export async function archiverEntreprise(
   });
 }
 
+/**
+ * Efface une société, pour de bon.
+ *
+ * C'est la seule opération de ce fichier qui ne laisse rien derrière elle,
+ * et elle n'est donc permise que lorsqu'il n'y a rien à conserver : pas un
+ * rendez-vous, pas une facture. Dès qu'une pièce comptable existe, la base
+ * refuserait elle-même l'effacement — autant le dire avant, et proposer le
+ * retrait, qui garde l'historique et ne coupe que les accès.
+ */
+export async function supprimerEntreprise(
+  entrepriseId: string
+): Promise<Resultat<{ raisonSociale: string; siret: string }>> {
+  const entreprise = await db.entreprise.findUnique({
+    where: { id: entrepriseId },
+    select: { clientId: true, raisonSociale: true, siret: true },
+  });
+  if (!entreprise) return { ok: false, erreur: "Société inconnue." };
+
+  const rendezVous = await db.rendezVous.count({ where: { entrepriseId } });
+  if (rendezVous > 0) {
+    const factures = await db.rendezVous.count({
+      where: { entrepriseId, numeroFacture: { not: null } },
+    });
+    const detail = factures > 0 ? `, dont ${factures} facturé${factures > 1 ? "s" : ""}` : "";
+    return {
+      ok: false,
+      erreur:
+        `Cette société porte ${rendezVous} rendez-vous${detail}. Ces pièces se conservent : ` +
+        "retirez-la plutôt, ses accès tombent et son historique reste.",
+    };
+  }
+
+  // Effacer la fiche client suffit : la société, ses contrats, ses
+  // invitations, ses comptes, ses sites et ses véhicules la suivent par
+  // cascade. Le journal d'audit ne référence rien de tout cela — il reste,
+  // et c'est la seule trace que l'effacement ne doit pas emporter.
+  await db.client.delete({ where: { id: entreprise.clientId } });
+  return { ok: true, valeur: { raisonSociale: entreprise.raisonSociale, siret: entreprise.siret } };
+}
+
 /** Ce qu'une suppression emporterait, pour le dire avant de la faire. */
 export async function porteeDuRetrait(entrepriseId: string) {
   const [rendezVous, factures, comptes, vehicules] = await Promise.all([
@@ -620,8 +696,16 @@ export async function creerInvitation(
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(adresse)) return { ok: false, erreur: "Adresse e-mail invalide." };
   if (!role.startsWith("PRO_")) return { ok: false, erreur: "Rôle professionnel attendu." };
 
-  const deja = await db.utilisateur.findUnique({ where: { email: adresse }, select: { id: true } });
-  if (deja) return { ok: false, erreur: "Un compte existe déjà avec cette adresse." };
+  const deja = await db.utilisateur.findUnique({
+    where: { email: adresse },
+    select: { id: true, actif: true, entrepriseId: true },
+  });
+  // Un compte endormi de cette même société n'est pas un obstacle : c'est
+  // précisément ce que l'invitation vient réveiller quand la société
+  // revient après un retrait. Tout autre compte, lui, bloque.
+  if (deja && !(deja.entrepriseId === entrepriseId && !deja.actif)) {
+    return { ok: false, erreur: "Un compte existe déjà avec cette adresse." };
+  }
 
   const jeton = randomBytes(32).toString("base64url");
   const expireLe = new Date(Date.now() + DUREE_INVITATION_JOURS * 86400000);
@@ -666,6 +750,23 @@ export async function accepterInvitation(
         data: { utiliseeLe: new Date() },
       });
       if (consommee.count === 0) throw new Error("Cette invitation a déjà été utilisée.");
+      const existant = await tx.utilisateur.findUnique({
+        where: { email: invitation.email },
+        select: { id: true, entrepriseId: true },
+      });
+      if (existant && existant.entrepriseId !== invitation.entrepriseId) {
+        throw new Error("Cette adresse est déjà utilisée par un autre compte.");
+      }
+      if (existant) {
+        // Le compte dormait depuis le retrait de la société. L'invitation
+        // le réveille avec un mot de passe neuf, plutôt que d'échouer sur
+        // une adresse que son propre ancien compte occupe encore.
+        return tx.utilisateur.update({
+          where: { id: existant.id },
+          data: { passwordHash: hash, role: invitation.role, nom: nom.trim() || undefined, actif: true },
+          select: { id: true, email: true, role: true, entrepriseId: true },
+        });
+      }
       return tx.utilisateur.create({
         data: {
           email: invitation.email,

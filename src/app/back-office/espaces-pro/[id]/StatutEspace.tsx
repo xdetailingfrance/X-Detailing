@@ -10,9 +10,10 @@ import { LIBELLE_STATUT_ENTREPRISE, type StatutEntreprise } from "@/lib/pro";
  * L'activation prévient la société par e-mail : sans message, elle
  * attendrait sans savoir que son accès est ouvert. Une suspension laisse
  * les factures visibles et ferme seulement la réservation — elle se
- * défait. Le retrait, lui, révoque les accès pour de bon ; c'est pourquoi
- * il annonce d'abord ce qu'il conserve, et fait écrire le nom de la
- * société avant d'agir.
+ * défait. Le retrait révoque les accès et garde les pièces comptables ;
+ * l'effacement ne garde rien, et n'est donc proposé que lorsqu'il n'y a
+ * rien à garder. Les deux annoncent leur portée avant d'agir, et font
+ * écrire le nom de la société.
  */
 export default function StatutEspace({
   id,
@@ -31,15 +32,19 @@ export default function StatutEspace({
   const [retraitOuvert, setRetraitOuvert] = useState(false);
   const [confirmation, setConfirmation] = useState("");
 
-  async function retirer() {
+  // Rien à conserver : l'effacement est alors une vraie option, et le
+  // SIRET redevient libre pour une nouvelle demande.
+  const rienAConserver = porte.rendezVous === 0;
+
+  async function retirer(definitif: boolean) {
     if (occupe || confirmation.trim().toLowerCase() !== raisonSociale.trim().toLowerCase()) return;
     setOccupe(true);
     setMessage(null);
-    const reponse = await fetch(`/api/entreprises/${id}`, { method: "DELETE" });
+    const reponse = await fetch(`/api/entreprises/${id}${definitif ? "?definitif=1" : ""}`, { method: "DELETE" });
     setOccupe(false);
     if (!reponse.ok) {
       const donnees = await reponse.json().catch(() => null);
-      setMessage(donnees?.error ?? "Retrait impossible.");
+      setMessage(donnees?.error ?? "Opération impossible.");
       return;
     }
     router.push("/back-office/espaces-pro");
@@ -105,7 +110,18 @@ export default function StatutEspace({
               {porte.vehicules} véhicule{porte.vehicules > 1 ? "s" : ""} conservé{porte.vehicules > 1 ? "s" : ""} dans
               l&apos;historique.
             </li>
+            <li>
+              Si elle redemande un espace, sa fiche se rouvrira avec tout son historique — vous n&apos;aurez qu&apos;à
+              l&apos;accepter de nouveau.
+            </li>
           </ul>
+          {rienAConserver && (
+            <p className="rounded-lg border border-[var(--border)] p-2 text-xs text-[var(--muted)]">
+              Cette société n&apos;a aucun rendez-vous et aucune facture : vous pouvez aussi{" "}
+              <strong className="text-[var(--texte)]">effacer sa fiche</strong>. Rien n&apos;en restera, pas même
+              dans les sociétés retirées, et son SIRET redeviendra libre.
+            </p>
+          )}
           <label className="flex flex-col gap-1 text-xs">
             Écrivez « {raisonSociale} » pour confirmer
             <input
@@ -118,12 +134,22 @@ export default function StatutEspace({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={retirer}
+              onClick={() => retirer(false)}
               disabled={occupe || confirmation.trim().toLowerCase() !== raisonSociale.trim().toLowerCase()}
               className="bo-bouton border-[var(--danger)]/40 text-[var(--danger)] disabled:opacity-40"
             >
-              {occupe ? "Retrait…" : "Retirer définitivement"}
+              {occupe ? "En cours…" : "Retirer"}
             </button>
+            {rienAConserver && (
+              <button
+                type="button"
+                onClick={() => retirer(true)}
+                disabled={occupe || confirmation.trim().toLowerCase() !== raisonSociale.trim().toLowerCase()}
+                className="bo-bouton border-[var(--danger)]/40 bg-[var(--danger)]/10 text-[var(--danger)] disabled:opacity-40"
+              >
+                {occupe ? "En cours…" : "Effacer la fiche"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

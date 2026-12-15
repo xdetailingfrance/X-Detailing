@@ -10,6 +10,7 @@
  */
 import { before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { table } from "@/lib/connexion";
 import { db } from "@/lib/db";
 import { dateParis, decalerJour, jourParis, jourSemaineParis } from "@/lib/heure";
@@ -29,9 +30,13 @@ import { calculerPrixPro, corrigerMontantPro, creerReservationPro } from "@/lib/
 import { creerRendezVous, trouverRendezVous } from "@/lib/rendezVous";
 import { creneauxDisponibles } from "@/lib/disponibilites";
 import {
+  accepterInvitation,
   archiverEntreprise,
   contresignerContrat,
   creerEntreprise,
+  creerInvitation,
+  listerEntreprises,
+  supprimerEntreprise,
   creerVersionContrat,
   enregistrerPaiement,
   modifierSite,
@@ -876,4 +881,176 @@ test("la contresignature n'achève le contrat que si le client a signé", async 
   assert.equal((await contresignerContrat(contrat.id, "Quelqu'un", "pas-une-image")).ok, false);
   // Ni un signataire anonyme.
   assert.equal((await contresignerContrat(contrat.id, "X", signature)).ok, false);
+});
+
+/*
+ * L'effacement, et le retour d'une société partie.
+ */
+
+test("une société sans aucune trace s'efface vraiment", async () => {
+  const a = await societe("Hotel Efface", "88888888800099", 90);
+  const avant = await db.entreprise.findUniqueOrThrow({ where: { id: a.entrepriseId } });
+
+  const efface = await supprimerEntreprise(a.entrepriseId);
+  assert.equal(efface.ok, true);
+  assert.equal(efface.ok && efface.valeur.siret, "88888888800099");
+
+  // Plus rien : ni la société, ni sa fiche client, ni ce qui en dépendait.
+  assert.equal(await db.entreprise.count({ where: { id: a.entrepriseId } }), 0);
+  assert.equal(await db.client.count({ where: { id: avant.clientId } }), 0);
+  assert.equal(await db.contrat.count({ where: { entrepriseId: a.entrepriseId } }), 0);
+  assert.equal(await db.utilisateur.count({ where: { entrepriseId: a.entrepriseId } }), 0);
+  assert.equal(await db.adresse.count({ where: { clientId: avant.clientId } }), 0);
+
+  // Le SIRET est libre : la société peut revenir de zéro.
+  const retour = await creerEntreprise(
+    { siret: "88888888800099", raisonSociale: "Hotel Efface", statut: "EN_ATTENTE" },
+    "tests"
+  );
+  assert.equal(retour.ok, true);
+  assert.equal(retour.ok && retour.valeur.reouverte, false);
+});
+
+test("une société qui porte des pièces comptables refuse l'effacement", async () => {
+  const a = await societe("India Pieces", "99999999900099", 90);
+  const site = await db.adresse.findFirstOrThrow({
+    where: { client: { entreprise: { id: a.entrepriseId } } },
+  });
+  const contrat = await contratApplicable(a.entrepriseId);
+  const entreprise = await entrepriseDuContexte(a.ctx);
+  assert.ok(contrat && entreprise);
+  const pose = await creerReservationPro(a.ctx, entreprise, contrat, {
+    jour: jourOuvre(),
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "CC-333-CC",
+    modele: "Partner",
+    siteId: site.id,
+  });
+  assert.equal(pose.ok, true);
+
+  const efface = await supprimerEntreprise(a.entrepriseId);
+  assert.equal(efface.ok, false);
+  // Le refus dit quoi faire à la place.
+  assert.match(efface.ok ? "" : efface.erreur, /retirez-la plutôt/i);
+
+  // Et rien n'a bougé.
+  assert.equal(await db.entreprise.count({ where: { id: a.entrepriseId } }), 1);
+  assert.equal(await db.rendezVous.count({ where: { entrepriseId: a.entrepriseId } }), 1);
+});
+
+test("une société retirée qui redemande un espace retrouve sa fiche", async () => {
+  const a = await societe("Juliett Retour", "10101010100099", 90);
+  const site = await db.adresse.findFirstOrThrow({
+    where: { client: { entreprise: { id: a.entrepriseId } } },
+  });
+  const contrat = await contratApplicable(a.entrepriseId);
+  const entreprise = await entrepriseDuContexte(a.ctx);
+  assert.ok(contrat && entreprise);
+  const pose = await creerReservationPro(a.ctx, entreprise, contrat, {
+    jour: jourOuvre(),
+    heure: MATIN,
+    packId: a.packId,
+    categorie: "BERLINE",
+    plaque: "DD-444-DD",
+    modele: "Trafic",
+    siteId: site.id,
+  });
+  assert.equal(pose.ok, true);
+  const rdvId = pose.ok ? pose.valeur.id : "";
+  await db.rendezVous.update({ where: { id: rdvId }, data: { numeroFacture: "PRO-TEST-0009" } });
+
+  assert.equal((await archiverEntreprise(a.entrepriseId, "tests")).ok, true);
+
+  // Elle revient par le formulaire public, avec le même SIRET.
+  const retour = await creerEntreprise(
+    {
+      siret: "10101010100099",
+      raisonSociale: "Juliett Retour",
+      emailFacturation: "nouveau@juliett.test",
+      demande: "On aimerait reprendre",
+      statut: "EN_ATTENTE",
+    },
+    "demande publique"
+  );
+  assert.equal(retour.ok, true);
+  // Pas une seconde fiche : la sienne.
+  assert.equal(retour.ok && retour.valeur.id, a.entrepriseId);
+  assert.equal(retour.ok && retour.valeur.reouverte, true);
+  assert.equal(await db.entreprise.count({ where: { siret: "10101010100099" } }), 1);
+
+  const relue = await db.entreprise.findUniqueOrThrow({ where: { id: a.entrepriseId } });
+  assert.equal(relue.archiveeLe, null);
+  assert.equal(relue.statut, "EN_ATTENTE");
+  assert.equal(relue.emailFacturation, "nouveau@juliett.test");
+  assert.equal(relue.demande, "On aimerait reprendre");
+
+  // Son historique lui est toujours rattaché.
+  const facture = await db.rendezVous.findUniqueOrThrow({ where: { id: rdvId } });
+  assert.equal(facture.numeroFacture, "PRO-TEST-0009");
+  assert.equal(facture.entrepriseId, a.entrepriseId);
+
+  // Et elle réapparaît dans la liste courante, plus dans les retirées.
+  assert.equal((await listerEntreprises({ archivees: true })).length, 0);
+  assert.equal((await listerEntreprises()).some((e) => e.id === a.entrepriseId), true);
+});
+
+test("une invitation réveille le compte dormant au lieu de buter sur son adresse", async () => {
+  const a = await societe("Kilo Compte", "12121212100099", 90);
+  const compte = await db.utilisateur.findFirstOrThrow({ where: { entrepriseId: a.entrepriseId } });
+
+  assert.equal((await archiverEntreprise(a.entrepriseId, "tests")).ok, true);
+  assert.equal((await db.utilisateur.findUniqueOrThrow({ where: { id: compte.id } })).actif, false);
+
+  // La société revient et la direction la réaccepte : l'invitation part sur
+  // la même adresse que le compte endormi.
+  await creerEntreprise(
+    { siret: "12121212100099", raisonSociale: "Kilo Compte", statut: "EN_ATTENTE" },
+    "demande publique"
+  );
+  const invitation = await creerInvitation(a.entrepriseId, compte.email, "PRO_RESPONSABLE", "tests");
+  assert.equal(invitation.ok, true);
+  if (!invitation.ok) return;
+
+  const accepte = await accepterInvitation(invitation.valeur.jeton, "motdepasselong", "Sandra");
+  assert.equal(accepte.ok, true);
+  assert.equal(accepte.ok && accepte.valeur.id, compte.id);
+
+  const relu = await db.utilisateur.findUniqueOrThrow({ where: { id: compte.id } });
+  assert.equal(relu.actif, true);
+  assert.notEqual(relu.passwordHash, compte.passwordHash);
+  assert.equal(await db.utilisateur.count({ where: { email: compte.email } }), 1);
+});
+
+test("une invitation ne prend pas l'adresse d'une autre société", async () => {
+  const a = await societe("Lima Une", "13131313100099", 90);
+  const b = await societe("Mike Deux", "14141414100099", 120);
+  const compteDeB = await db.utilisateur.findFirstOrThrow({ where: { entrepriseId: b.entrepriseId } });
+
+  // Première barrière : l'invitation ne part même pas.
+  const invitation = await creerInvitation(a.entrepriseId, compteDeB.email, "PRO_RESPONSABLE", "tests");
+  assert.equal(invitation.ok, false);
+
+  // Seconde barrière, si une invitation existait malgré tout : l'acceptation
+  // refuse de déplacer un compte d'une société vers une autre.
+  const jeton = "jeton-de-test-forge";
+  await db.invitation.create({
+    data: {
+      entrepriseId: a.entrepriseId,
+      email: compteDeB.email,
+      role: "PRO_RESPONSABLE",
+      jetonHash: createHash("sha256").update(jeton).digest("hex"),
+      expireLe: new Date(Date.now() + 86400000),
+      envoyeePar: "tests",
+    },
+  });
+  const accepte = await accepterInvitation(jeton, "motdepasselong", "Pirate");
+  assert.equal(accepte.ok, false);
+
+  // Le compte du voisin n'a changé ni de société ni de mot de passe.
+  const relu = await db.utilisateur.findUniqueOrThrow({ where: { id: compteDeB.id } });
+  assert.equal(relu.entrepriseId, b.entrepriseId);
+  assert.equal(relu.passwordHash, compteDeB.passwordHash);
+  assert.equal(relu.actif, true);
 });
