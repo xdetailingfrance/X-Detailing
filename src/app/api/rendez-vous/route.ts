@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Votre rôle ne fixe pas les tarifs." }, { status: 403 });
     }
     if (!Number.isFinite(prixNegocie) || prixNegocie < 0) {
-      return NextResponse.json({ error: "prix négocié invalide" }, { status: 400 });
+      return NextResponse.json({ error: "prix invalide" }, { status: 400 });
     }
   }
 

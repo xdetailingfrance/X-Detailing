@@ -59,8 +59,8 @@ export default function NouveauRdvForm({
   // Acompte : la règle est 10 %, mais un professionnel ou un client fidèle
   // peut en être dispensé, et un montant négocié doit pouvoir être saisi.
   const [remise, setRemise] = useState("");
-  // Prix convenu au téléphone. Vide : c'est la grille qui chiffre. Rempli :
-  // c'est lui, et la remise en pourcentage n'a plus lieu d'être.
+  // Le prix qu'on annonce au client. Vide : c'est la grille qui chiffre.
+  // Rempli : c'est lui, et la remise en pourcentage n'a plus lieu d'être.
   const [prixNegocie, setPrixNegocie] = useState("");
   const [modeAcompte, setModeAcompte] = useState<"standard" | "libre" | "aucun">("standard");
   const [acompteLibre, setAcompteLibre] = useState("");
@@ -115,9 +115,9 @@ export default function NouveauRdvForm({
    const remisePourcent = Math.min(100, Math.max(0, Number(remise.replace(",", ".")) || 0));
    const sousTotal = tarif ? Number(tarif.prix) + prixOptions : null;
    const remiseMontant = sousTotal != null ? Math.round(sousTotal * remisePourcent) / 100 : 0;
-   // Un prix annoncé au client remplace le chiffrage : « je vous fais 180 »
-   // n'est pas un pourcentage, et le faire entrer de force dans une remise
-   // obligerait à chercher le taux qui tombe juste.
+   // Un prix annoncé au client remplace le chiffrage : 160, 162, ce qu'on
+   // veut. Le faire entrer de force dans une remise en pour-cent obligerait
+   // à chercher le taux qui tombe juste.
    const negocie = prixNegocie.trim() === "" ? null : Math.max(0, Number(prixNegocie.replace(",", ".")) || 0);
    const prixTotal =
      negocie != null
@@ -443,22 +443,22 @@ export default function NouveauRdvForm({
         </label>
 
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-[var(--muted)]">Prix négocié</span>
+          <span className="text-[var(--muted)]">Prix</span>
           <span className="flex items-center gap-2">
             <input
               value={prixNegocie}
               onChange={(e) => setPrixNegocie(e.target.value)}
               inputMode="decimal"
               placeholder={sousTotal != null ? String(sousTotal) : "—"}
-              aria-label="Prix total négocié en euros"
+              aria-label="Prix total en euros"
               className="w-28 rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm"
             />
             <span className="text-[var(--muted)]">€ au total</span>
           </span>
           <span className="text-xs text-[var(--muted)]">
             {negocie != null
-              ? "C'est ce prix qui sera facturé, quelle que soit la grille."
-              : "Laissez vide pour appliquer la grille. Rempli, ce montant remplace le tarif et la remise."}
+              ? "C'est ce prix qui sera facturé."
+              : "Laissez vide pour appliquer la grille."}
           </span>
           {negocieTropBas && (
             <span className="text-xs text-[var(--danger)]">
@@ -516,14 +516,6 @@ export default function NouveauRdvForm({
             {remiseMontant > 0 && (
               <span className="text-[var(--muted)]">
                 Prestations : {euros(sousTotal!)} · remise {remisePourcent} % : − {euros(remiseMontant)}
-              </span>
-            )}
-            {/* Les deux montants, jamais leur différence : « + 31 € » se lit
-                comme un supplément par-dessus l'épaule, et un prix convenu
-                n'est pas un supplément. */}
-            {negocie != null && sousTotal != null && (
-              <span className="text-[var(--muted)]">
-                Grille : {euros(sousTotal)} · convenu : {euros(negocie)}
               </span>
             )}
             <span>

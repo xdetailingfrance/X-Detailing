@@ -1771,7 +1771,7 @@ test("un prix négocié remplace la grille, au-dessus comme en dessous", async (
   // Et la trace dit d'où l'on partait.
   assert.match(
     dessus.ok ? JSON.stringify(dessus.valeur.historique) : "",
-    /Prix négocié à 180.00 €/
+    /Prix fixé à 180.00 €/
   );
 
   const dessous = await creerRendezVous({

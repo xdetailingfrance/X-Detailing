@@ -167,12 +167,12 @@ export async function creerRendezVous(
       100;
     if (donnees.prixNegocie != null) {
       if (!Number.isFinite(donnees.prixNegocie) || donnees.prixNegocie < 0) {
-        return { ok: false, erreur: "Prix négocié invalide." };
+        return { ok: false, erreur: "Prix invalide." };
       }
       if (donnees.prixNegocie < plancherNegocie) {
         return {
           ok: false,
-          erreur: `Le prix négocié doit couvrir au moins les options et le déplacement, soit ${plancherNegocie.toFixed(2)} €.`,
+          erreur: `Le prix doit couvrir au moins les options et le déplacement, soit ${plancherNegocie.toFixed(2)} €.`,
         };
       }
     }
@@ -213,9 +213,7 @@ export async function creerRendezVous(
         photosApres: photosInitiales(),
         historique: premierEvenement(
           donnees.prixNegocie != null
-            ? `${donnees.libelle ?? "Rendez-vous créé."} Prix négocié à ${prixTotal.toFixed(2)} € (grille : ${(
-                prix.valeur.prixPlein + fraisDeplacement
-              ).toFixed(2)} €).`
+            ? `${donnees.libelle ?? "Rendez-vous créé."} Prix fixé à ${prixTotal.toFixed(2)} €.`
             : donnees.libelle ?? "Rendez-vous créé."
         ),
         options: { create: prix.valeur.lignes },
