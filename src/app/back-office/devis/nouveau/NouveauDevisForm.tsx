@@ -18,22 +18,61 @@ type Option = {
 
 const CATEGORIES = ["CITADINE", "BERLINE", "SUV", "MONOSPACE", "UTILITAIRE"];
 
-export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; options: Option[] }) {
+/** Le devis qu'on reprend, quand on ne part pas d'une page blanche. */
+export type DevisAReprendre = {
+  id: string;
+  typeClient: "PARTICULIER" | "PRO";
+  nomClient: string;
+  telephoneClient: string;
+  emailClient: string | null;
+  raisonSociale: string | null;
+  adresse: string;
+  ville: string;
+  codePostal: string | null;
+  vehiculeDescription: string;
+  categorieVehicule: string;
+  packId: string;
+  optionIds: string[];
+  remisePourcent: number;
+  fraisDeplacement: number;
+  avecAcompte: boolean;
+  numeroDevis: string | null;
+  statut: string;
+};
+
+/**
+ * Un seul formulaire pour écrire un devis et pour le reprendre.
+ *
+ * Les deux gestes sont le même : choisir une prestation, un véhicule, une
+ * adresse, une remise. Les dupliquer ferait diverger les deux écrans à la
+ * première retouche, et c'est le chiffrage qui divergerait.
+ */
+export default function NouveauDevisForm({
+  packs,
+  options,
+  devis,
+}: {
+  packs: Pack[];
+  options: Option[];
+  devis?: DevisAReprendre;
+}) {
   const router = useRouter();
-  const [typeClient, setTypeClient] = useState<"PARTICULIER" | "PRO">("PARTICULIER");
-  const [packId, setPackId] = useState(packs[0]?.id ?? "");
-  const [categorie, setCategorie] = useState("BERLINE");
-  const [optionIds, setOptionIds] = useState<string[]>([]);
+  const [typeClient, setTypeClient] = useState<"PARTICULIER" | "PRO">(devis?.typeClient ?? "PARTICULIER");
+  const [packId, setPackId] = useState(devis?.packId ?? packs[0]?.id ?? "");
+  const [categorie, setCategorie] = useState(devis?.categorieVehicule ?? "BERLINE");
+  const [optionIds, setOptionIds] = useState<string[]>(devis?.optionIds ?? []);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [echecEnvoi, setEchecEnvoi] = useState<{ id: string; erreur: string } | null>(null);
-  const [remise, setRemise] = useState(0);
-  const [avecAcompte, setAvecAcompte] = useState(true);
+  const [remise, setRemise] = useState(devis?.remisePourcent ?? 0);
+  const [avecAcompte, setAvecAcompte] = useState(devis?.avecAcompte ?? true);
   const [creneau, setCreneau] = useState<Creneau>(null);
-  const [envoyer, setEnvoyer] = useState(true);
+  // À la reprise, on n'envoie pas d'office : la correction peut être
+  // interne, et le client n'a pas à recevoir chaque version.
+  const [envoyer, setEnvoyer] = useState(!devis);
   const [route, setRoute] = useState<
     { distanceKm: number; frais: number | null; horsBareme: boolean; distanceMaxKm?: number; depuis?: string } | null
-  >(null);
+  >(devis ? { distanceKm: 0, frais: devis.fraisDeplacement, horsBareme: false } : null);
   const [routeEnCours, setRouteEnCours] = useState(false);
   const [routeErreur, setRouteErreur] = useState<string | null>(null);
 
@@ -98,8 +137,8 @@ export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; op
          envoyer,
        };
 
-       const res = await fetch("/api/devis", {
-         method: "POST",
+       const res = await fetch(devis ? `/api/devis/${devis.id}` : "/api/devis", {
+         method: devis ? "PATCH" : "POST",
          headers: { "Content-Type": "application/json" },
          body: JSON.stringify(body),
        });
@@ -107,21 +146,22 @@ export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; op
        setEnCours(false);
        if (!res.ok) {
          const data = await res.json().catch(() => ({}));
-         setErreur(data.error ?? "Erreur lors de la création du devis");
+         setErreur(data.error ?? (devis ? "Erreur lors de la modification du devis" : "Erreur lors de la création du devis"));
          // Le créneau retenu vient d'être pris : on le retire pour que le
          // commercial en choisisse un autre au lieu de renvoyer le même.
          if (res.status === 409) setCreneau(null);
          return;
        }
 
-       const devis = await res.json();
+       const resultat = await res.json();
        // Un e-mail en échec ne doit pas disparaître derrière une redirection :
        // la direction croirait le prospect joignable alors qu'il n'a rien reçu.
-       if (devis.envoi && devis.envoi.envoye === false) {
-         setEchecEnvoi({ id: devis.id, erreur: devis.envoi.erreur ?? "raison non précisée" });
+       if (resultat.envoi && resultat.envoi.envoye === false) {
+         setEchecEnvoi({ id: resultat.id, erreur: resultat.envoi.erreur ?? "raison non précisée" });
          return;
        }
-       router.push(`/back-office/devis/${devis.id}`);
+       router.push(`/back-office/devis/${resultat.id}`);
+       router.refresh();
    }
 
   return (
@@ -148,38 +188,38 @@ export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; op
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-[var(--muted)]">Prénom et nom</span>
-          <input name="nomClient" required placeholder="Camille Durand" className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
+          <input name="nomClient" required defaultValue={devis?.nomClient ?? ""} placeholder="Camille Durand" className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-[var(--muted)]">Téléphone</span>
-          <input name="telephoneClient" required className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
+          <input name="telephoneClient" required defaultValue={devis?.telephoneClient ?? ""} className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
         </label>
       </div>
 
       {typeClient === "PRO" && (
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-[var(--muted)]">Raison sociale</span>
-          <input name="raisonSociale" className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
+          <input name="raisonSociale" defaultValue={devis?.raisonSociale ?? ""} className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
           </label>
         )}
 
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-[var(--muted)]">E-mail{envoyer ? "" : " (optionnel)"}</span>
-        <input name="emailClient" type="email" required={envoyer} className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
+        <input name="emailClient" type="email" defaultValue={devis?.emailClient ?? ""} required={envoyer} className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
       </label>
 
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <label className="flex flex-col gap-1 text-sm sm:col-span-2">
           <span className="text-[var(--muted)]">Adresse</span>
-          <input name="adresse" required className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
+          <input name="adresse" required defaultValue={devis?.adresse ?? ""} className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-[var(--muted)]">Code postal</span>
-          <input name="codePostal" inputMode="numeric" placeholder="33000" className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
+          <input name="codePostal" inputMode="numeric" defaultValue={devis?.codePostal ?? ""} placeholder="33000" className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-[var(--muted)]">Ville</span>
-          <input name="ville" required className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
+          <input name="ville" required defaultValue={devis?.ville ?? ""} className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
         </label>
       </div>
 
@@ -218,7 +258,7 @@ export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; op
 
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-[var(--muted)]">Véhicule (marque, modèle)</span>
-        <input name="vehiculeDescription" className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
+        <input name="vehiculeDescription" defaultValue={devis?.vehiculeDescription ?? ""} className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
       </label>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -347,12 +387,25 @@ export default function NouveauDevisForm({ packs, options }: { packs: Pack[]; op
           </div>
         )}
 
+      {devis && devis.numeroDevis && (
+        <p className="rounded-md border border-[var(--border)] px-3 py-2 text-xs text-[var(--muted)]">
+          Le devis {devis.numeroDevis} a déjà été envoyé. Il garde son numéro et son lien : le client qui
+          l&apos;a reçu verra la version corrigée en le rouvrant.
+          {devis.statut === "ACCEPTE" && (
+            <>
+              {" "}
+              Son acceptation deviendra caduque — il devra se prononcer de nouveau.
+            </>
+          )}
+        </p>
+      )}
+
       <button
         type="submit"
         disabled={enCours || !tarif}
         className="self-start rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium hover:bg-[var(--accent-2)] transition disabled:opacity-50"
       >
-        {enCours ? "Création…" : "Créer le devis"}
+        {enCours ? (devis ? "Enregistrement…" : "Création…") : devis ? "Enregistrer les modifications" : "Créer le devis"}
       </button>
     </form>
   );

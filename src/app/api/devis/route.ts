@@ -56,7 +56,18 @@ export async function POST(request: Request) {
   const dateHeureSouhaitee = creneau.dateHeure;
 
   const arrondi = (v: number) => Math.round(v * 100) / 100;
-  const base = prix.valeur.prixTotal;
+  /*
+   * Le devis part du tarif plein, jamais du prix promotionnel.
+   *
+   * Une promotion est un argument de vitrine : elle s'applique seule, sur
+   * le site, à qui réserve sans négocier. Un devis est l'inverse — une
+   * offre écrite, où la direction consent la remise qu'elle veut et la
+   * signe. Laisser la promotion y descendre ajoutait une seconde remise
+   * que personne n'avait décidée, invisible dans le formulaire, qui
+   * affiche lui aussi le tarif plein : le devis émis était alors moins
+   * cher que celui qu'on croyait écrire.
+   */
+  const base = prix.valeur.prixPlein;
   const prixTotal = arrondi(base * (1 - remisePourcent / 100) + fraisDeplacement);
   const acompte = avecAcompte ? arrondi(prixTotal * 0.1) : 0;
 

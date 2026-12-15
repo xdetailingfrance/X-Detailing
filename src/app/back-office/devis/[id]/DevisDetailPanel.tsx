@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { StatutDevis } from "@/lib/types";
 import { formatParis } from "@/lib/heure";
@@ -61,6 +62,25 @@ export default function DevisDetailPanel({
   // serveur — rien ne l'avait réservé entre-temps.
   const [dateHeure, setDateHeure] = useState(creneauSouhaite ?? "");
   const [envoi, setEnvoi] = useState<{ envoye: boolean; erreur?: string } | null>(null);
+  const [suppressionOuverte, setSuppressionOuverte] = useState(false);
+
+  // Tant que rien n'est encaissé, le devis reste une proposition : on peut
+  // la corriger ou l'abandonner. Après, c'est un engagement.
+  const fige = etatStatut === "ACOMPTE_PAYE" || etatStatut === "RDV_CREE";
+
+  async function supprimer() {
+    setEnCours(true);
+    setErreur(null);
+    const res = await fetch(`/api/devis/${devisId}`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setEnCours(false);
+      setErreur(data.error ?? "Suppression impossible.");
+      return;
+    }
+    router.push("/back-office/devis");
+    router.refresh();
+  }
 
    async function envoyer() {
      setEnCours(true);
@@ -162,6 +182,14 @@ export default function DevisDetailPanel({
               {enCours ? "Envoi…" : "Renvoyer l'e-mail"}
             </button>
           )}
+          {!fige && (
+            <Link
+              href={`/back-office/devis/${devisId}/modifier`}
+              className="rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium transition hover:bg-[var(--surface-2)]"
+            >
+              Modifier
+            </Link>
+          )}
           {!emailClient && (
             <span className="text-sm text-[var(--muted)]">
               Aucune adresse e-mail sur ce devis : seul le lien peut être transmis.
@@ -204,6 +232,39 @@ export default function DevisDetailPanel({
           Ouvrir le rendez-vous créé →
         </a>
       )}
+
+        {!fige &&
+          (suppressionOuverte ? (
+            <div className="flex flex-col gap-3 rounded-lg border border-[var(--danger)]/40 p-3">
+              <p className="text-sm font-medium text-[var(--danger)]">Supprimer ce devis</p>
+              <p className="text-xs text-[var(--muted)]">
+                Le devis disparaît, et son lien cesse de fonctionner pour {nomClient}. Son numéro, lui, reste
+                consommé : la séquence des devis ne se rebouche pas, pas plus que celle des factures.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={supprimer}
+                  disabled={enCours}
+                  className="rounded-md border border-[var(--danger)]/40 px-4 py-2 text-sm font-medium text-[var(--danger)] transition hover:bg-[var(--danger)]/10 disabled:opacity-50"
+                >
+                  {enCours ? "Suppression…" : "Supprimer définitivement"}
+                </button>
+                <button
+                  onClick={() => setSuppressionOuverte(false)}
+                  className="rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium transition hover:bg-[var(--surface-2)]"
+                >
+                  Annuler
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => setSuppressionOuverte(true)}
+              className="self-start text-xs text-[var(--muted)] underline underline-offset-4 transition-colors hover:text-[var(--danger)]"
+            >
+              Supprimer ce devis
+            </button>
+          ))}
 
         <div>
           <h2 className="text-sm font-medium mb-2">Historique</h2>
