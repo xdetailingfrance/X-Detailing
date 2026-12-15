@@ -1,81 +1,77 @@
-"use client";
-
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import type { Metadata } from "next";
 import LogoMarque from "@/components/accueil/LogoMarque";
+import FormulaireConnexion from "./FormulaireConnexion";
+
+/*
+ * La porte d'entrée : deux colonnes, le formulaire à gauche, le
+ * camion-atelier à droite.
+ *
+ * La page est claire alors que le reste de l'application est sombre : les
+ * couleurs sont donc posées ici, en dur, et non tirées des variables du
+ * thème.
+ *
+ * Elle n'a rien à faire dans un index — robots.txt l'écarte déjà, la
+ * balise le dit aussi à ceux qui arriveraient par un lien.
+ */
+export const metadata: Metadata = {
+  title: "Connexion espace pro — X Detailing OS",
+  robots: { index: false, follow: false },
+};
 
 export default function LoginPage() {
-  const router = useRouter();
-  const [enCours, setEnCours] = useState(false);
-  const [erreur, setErreur] = useState<string | null>(null);
-
-    async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      setErreur(null);
-      setEnCours(true);
-
-      const donnees = new FormData(event.currentTarget);
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-         headers: { "Content-Type": "application/json" },
-         body: JSON.stringify({
-           email: donnees.get("email"),
-           motDePasse: donnees.get("motDePasse"),
-         }),
-       });
-
-       if (!res.ok) {
-         setEnCours(false);
-         const data = await res.json().catch(() => ({}));
-         setErreur(data.error ?? "Connexion impossible");
-         return;
-       }
-
-       const { role } = await res.json();
-       router.push(role === "OPERATEUR" ? "/operateur" : "/back-office");
-       router.refresh();
-   }
-
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
-      <form
-        onSubmit={onSubmit}
-        className="w-full max-w-sm rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6 flex flex-colgap-4"
-      >
-        <div className="flex flex-col items-center gap-2 mb-2">
-          <LogoMarque className="h-20 w-20" />
-          <h1 className="font-semibold">X Detailing OS</h1>
+    <main className="flex min-h-screen flex-wrap items-stretch bg-white text-[#0B0912]">
+      <div className="flex min-w-0 flex-[1_1_480px] flex-col justify-between gap-10 p-[clamp(28px,5vw,64px)]">
+        <Link href="/" className="flex items-center gap-3 self-start">
+          <LogoMarque className="h-12 w-12" />
+          <span className="text-base font-bold tracking-[0.12em]">
+            X DETAILING <span className="text-[#7C3AED]">OS</span>
+          </span>
+        </Link>
+
+        <div className="mx-auto flex w-full max-w-[420px] flex-col gap-7">
+          <div className="login-entree flex flex-col gap-2.5">
+            <span className="font-mono text-xs tracking-[0.18em] text-[#6D28D9]">ESPACE PRO</span>
+            <h1 className="text-[40px] font-bold leading-[1.05] tracking-[-0.04em]">Connexion à votre espace</h1>
+            <p className="text-base text-[#4A4458]">Réservez, suivez vos prestations et retrouvez vos factures.</p>
+          </div>
+
+          <FormulaireConnexion />
+
+          <p className="login-entree text-[15px] text-[#4A4458] [animation-delay:.24s]">
+            Pas encore d&apos;accès ?{" "}
+            <Link href="/pro#demande" className="font-semibold text-[#7C3AED]! underline hover:text-[#5B21B6]!">
+              Demander un espace pro
+            </Link>
+          </p>
         </div>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-[var(--muted)]">E-mail</span>
-          <input
-            name="email"
-            type="email"
-            required
-            autoComplete="username"
-            className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-[var(--muted)]">Mot de passe</span>
-          <input
-            name="motDePasse"
-            type="password"
-            required
-            autoComplete="current-password"
-            className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm"
-          />
-        </label>
-        {erreur && <p className="text-sm text-[var(--danger)]">{erreur}</p>}
-        <button
-          type="submit"
-          disabled={enCours}
-          className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium hover:bg-[var(--accent-2)] transition disabled:opacity-50"
-        >
-          {enCours ? "Connexion…" : "Se connecter"}
-        </button>
-      </form>
-    </div>
+
+        <span className="text-[13px] text-[#5E5870]">
+          © 2026 X Detailing ·{" "}
+          <Link href="/" className="underline">
+            Retour au site
+          </Link>
+        </span>
+      </div>
+
+      <div className="relative min-h-[420px] min-w-0 flex-[1_1_480px] overflow-hidden bg-[#EDE9FE]">
+        {/* eslint-disable-next-line @next/next/no-img-element -- photo servie telle quelle, déjà en WebP */}
+        <img
+          src="/marque/camion-atelier.webp"
+          alt="Camion-atelier X Detailing"
+          width={1206}
+          height={1610}
+          className="absolute inset-0 h-full w-full object-cover object-[50%_62%]"
+        />
+        <div className="login-flotte absolute bottom-8 left-8 flex max-w-[300px] flex-col gap-1.5 rounded-[20px] bg-white/90 px-5 py-[18px] shadow-[0_24px_60px_-20px_rgba(11,9,18,0.3)] backdrop-blur-[14px]">
+          <span className="flex items-center gap-2 font-mono text-[11px] tracking-[0.1em] text-[#5E5870]">
+            <span className="login-pouls h-2 w-2 rounded-full bg-[#10B981]" />
+            PROCHAINE PRESTATION
+          </span>
+          <strong className="text-[17px]">Planifiée à l&apos;heure où vous en avez besoin</strong>
+        </div>
+      </div>
+    </main>
   );
 }
-

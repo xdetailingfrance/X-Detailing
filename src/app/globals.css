@@ -248,3 +248,51 @@ a {
   border-color: rgba(155, 92, 246, 0.55);
   background: var(--surface-2);
 }
+
+/* Page de connexion (src/app/login/) — entrée en scène et carte flottante */
+@keyframes login-entree {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes login-flotte {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes login-pouls {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.login-entree {
+  animation: login-entree 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.login-flotte {
+  animation: login-flotte 5s ease-in-out infinite;
+}
+
+.login-pouls {
+  animation: login-pouls 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-entree,
+  .login-flotte,
+  .login-pouls {
+    animation: none;
+  }
+}
