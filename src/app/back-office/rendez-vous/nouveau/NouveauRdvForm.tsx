@@ -59,6 +59,9 @@ export default function NouveauRdvForm({
   // Acompte : la règle est 10 %, mais un professionnel ou un client fidèle
   // peut en être dispensé, et un montant négocié doit pouvoir être saisi.
   const [remise, setRemise] = useState("");
+  // Prix convenu au téléphone. Vide : c'est la grille qui chiffre. Rempli :
+  // c'est lui, et la remise en pourcentage n'a plus lieu d'être.
+  const [prixNegocie, setPrixNegocie] = useState("");
   const [modeAcompte, setModeAcompte] = useState<"standard" | "libre" | "aucun">("standard");
   const [acompteLibre, setAcompteLibre] = useState("");
   const [fiche, setFiche] = useState({
@@ -112,7 +115,19 @@ export default function NouveauRdvForm({
    const remisePourcent = Math.min(100, Math.max(0, Number(remise.replace(",", ".")) || 0));
    const sousTotal = tarif ? Number(tarif.prix) + prixOptions : null;
    const remiseMontant = sousTotal != null ? Math.round(sousTotal * remisePourcent) / 100 : 0;
-   const prixTotal = sousTotal != null ? Math.round((sousTotal - remiseMontant) * 100) / 100 : null;
+   // Un prix annoncé au client remplace le chiffrage : « je vous fais 180 »
+   // n'est pas un pourcentage, et le faire entrer de force dans une remise
+   // obligerait à chercher le taux qui tombe juste.
+   const negocie = prixNegocie.trim() === "" ? null : Math.max(0, Number(prixNegocie.replace(",", ".")) || 0);
+   const prixTotal =
+     negocie != null
+       ? Math.round(negocie * 100) / 100
+       : sousTotal != null
+         ? Math.round((sousTotal - remiseMontant) * 100) / 100
+         : null;
+   // La facture doit pouvoir additionner ses lignes jusqu'au total : en
+   // dessous des options, la prestation deviendrait négative.
+   const negocieTropBas = negocie != null && negocie < prixOptions;
    const acompteStandard = prixTotal != null ? Math.round(prixTotal * 0.1 * 100) / 100 : null;
    const acompte =
      modeAcompte === "aucun"
@@ -176,7 +191,8 @@ export default function NouveauRdvForm({
          dateHeure: `${date}T${heure}:00`,
          dureeMinutes: pack?.dureeMinMinutes,
          acompte: modeAcompte === "standard" ? undefined : acompte,
-         remisePourcent,
+         remisePourcent: negocie != null ? 0 : remisePourcent,
+         prixNegocie: negocie,
          source: donnees.get("source"),
          notes: donnees.get("notes") || undefined,
        };
@@ -417,12 +433,39 @@ export default function NouveauRdvForm({
               onChange={(e) => setRemise(e.target.value)}
               inputMode="decimal"
               placeholder="0"
-              className="w-24 rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm"
+              disabled={negocie != null}
+              className="w-24 rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm disabled:opacity-40"
             />
             <span className="text-[var(--muted)]">
               % sur les prestations{remiseMontant > 0 ? ` · − ${euros(remiseMontant)}` : ""}
             </span>
           </span>
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-[var(--muted)]">Prix négocié</span>
+          <span className="flex items-center gap-2">
+            <input
+              value={prixNegocie}
+              onChange={(e) => setPrixNegocie(e.target.value)}
+              inputMode="decimal"
+              placeholder={sousTotal != null ? String(sousTotal) : "—"}
+              aria-label="Prix total négocié en euros"
+              className="w-28 rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm"
+            />
+            <span className="text-[var(--muted)]">€ au total</span>
+          </span>
+          <span className="text-xs text-[var(--muted)]">
+            {negocie != null
+              ? "C'est ce prix qui sera facturé, quelle que soit la grille."
+              : "Laissez vide pour appliquer la grille. Rempli, ce montant remplace le tarif et la remise."}
+          </span>
+          {negocieTropBas && (
+            <span className="text-xs text-[var(--danger)]">
+              Au moins {euros(prixOptions)} : les options doivent être couvertes, sinon la facture ne
+              s&apos;additionne plus.
+            </span>
+          )}
         </label>
 
         <fieldset className="flex flex-col gap-2">
@@ -475,6 +518,12 @@ export default function NouveauRdvForm({
                 Prestations : {euros(sousTotal!)} · remise {remisePourcent} % : − {euros(remiseMontant)}
               </span>
             )}
+            {negocie != null && sousTotal != null && (
+              <span className="text-[var(--muted)]">
+                Grille : {euros(sousTotal)} · prix négocié{" "}
+                {negocie >= sousTotal ? `+ ${euros(negocie - sousTotal)}` : `− ${euros(sousTotal - negocie)}`}
+              </span>
+            )}
             <span>
               Prix total : <strong>{euros(prixTotal!)}</strong>
             </span>
@@ -496,7 +545,7 @@ export default function NouveauRdvForm({
 
       <button
         type="submit"
-        disabled={enCours || !tarif}
+        disabled={enCours || !tarif || negocieTropBas}
         className="self-start rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium hover:bg-[var(--accent-2)] transition disabled:opacity-50"
       >
         {enCours ? "Création…" : "Créer le rendez-vous"}

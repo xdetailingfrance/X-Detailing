@@ -1740,3 +1740,77 @@ test("le site public annonce le prix remisé, le prix plein barré à côté", a
   assert.equal(luxe.promotion, null);
   assert.equal(luxe.tarifs.every((t) => t.prix === t.prixPlein), true);
 });
+
+/*
+ * Le prix négocié : « je vous fais 180 » doit pouvoir s'écrire tel quel.
+ */
+
+test("un prix négocié remplace la grille, au-dessus comme en dessous", async () => {
+  const client = await clientAvecVehicule();
+  const commun = {
+    clientId: client.id,
+    vehiculeId: client.vehicules[0].id,
+    adresseId: client.adresses[0].id,
+    packId: "pack-concession",
+  };
+
+  const dessus = await creerRendezVous({
+    ...commun,
+    dateHeure: dateParis(prochain(1), "08:30"),
+    prixNegocie: 180,
+  });
+  assert.ok(dessus.ok, !dessus.ok ? dessus.erreur : "");
+  assert.equal(dessus.ok && Number(dessus.valeur.prixTotal), 180);
+  // L'acompte suit le prix réellement convenu, pas celui de la grille.
+  assert.equal(dessus.ok && Number(dessus.valeur.acompte), 18);
+  // Ni remise ni promotion : le prix négocié EST le prix, le présenter
+  // comme une faveur en plus ferait compter deux fois la même chose.
+  assert.equal(dessus.ok && Number(dessus.valeur.remisePourcent), 0);
+  assert.equal(dessus.ok && Number(dessus.valeur.remiseMontant), 0);
+  assert.equal(dessus.ok && Number(dessus.valeur.promotionMontant), 0);
+  // Et la trace dit d'où l'on partait.
+  assert.match(
+    dessus.ok ? JSON.stringify(dessus.valeur.historique) : "",
+    /Prix négocié à 180.00 €/
+  );
+
+  const dessous = await creerRendezVous({
+    ...commun,
+    dateHeure: dateParis(prochain(2), "08:30"),
+    prixNegocie: 100,
+  });
+  assert.ok(dessous.ok, !dessous.ok ? dessous.erreur : "");
+  assert.equal(dessous.ok && Number(dessous.valeur.prixTotal), 100);
+});
+
+test("un prix négocié qui ne couvre pas les options est refusé", async () => {
+  const client = await clientAvecVehicule();
+  const option = await db.option.findFirstOrThrow({ where: { actif: true } });
+
+  const refus = await creerRendezVous({
+    clientId: client.id,
+    vehiculeId: client.vehicules[0].id,
+    adresseId: client.adresses[0].id,
+    packId: "pack-concession",
+    dateHeure: dateParis(prochain(1), "08:30"),
+    optionIds: [option.id],
+    prixNegocie: Number(option.prix) - 1,
+  });
+  assert.equal(refus.ok, false);
+  assert.match(refus.ok ? "" : refus.erreur, /couvrir au moins les options/);
+});
+
+test("sans prix négocié, la remise en pourcentage continue de s'appliquer", async () => {
+  const client = await clientAvecVehicule();
+  const resultat = await creerRendezVous({
+    clientId: client.id,
+    vehiculeId: client.vehicules[0].id,
+    adresseId: client.adresses[0].id,
+    packId: "pack-concession",
+    dateHeure: dateParis(prochain(1), "08:30"),
+    remisePourcent: 10,
+  });
+  assert.ok(resultat.ok, !resultat.ok ? resultat.erreur : "");
+  assert.equal(resultat.ok && Number(resultat.valeur.remisePourcent), 10);
+  assert.ok(resultat.ok && Number(resultat.valeur.remiseMontant) > 0);
+});

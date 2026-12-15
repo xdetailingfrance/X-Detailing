@@ -111,6 +111,17 @@ export async function creerRendezVous(
      * sur laquelle négocier.
      */
     remisePourcent?: number;
+    /**
+     * Prix total convenu de vive voix, qui remplace le chiffrage.
+     *
+     * Un tarif se négocie : « je vous fais 180 » n'est pas un pourcentage,
+     * et obliger la direction à retrouver la remise qui tombe juste revient
+     * à lui interdire de négocier. Quand ce montant est donné, c'est lui le
+     * prix — la grille, la promotion et la remise ne servent plus qu'à dire
+     * d'où l'on part. Déplacement et options compris : c'est le montant que
+     * le client a entendu.
+     */
+    prixNegocie?: number | null;
     /** Supplément de route, calculé par le serveur à partir de l'adresse. */
     fraisDeplacement?: number;
     /**
@@ -141,9 +152,34 @@ export async function creerRendezVous(
     const fraisDeplacement = Math.max(0, donnees.fraisDeplacement ?? 0);
     // La remise commerciale s'applique au prix déjà remisé par la promotion
     // en cours : elle est consentie en plus de l'opération, pas à sa place.
-    const remisePourcent = Math.min(100, Math.max(0, donnees.remisePourcent ?? 0));
+    const remisePourcent =
+      donnees.prixNegocie != null ? 0 : Math.min(100, Math.max(0, donnees.remisePourcent ?? 0));
     const remiseMontant = Math.round(prix.valeur.prixTotal * remisePourcent) / 100;
-    const prixTotal = Math.round((prix.valeur.prixTotal - remiseMontant + fraisDeplacement) * 100) / 100;
+    /*
+     * Le prix négocié remplace le chiffrage, il ne s'y ajoute pas.
+     *
+     * Il doit couvrir au moins les options et le déplacement, sans quoi la
+     * facture afficherait une prestation négative : ses lignes doivent
+     * continuer de s'additionner jusqu'au total annoncé.
+     */
+    const plancherNegocie =
+      Math.round((prix.valeur.lignes.reduce((t, l) => t + l.prixUnitaire * l.quantite, 0) + fraisDeplacement) * 100) /
+      100;
+    if (donnees.prixNegocie != null) {
+      if (!Number.isFinite(donnees.prixNegocie) || donnees.prixNegocie < 0) {
+        return { ok: false, erreur: "Prix négocié invalide." };
+      }
+      if (donnees.prixNegocie < plancherNegocie) {
+        return {
+          ok: false,
+          erreur: `Le prix négocié doit couvrir au moins les options et le déplacement, soit ${plancherNegocie.toFixed(2)} €.`,
+        };
+      }
+    }
+    const prixTotal =
+      donnees.prixNegocie != null
+        ? Math.round(donnees.prixNegocie * 100) / 100
+        : Math.round((prix.valeur.prixTotal - remiseMontant + fraisDeplacement) * 100) / 100;
     const acompte =
       donnees.acompte == null
         ? Math.round(prixTotal * TAUX_ACOMPTE * 100) / 100
@@ -164,9 +200,10 @@ export async function creerRendezVous(
         remisePourcent,
         remiseMontant,
         // Figées : l'opération se terminera, la facture devra continuer de
-        // l'expliquer.
-        promotionNom: prix.valeur.promotion?.nom ?? null,
-        promotionMontant: prix.valeur.promotion?.montant ?? 0,
+        // l'expliquer. Un prix négocié, lui, se substitue à la promotion :
+        // l'afficher en ligne ferait compter deux fois la même faveur.
+        promotionNom: donnees.prixNegocie != null ? null : prix.valeur.promotion?.nom ?? null,
+        promotionMontant: donnees.prixNegocie != null ? 0 : prix.valeur.promotion?.montant ?? 0,
         fraisDeplacement,
         distanceKm: donnees.distanceKm ?? null,
         source: donnees.source ?? "TELEPHONE",
@@ -174,7 +211,13 @@ export async function creerRendezVous(
         suiviToken: genToken(),
         photosAvant: photosInitiales(),
         photosApres: photosInitiales(),
-        historique: premierEvenement(donnees.libelle ?? "Rendez-vous créé."),
+        historique: premierEvenement(
+          donnees.prixNegocie != null
+            ? `${donnees.libelle ?? "Rendez-vous créé."} Prix négocié à ${prixTotal.toFixed(2)} € (grille : ${(
+                prix.valeur.prixPlein + fraisDeplacement
+              ).toFixed(2)} €).`
+            : donnees.libelle ?? "Rendez-vous créé."
+        ),
         options: { create: prix.valeur.lignes },
       },
     });

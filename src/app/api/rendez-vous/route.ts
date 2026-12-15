@@ -47,6 +47,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "remise invalide (0 à 100 %)" }, { status: 400 });
   }
 
+  /*
+   * Prix convenu de vive voix, qui remplace le chiffrage.
+   *
+   * C'est la seule valeur monétaire que le serveur accepte d'un navigateur,
+   * et elle n'est ouverte qu'à ceux qui négocient : un opérateur sur le
+   * terrain, un comptable, ne fixent pas les tarifs. Le montant lui-même
+   * est revérifié plus bas — il doit au moins couvrir options et
+   * déplacement.
+   */
+  const prixNegocie = body.prixNegocie == null || body.prixNegocie === "" ? null : Number(body.prixNegocie);
+  if (prixNegocie != null) {
+    if (session.role === "OPERATEUR" || session.role === "COMPTABLE") {
+      return NextResponse.json({ error: "Votre rôle ne fixe pas les tarifs." }, { status: 403 });
+    }
+    if (!Number.isFinite(prixNegocie) || prixNegocie < 0) {
+      return NextResponse.json({ error: "prix négocié invalide" }, { status: 400 });
+    }
+  }
+
   const resultat = await creerRendezVous({
     clientId: body.clientId,
     vehiculeId: body.vehiculeId,
@@ -57,6 +76,7 @@ export async function POST(request: Request) {
       secteurId: body.secteurId || null,
       acompte,
       remisePourcent,
+      prixNegocie,
       dureeMinutes: duree,
       source: SOURCES.includes(body.source) ? body.source : "TELEPHONE",
       notes: body.notes || null,
