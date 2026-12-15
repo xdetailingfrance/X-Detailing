@@ -8,6 +8,7 @@ import Agent from "./voiture/Agent";
 import type { OptionPublique, PrestationPublique } from "@/lib/prestationsPubliques";
 import { dateParis, decalerJour, formatParis, jourParis } from "@/lib/heure";
 import { DISTANCE_MAX_TARIFEE } from "@/lib/deplacement";
+import { PointsFormule } from "@/components/vitrine/ui";
 import { prixCourt } from "@/lib/vitrine";
 
 // Parcours de réservation immersif de la page d'accueil.
@@ -296,37 +297,7 @@ function CartePrestation({
         </h3>
         <p style={{ margin: 0, fontSize: "15px", lineHeight: 1.5, color: "#4A4458" }}>{prestation.accroche}</p>
       </div>
-      <ul
-        style={{
-          margin: 0,
-          padding: 0,
-          listStyle: "none",
-          display: "flex",
-          flexDirection: "column",
-          gap: "10px",
-          flexGrow: 1,
-        }}
-      >
-        {prestation.points.map((point) => (
-          <li key={point} style={{ display: "flex", gap: "10px", fontSize: "15px", lineHeight: 1.45, color: "#1F1A2E" }}>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#7C3AED"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              style={{ flexShrink: 0, marginTop: "2px" }}
-            >
-              <path d="M20 6L9 17l-5-5" />
-            </svg>
-            {point}
-          </li>
-        ))}
-      </ul>
+      <PointsFormule points={prestation.points} />
       {moinsCher && (
         <div
           style={{

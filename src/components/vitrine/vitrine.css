@@ -338,6 +338,40 @@
   }
 }
 
+/*
+ * Réalisations sur téléphone : huit photos empilées faisaient défiler huit
+ * écrans. Elles tiennent sur une seule rangée qu'on fait glisser du doigt,
+ * la photo suivante dépassant du bord pour dire qu'il y en a d'autres.
+ */
+@media (max-width: 700px) {
+  .vitrine .v-realisations {
+    display: flex !important;
+    gap: 12px !important;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    /* La rangée va d'un bord à l'autre de l'écran ; le retrait garde la
+       première photo alignée sur le texte. */
+    margin-inline: calc(-1 * clamp(20px, 4vw, 48px));
+    padding-inline: clamp(20px, 4vw, 48px);
+    scroll-padding-inline: clamp(20px, 4vw, 48px);
+    padding-bottom: 28px;
+    margin-bottom: -28px;
+  }
+  .vitrine .v-realisations::-webkit-scrollbar {
+    display: none;
+  }
+  .vitrine .v-realisations > figure {
+    flex: 0 0 74%;
+    scroll-snap-align: start;
+    /* L'apparition au défilement suit la page, pas la rangée. */
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Téléphone : le logo porte déjà le nom, la barre tient sur une ligne. */
 @media (max-width: 520px) {
   .vitrine .v-nav-nom {

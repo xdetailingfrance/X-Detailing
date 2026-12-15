@@ -5,7 +5,7 @@ import { formatParis } from "@/lib/heure";
 import type { PrestationPublique } from "@/lib/prestationsPubliques";
 import { prixCourt, telephoneLisible } from "@/lib/vitrine";
 import { Unite } from "./Horloge";
-import { Bonnet, Coche, Fleche, MONO, Surtitre } from "./ui";
+import { Bonnet, Fleche, MONO, PointsFormule, Surtitre } from "./ui";
 
 /*
  * Blocs communs aux pages internes : ouverture, bandeau d'offre, grille
@@ -386,27 +386,7 @@ export function GrilleFormules({
                 )}
               </span>
             </div>
-            <ul
-              style={{
-                margin: 0,
-                padding: 0,
-                listStyle: "none",
-                display: "flex",
-                flexDirection: "column",
-                gap: "10px",
-                flexGrow: 1,
-              }}
-            >
-              {p.points.map((point) => (
-                <li
-                  key={point}
-                  style={{ display: "flex", gap: "10px", fontSize: "15px", lineHeight: 1.45, color: "#1F1A2E" }}
-                >
-                  <Coche />
-                  {point}
-                </li>
-              ))}
-            </ul>
+            <PointsFormule points={p.points} />
             <Link
               className="btn"
               href={`/?formule=${p.packId}#formules`}

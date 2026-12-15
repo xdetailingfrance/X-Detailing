@@ -26,7 +26,7 @@ function Mentions() {
   const siren = ENTREPRISE.siren.replace(/(\d{3})(?=\d)/g, "$1 ");
   return (
     <>
-      © {new Date().getFullYear()} X Detailing — SAS{ENTREPRISE.capital ? ` au capital de ${ENTREPRISE.capital}` : ""} ·
+      © {new Date().getFullYear()} X Detailing — {ENTREPRISE.sigle}{ENTREPRISE.capital ? ` au capital de ${ENTREPRISE.capital}` : ""} ·
       Siège social : {adresse.ligne}, {adresse.codePostal} {adresse.ville} · SIREN {siren}
     </>
   );

@@ -7,30 +7,6 @@ import type { PrismaClient } from "../src/generated/prisma/client";
 import { ID_OFFRE_NOEL } from "../src/lib/promotions";
 
 const PACKS = [
-  // Les deux formules d'entrée, ajoutées avec la refonte du site de
-  // décembre 2026. Grille décidée par la direction : paliers de 10 € par
-  // gabarit. Les durées sont des fourchettes ; le créneau se réserve sur la
-  // durée basse.
-  {
-    id: "pack-interieur-essentiel",
-    nom: "Intérieur Essentiel",
-    description:
-      "Aspiration des sièges, moquettes et tapis, dépoussiérage des plastiques, " +
-      "seuils de portes et vitres intérieures.",
-    dureeMinMinutes: 120,
-    dureeMaxMinutes: 180,
-    tarifs: { CITADINE: 109, BERLINE: 119, SUV: 129 },
-  },
-  {
-    id: "pack-interieur-exterieur",
-    nom: "Intérieur + Extérieur",
-    description:
-      "Intérieur Essentiel inclus + prélavage et lavage manuel de la carrosserie, " +
-      "jantes et pneus, vitres extérieures et séchage.",
-    dureeMinMinutes: 120,
-    dureeMaxMinutes: 210,
-    tarifs: { CITADINE: 149, BERLINE: 159, SUV: 169 },
-  },
   {
     id: "pack-concession",
     nom: "Concession",
@@ -56,6 +32,11 @@ const PACKS = [
     tarifs: { CITADINE: 189, BERLINE: 199, SUV: 209 },
   },
 ] as const;
+
+// Formules sorties du catalogue. Intérieur Essentiel et Intérieur +
+// Extérieur ont été ajoutées avec la refonte de décembre 2026 puis retirées
+// par la direction : elles doublonnaient Concession et Concession Luxe.
+const PACKS_RETIRES = ["pack-interieur-essentiel", "pack-interieur-exterieur"];
 
 // Options du site X Detailing, par rubrique et dans l'ordre d'affichage.
 const OPTIONS: { id: string; groupe: string; nom: string; prix: number; unite?: string; quantiteMax?: number }[]= [
@@ -129,6 +110,19 @@ export async function semerCatalogue(db: PrismaClient) {
         create: { packId: pack.id, categorie: categorie as keyof typeof tarifs, prix },
       });
     }
+  }
+  // Une formule retirée disparaît si rien ne s'y rattache. Si un
+  // rendez-vous, un devis ou un tarif de contrat la cite, elle est seulement
+  // désactivée : l'historique garde sa formule, le site ne la propose plus.
+  for (const id of PACKS_RETIRES) {
+    const retire = await db.pack.findUnique({
+      where: { id },
+      include: { _count: { select: { rendezVous: true, devis: true, tarifsContrat: true } } },
+    });
+    if (!retire) continue;
+    const { rendezVous, devis, tarifsContrat } = retire._count;
+    if (rendezVous + devis + tarifsContrat === 0) await db.pack.delete({ where: { id } });
+    else await db.pack.update({ where: { id }, data: { actif: false } });
   }
   for (const [ordre, option] of OPTIONS.entries()) {
     await db.option.upsert({

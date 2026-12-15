@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Vitrine from "@/components/vitrine/Vitrine";
 import Faq, { DonneesFaq, type QuestionReponse } from "@/components/vitrine/Faq";
 import { AppelPage, BOUTON_CLAIR, BOUTON_PLEIN, HeroPage, TitreBloc, partage } from "@/components/vitrine/blocs";
-import { depart } from "@/components/vitrine/questions";
+import { depart, formuleComplete, formuleInterieur } from "@/components/vitrine/questions";
 import { Etoiles } from "@/components/vitrine/ui";
 import { prestationsPubliques, type PrestationPublique } from "@/lib/prestationsPubliques";
 import { AVIS, prixCourt } from "@/lib/vitrine";
@@ -34,8 +34,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 function questions(prestations: PrestationPublique[]): QuestionReponse[] {
-  const interieur = prestations.find((p) => p.packId === "pack-interieur-essentiel");
-  const complet = prestations.find((p) => p.packId === "pack-interieur-exterieur");
+  const interieur = formuleInterieur(prestations);
+  const complet = formuleComplete(prestations);
   const liste: QuestionReponse[] = [
     {
       q: `Intervenez-vous dans tout ${VILLE} ?`,

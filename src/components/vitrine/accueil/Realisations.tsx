@@ -14,7 +14,7 @@ export default function Realisations() {
           </div>
           <p style={{ margin: "0", maxWidth: "400px", fontSize: "17px", lineHeight: "1.55", color: "#4A4458" }}>De la Mini à la Porsche, chaque véhicule repart net jusque dans les coutures : sièges, plastiques, moquettes et coffre.</p>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}>
+        <div className="v-realisations" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}>
           <figure className="zoom rv" style={{ margin: "0", position: "relative", aspectRatio: "3 / 4", borderRadius: "26px", overflow: "hidden", background: "#F3F1F8", boxShadow: "0 30px 70px -45px rgba(11,9,18,.5)" }}>
             <img decoding="async" loading="lazy" src="/images/lavage-auto-domicile-bordeaux-volkswagen-tiguan.webp" alt="Volkswagen Tiguan nettoyé, volant protégé par un film, microfibre et carte X Detailing posées" style={{ position: "absolute", inset: "0", width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 60%" }} />
             <figcaption style={{ position: "absolute", left: "12px", right: "12px", bottom: "12px", padding: "12px 14px", borderRadius: "14px", background: "rgba(255,255,255,.9)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>

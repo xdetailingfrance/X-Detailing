@@ -55,10 +55,15 @@ function phraseDurees(prestations: PrestationPublique[]) {
 
 const parId = (prestations: PrestationPublique[], id: string) => prestations.find((p) => p.packId === id);
 
+// Les deux formules de la grille : Concession traite l'intérieur seul,
+// Concession Luxe y ajoute l'extérieur.
+export const formuleInterieur = (prestations: PrestationPublique[]) => parId(prestations, "pack-concession");
+export const formuleComplete = (prestations: PrestationPublique[]) => parId(prestations, "pack-concession-luxe");
+
 export function questionsAccueil(prestations: PrestationPublique[], offre: Offre): QuestionReponse[] {
-  const interieur = parId(prestations, "pack-interieur-essentiel");
-  const complet = parId(prestations, "pack-interieur-exterieur");
-  // Les deux formules d'appel si elles existent ; sinon chaque formule de
+  const interieur = formuleInterieur(prestations);
+  const complet = formuleComplete(prestations);
+  // Les deux formules de la grille si elles existent ; sinon chaque formule de
   // la grille, sans rien supposer de son contenu.
   const prix =
     interieur && complet
@@ -94,19 +99,19 @@ export function questionsAccueil(prestations: PrestationPublique[], offre: Offre
 }
 
 export function questionsTarifs(prestations: PrestationPublique[]): QuestionReponse[] {
-  const interieur = parId(prestations, "pack-interieur-essentiel");
-  const complet = parId(prestations, "pack-interieur-exterieur");
+  const interieur = formuleInterieur(prestations);
+  const complet = formuleComplete(prestations);
   const liste: QuestionReponse[] = [];
   if (interieur) {
     liste.push({
       q: "Combien coûte un nettoyage intérieur de voiture à domicile ?",
-      r: `${fourchette(interieur)} selon le gabarit, pour ${duree(interieur.dureeMinMinutes)} à ${duree(interieur.dureeMaxMinutes)} de travail : aspiration, plastiques, seuils de portes et vitres intérieures.`,
+      r: `${fourchette(interieur)} selon le gabarit, pour ${interieur.duree} de travail : aspiration, shampoing des sièges et moquettes, plastiques, seuils de porte et vitres intérieures.`,
     });
   }
   if (complet) {
     liste.push({
       q: "Quel est le prix d’un lavage complet intérieur + extérieur ?",
-      r: `${fourchette(complet)} selon le gabarit. La formule comprend l’intérieur complet, le lavage manuel de la carrosserie, les jantes, les pneus et les vitres.`,
+      r: `${fourchette(complet)} selon le gabarit. La formule comprend l’intérieur complet, le pré-lavage, le lavage manuel de la carrosserie, les passages de roues et les pneus.`,
     });
   }
   liste.push(

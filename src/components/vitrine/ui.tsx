@@ -1,3 +1,4 @@
+import type { IconePoint, PointFormule } from "@/lib/prestationsPubliques";
 import type { CSSProperties, ReactNode } from "react";
 
 /** Police à chasse fixe des surtitres et des compteurs. */
@@ -93,3 +94,88 @@ export const TITRE_SECTION: CSSProperties = {
   lineHeight: 1.04,
   letterSpacing: "-.04em",
 };
+
+const cercle = (cx: number, cy: number, r: number) =>
+  `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+
+// Un tracé par geste, au trait, sur une grille de 24.
+const TRACES_POINTS: Record<IconePoint, string> = {
+  aspiration: `${cercle(7, 18, 3)}M10 18h7a3 3 0 0 0 3-3v-4a2 2 0 0 0-2-2h-4L10 4H6`,
+  ouvrant: "M5 20V11l5-7h9v16zM5 11h14M14 15h2",
+  shampoing: "M12 2.7l5.7 5.6a8 8 0 1 1-11.3 0z",
+  siege: "M8 3h7a2 2 0 0 1 2 2v8H8zM5 13h14v4H5zM7 17v4M17 17v4",
+  vitre: "M4 4h16v16H4zM9 8l-2 2M14 8l-6 6",
+  eclat:
+    "M11 3l1.8 4.9L17.7 9.7l-4.9 1.8L11 16.4l-1.8-4.9L4.3 9.7l4.9-1.8zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z",
+  plus: `${cercle(12, 12, 9)}M12 8v8M8 12h8`,
+  mousse: `${cercle(8, 14, 4.5)}${cercle(16.5, 8, 3)}${cercle(17, 17.5, 2)}`,
+  eponge:
+    "M4 9a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 11h.01M12 13h.01M16 11h.01",
+  roue: `${cercle(12, 12, 9)}${cercle(12, 12, 3)}M12 3v6M12 15v6M3 12h6M15 12h6`,
+  sechage: "M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2",
+  etoile: "M12 2l3 6.9 7.5.7-5.7 5 1.7 7.4L12 18.3 5.5 22l1.7-7.4-5.7-5 7.5-.7z",
+  controle: "M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4",
+};
+
+/**
+ * Ce que comprend une formule : un geste par ligne, chacun avec son
+ * pictogramme. Partagé par les cartes de l'accueil et celles des tarifs.
+ */
+export function PointsFormule({ points }: { points: PointFormule[] }) {
+  return (
+    <ul
+      style={{
+        margin: 0,
+        padding: 0,
+        listStyle: "none",
+        display: "flex",
+        flexDirection: "column",
+        gap: "10px",
+        flexGrow: 1,
+      }}
+    >
+      {points.map((point) => (
+        <li
+          key={point.texte}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            fontSize: "15px",
+            lineHeight: 1.35,
+            color: "#1F1A2E",
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: "34px",
+              height: "34px",
+              borderRadius: "11px",
+              background: "#F5F3FF",
+              color: "#6D28D9",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d={TRACES_POINTS[point.icone]} />
+            </svg>
+          </span>
+          {point.texte}
+        </li>
+      ))}
+    </ul>
+  );
+}

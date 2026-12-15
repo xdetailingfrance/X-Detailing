@@ -12,7 +12,7 @@ export type PrestationPublique = {
   surtitre: string | null;
   accroche: string;
   /** Ce que la formule comprend, en quelques lignes. Vide : rien n'est listé. */
-  points: string[];
+  points: PointFormule[];
   /** La formule mise en avant dans la grille. */
   vedette: boolean;
   description: string | null;
@@ -30,6 +30,25 @@ export type PrestationPublique = {
   promotion: { nom: string; mention: string } | null;
 };
 
+/** Pictogrammes disponibles pour un point de formule (dessinés dans vitrine/ui). */
+export type IconePoint =
+  | "aspiration"
+  | "ouvrant"
+  | "shampoing"
+  | "siege"
+  | "vitre"
+  | "eclat"
+  | "plus"
+  | "mousse"
+  | "eponge"
+  | "roue"
+  | "sechage"
+  | "etoile"
+  | "controle";
+
+/** Un geste compris dans la formule : une ligne de la carte. */
+export type PointFormule = { icone: IconePoint; texte: string };
+
 export type OptionPublique = {
   id: string;
   nom: string;
@@ -44,45 +63,24 @@ export type OptionPublique = {
  * ne porte pas. L'ordre de ce tableau est l'ordre d'affichage.
  *
  * Les points des deux formules Concession reprennent leur description en
- * base, rien de plus : Concession couvre l'intérieur seul, Concession Luxe
- * y ajoute l'extérieur.
+ * base, rien de plus, à raison d'un geste par ligne : Concession couvre
+ * l'intérieur seul, Concession Luxe y ajoute l'extérieur.
  */
 const PRESENTATION: Record<
   string,
-  { titre: string; surtitre: string; accroche: string; points: string[]; vedette?: boolean }
+  { titre: string; surtitre: string; accroche: string; points: PointFormule[]; vedette?: boolean }
 > = {
-  "pack-interieur-essentiel": {
-    titre: "Intérieur Essentiel",
-    surtitre: "Nettoyage intérieur voiture",
-    accroche: "L’habitacle remis à neuf, de la moquette au pare-brise.",
-    points: [
-      "Aspiration sièges, moquettes et tapis",
-      "Dépoussiérage des plastiques",
-      "Seuils de portes nettoyés",
-      "Vitres intérieures",
-    ],
-  },
-  "pack-interieur-exterieur": {
-    titre: "Intérieur + Extérieur",
-    surtitre: "Lavage intérieur + extérieur",
-    accroche: "Le lavage complet de votre voiture, dedans comme dehors.",
-    points: [
-      "Tout l’Intérieur Essentiel",
-      "Prélavage + lavage manuel carrosserie",
-      "Jantes et pneus",
-      "Vitres extérieures, séchage soigné",
-    ],
-    vedette: true,
-  },
   "pack-concession": {
     titre: "Concession",
     surtitre: "Préparation esthétique",
     accroche: "Le rendu showroom, prêt pour la revente ou la livraison.",
     points: [
-      "Aspiration habitacle et coffre, seuils de porte",
-      "Shampoing sièges, tapis et moquettes",
-      "Cuir et alcantara",
-      "Finition plastiques, vitrerie intérieure et parfum",
+      { icone: "aspiration", texte: "Aspiration habitacle et coffre" },
+      { icone: "ouvrant", texte: "Seuils de porte" },
+      { icone: "shampoing", texte: "Shampoing sièges, tapis et moquettes" },
+      { icone: "siege", texte: "Cuir et alcantara" },
+      { icone: "vitre", texte: "Vitrerie intérieure" },
+      { icone: "eclat", texte: "Finition plastiques et parfum" },
     ],
   },
   "pack-concession-luxe": {
@@ -90,10 +88,14 @@ const PRESENTATION: Record<
     surtitre: "Detailing haut de gamme",
     accroche: "La formule la plus poussée, pour les véhicules d’exception.",
     points: [
-      "Tout le niveau Concession",
-      "Pré-lavage mousse active et lavage manuel",
-      "Passages de roues, ouvrants et pneus",
-      "Séchage premium et finition showroom",
+      { icone: "plus", texte: "Tout le niveau Concession" },
+      { icone: "mousse", texte: "Pré-lavage mousse active" },
+      { icone: "eponge", texte: "Lavage manuel extérieur" },
+      { icone: "roue", texte: "Passages de roues et pneus" },
+      { icone: "ouvrant", texte: "Ouvrants" },
+      { icone: "sechage", texte: "Séchage premium" },
+      { icone: "etoile", texte: "Finition showroom" },
+      { icone: "controle", texte: "Contrôle qualité" },
     ],
   },
 };

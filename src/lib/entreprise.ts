@@ -11,7 +11,9 @@
  */
 export const ENTREPRISE = {
   raisonSociale: "X DETAILING",
-  formeJuridique: "Société par actions simplifiée (SAS)",
+  formeJuridique: "Société par actions simplifiée unipersonnelle (SASU)",
+  /** La même, en sigle, pour les mentions courtes (pied de page). */
+  sigle: "SASU",
   siren: "131212250",
   siret: "13121225000016",
   tva: "FR92131212250",
