@@ -3,14 +3,23 @@
 // (Packs & Tarifs) : ce fichier ne fait que les présenter.
 import { listerOptionsActives, listerPacksAvecTarifs, promotionsEnCours } from "@/lib/queries";
 import { plageDureeLisible } from "@/lib/heure";
-import { meilleurePromotion, mentionPromotion, promotionDominante } from "@/lib/promotions";
+import { ID_OFFRE_NOEL, meilleurePromotion, mentionPromotion, promotionDominante } from "@/lib/promotions";
 
 export type PrestationPublique = {
   packId: string;
   titre: string;
+  /** Ligne courte au-dessus du titre : ce que la formule est, en mots de recherche. */
+  surtitre: string | null;
   accroche: string;
+  /** Ce que la formule comprend, en quelques lignes. Vide : rien n'est listé. */
+  points: string[];
+  /** La formule mise en avant dans la grille. */
+  vedette: boolean;
   description: string | null;
   duree: string;
+  /** Bornes de la durée, en minutes, pour les textes qui les comparent. */
+  dureeMinMinutes: number;
+  dureeMaxMinutes: number;
   /**
    * `prix` est ce que le client paiera, promotion comprise ; `prixPlein`
    * est le tarif de la grille, qui s'affiche barré quand les deux
@@ -30,16 +39,65 @@ export type OptionPublique = {
   quantiteMax: number;
 };
 
-const PRESENTATION: Record<string, { titre: string; accroche: string }> = {
+/*
+ * Présentation commerciale des formules : ce que la grille du back-office
+ * ne porte pas. L'ordre de ce tableau est l'ordre d'affichage.
+ *
+ * Les points des deux formules Concession reprennent leur description en
+ * base, rien de plus : Concession couvre l'intérieur seul, Concession Luxe
+ * y ajoute l'extérieur.
+ */
+const PRESENTATION: Record<
+  string,
+  { titre: string; surtitre: string; accroche: string; points: string[]; vedette?: boolean }
+> = {
+  "pack-interieur-essentiel": {
+    titre: "Intérieur Essentiel",
+    surtitre: "Nettoyage intérieur voiture",
+    accroche: "L’habitacle remis à neuf, de la moquette au pare-brise.",
+    points: [
+      "Aspiration sièges, moquettes et tapis",
+      "Dépoussiérage des plastiques",
+      "Seuils de portes nettoyés",
+      "Vitres intérieures",
+    ],
+  },
+  "pack-interieur-exterieur": {
+    titre: "Intérieur + Extérieur",
+    surtitre: "Lavage intérieur + extérieur",
+    accroche: "Le lavage complet de votre voiture, dedans comme dehors.",
+    points: [
+      "Tout l’Intérieur Essentiel",
+      "Prélavage + lavage manuel carrosserie",
+      "Jantes et pneus",
+      "Vitres extérieures, séchage soigné",
+    ],
+    vedette: true,
+  },
   "pack-concession": {
-    titre: "Lavage intérieur",
-    accroche: "Sièges, moquettes, surfaces : l'habitacle comme au premier jour.",
+    titre: "Concession",
+    surtitre: "Préparation esthétique",
+    accroche: "Le rendu showroom, prêt pour la revente ou la livraison.",
+    points: [
+      "Aspiration habitacle et coffre, seuils de porte",
+      "Shampoing sièges, tapis et moquettes",
+      "Cuir et alcantara",
+      "Finition plastiques, vitrerie intérieure et parfum",
+    ],
   },
   "pack-concession-luxe": {
-    titre: "Lavage intérieur + extérieur",
-    accroche: "L'habitacle et la carrosserie, lavés à la main jusqu'à la finition.",
+    titre: "Concession Luxe",
+    surtitre: "Detailing haut de gamme",
+    accroche: "La formule la plus poussée, pour les véhicules d’exception.",
+    points: [
+      "Tout le niveau Concession",
+      "Pré-lavage mousse active et lavage manuel",
+      "Passages de roues, ouvrants et pneus",
+      "Séchage premium et finition showroom",
+    ],
   },
 };
+const ORDRE_FORMULES = Object.keys(PRESENTATION);
 const ORDRE_CATEGORIES = ["CITADINE", "BERLINE", "SUV", "MONOSPACE", "UTILITAIRE"];
 
 export function titrePrestation(packId: string, nomPack: string) {
@@ -48,8 +106,15 @@ export function titrePrestation(packId: string, nomPack: string) {
 
 export async function prestationsPubliques(): Promise<PrestationPublique[]> {
   const [packs, promos] = await Promise.all([listerPacksAvecTarifs(), promotionsEnCours()]);
+  // Les formules connues d'abord, dans l'ordre de la présentation ; une
+  // formule créée au back-office sans présentation vient ensuite.
+  const rang = (id: string) => {
+    const i = ORDRE_FORMULES.indexOf(id);
+    return i === -1 ? ORDRE_FORMULES.length : i;
+  };
   return packs
     .filter((p) => p.tarifs.length > 0)
+    .sort((a, b) => rang(a.id) - rang(b.id))
     .map((p) => {
       const presentation = PRESENTATION[p.id];
       const tarifs = [...p.tarifs].sort(
@@ -60,9 +125,14 @@ export async function prestationsPubliques(): Promise<PrestationPublique[]> {
       return {
         packId: p.id,
         titre: titrePrestation(p.id, p.nom),
+        surtitre: presentation?.surtitre ?? null,
         accroche: presentation?.accroche ?? p.description ?? "",
+        points: presentation?.points ?? [],
+        vedette: presentation?.vedette ?? false,
         description: p.description,
         duree: plageDureeLisible(p.dureeMinMinutes, p.dureeMaxMinutes),
+        dureeMinMinutes: p.dureeMinMinutes,
+        dureeMaxMinutes: p.dureeMaxMinutes,
         tarifs: tarifs.map((t, i) => ({
           categorie: t.categorie,
           prix: retenues[i]?.prix ?? t.prix,
@@ -71,6 +141,18 @@ export async function prestationsPubliques(): Promise<PrestationPublique[]> {
         promotion: dominante ? { nom: dominante.nom, mention: mentionPromotion(dominante) } : null,
       };
     });
+}
+
+/**
+ * L'offre de Noël, si elle court en ce moment. Les pages publiques s'en
+ * servent pour le bandeau et le compte à rebours ; la remise elle-même
+ * est déjà dans les prix de `prestationsPubliques`.
+ */
+export async function offreDeNoel(): Promise<{ mention: string; fin: string } | null> {
+  const promo = (await promotionsEnCours()).find((p) => p.id === ID_OFFRE_NOEL);
+  if (!promo || !promo.fin) return null;
+  const mention = promo.type === "POURCENT" ? `−${promo.valeur} %` : `−${promo.valeur} €`;
+  return { mention, fin: promo.fin.toISOString() };
 }
 
 export async function optionsPubliques(): Promise<OptionPublique[]> {

@@ -37,7 +37,10 @@ function estCheminPublic(pathname: string) {
     // celui qui les appelle n'a pas encore de compte. Les deux routes
     // vérifient elles-mêmes ce qu'elles reçoivent (SIRET, jeton à usage
     // unique et daté).
-    pathname.startsWith("/api/pro-public/")
+    pathname.startsWith("/api/pro-public/") ||
+    // Formulaire de la page contact : un visiteur, sans compte. La route
+    // valide ce qu'elle reçoit et plafonne le nombre de demandes.
+    pathname === "/api/contact"
   );
 }
 

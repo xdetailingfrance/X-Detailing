@@ -1,6 +1,10 @@
+/* eslint-disable @next/next/no-img-element -- photo déjà convertie en WebP, servie telle quelle */
 import Link from "next/link";
 import type { Metadata } from "next";
-import LogoMarque from "@/components/accueil/LogoMarque";
+import Vitrine from "@/components/vitrine/Vitrine";
+import { BOUTON_CLAIR, BOUTON_PLEIN, HeroPage, TitreBloc, partage } from "@/components/vitrine/blocs";
+import { CartonFormulaire, EnTeteFormulaire } from "@/components/vitrine/champs";
+import { Fleche, MONO } from "@/components/vitrine/ui";
 import DemandeEspacePro from "./DemandeEspacePro";
 
 /*
@@ -12,130 +16,287 @@ import DemandeEspacePro from "./DemandeEspacePro";
  * se négocient, et un tarif affiché serait faux pour la moitié des lecteurs.
  */
 
-const DESCRIPTION =
-  "Lavage de véhicules pour les professionnels à Bordeaux et dans la métropole : concessions, loueurs, flottes. Prix négociés, réservation en ligne sur nos disponibilités réelles, facturation mensuelle et règlement par virement.";
+export const metadata: Metadata = partage(
+  "Lavage de flotte pro à Bordeaux | X Detailing",
+  "Lavage de flotte automobile sur site à Bordeaux pour concessions, loueurs et entreprises : tarifs négociés, espace pro, facturation groupée.",
+  "/pro"
+);
 
-export const metadata: Metadata = {
-  title: "Lavage de flotte pour les professionnels — X Detailing",
-  description: DESCRIPTION,
-  alternates: { canonical: "/pro" },
-  openGraph: {
-    type: "website",
-    locale: "fr_FR",
-    siteName: "X Detailing",
-    title: "Lavage de flotte pour les professionnels — X Detailing",
-    description: DESCRIPTION,
-    url: "/pro",
-    images: [{ url: "/marque/logo-1254.webp", width: 1254, height: 1254, alt: "X Detailing" }],
-  },
-};
+const PUBLICS = ["Concessions automobiles", "Loueurs de véhicules", "Flottes d'entreprise", "Véhicules de fonction"];
 
-const ARGUMENTS = [
+const AVANTAGES = [
   {
-    titre: "Vos prix, pas les nôtres",
-    texte:
-      "Une grille négociée par prestation, figée au contrat. Le prix affiché à la réservation est celui qui sera facturé, au centime.",
+    trace: "M9 14l2 2 4-4M7 3h10a2 2 0 0 1 2 2v16l-7-3-7 3V5a2 2 0 0 1 2-2z",
+    titre: "Tarifs négociés et figés",
+    texte: "Une grille par prestation, fixée au contrat. Le prix affiché à la réservation est celui facturé.",
   },
   {
-    titre: "Un espace à votre nom",
+    trace:
+      "M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM21 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+    titre: "Un espace par collaborateur",
     texte:
-      "Vos collaborateurs réservent eux-mêmes sur nos disponibilités réelles. Chaque rendez-vous est attribué à celui qui l'a posé.",
+      "Chacun réserve sur les disponibilités réelles. Chaque rendez-vous est rattaché à la personne qui l'a pris.",
   },
   {
+    trace: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5",
     titre: "Facturation groupée",
     texte:
-      "Une facture par prestation, un relevé mensuel récapitulatif, un règlement par virement à échéance. Votre comptable peut avoir son propre accès, limité aux factures.",
+      "Une facture par prestation, un relevé mensuel, règlement par virement à échéance. Accès limité possible pour votre comptable.",
   },
   {
-    titre: "Le véhicule prêt à l'heure",
-    texte:
-      "Vous indiquez l'heure à laquelle il doit être disponible — une livraison client, une reprise. Nous calons la prestation dessus.",
+    trace: "M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
+    titre: "Véhicule prêt à l'heure",
+    texte: "Indiquez l'heure à laquelle le véhicule doit être prêt : la prestation est planifiée en conséquence.",
   },
+];
+
+const ETAPES = [
+  [
+    "Échange et contrat",
+    "Nous faisons le point sur vos volumes, vos sites et vos prestations, puis mettons en place une grille et un contrat.",
+  ],
+  ["Ouverture de l'espace pro", "Vos collaborateurs reçoivent une invitation et créent leur mot de passe."],
+  [
+    "Réservation en ligne",
+    "Créneau, plaque d'immatriculation et prestation : vos équipes réservent en quelques clics.",
+  ],
 ];
 
 export default function PagePro() {
   return (
-    <main className="min-h-screen bg-[radial-gradient(90%_60%_at_50%_0%,rgba(109,40,217,0.18),transparent_65%)]">
-      <div className="mx-auto flex max-w-5xl flex-col gap-16 px-5 py-12 md:py-20">
-        <header className="flex flex-col gap-6">
-          <div className="flex items-center justify-between gap-4">
-            <LogoMarque />
-            <Link href="/" className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
-              Site particuliers →
-            </Link>
-          </div>
-          <div className="flex flex-col gap-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent-clair)]">
-              Professionnels
-            </p>
-            <h1 className="max-w-2xl text-3xl font-semibold leading-tight tracking-tight text-balance md:text-5xl">
-              Vos véhicules lavés sur place, sans que personne ne se déplace.
-            </h1>
-            <p className="max-w-2xl text-base leading-relaxed text-[var(--muted)] md:text-lg">
-              Concessions, loueurs, flottes d&apos;entreprise : nous intervenons sur vos sites, à Bordeaux et dans la
-              métropole, avec notre eau et notre matériel. Vos équipes réservent en ligne, vous recevez une facture.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <a
-              href="#demande"
-              className="rounded-full bg-[var(--accent-2)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent)]"
-            >
-              Demander un espace Pro
+    <Vitrine page="pro">
+      <HeroPage
+        ariane="Professionnels"
+        surtitre="ESPACE PROFESSIONNELS"
+        titre={
+          <>
+            Lavage de flotte automobile
+            <br />
+            pour les <span className="shine">professionnels</span>
+          </>
+        }
+        texte="Vos véhicules lavés sur place à Bordeaux, sans que personne ne se déplace. Concessions, loueurs et flottes d'entreprise : un espace dédié, des tarifs négociés et une facturation groupée."
+        actions={
+          <>
+            <a className="btn" href="#demande" style={BOUTON_PLEIN}>
+              Demander un espace pro
+              <Fleche />
             </a>
-            <Link
-              href="/login"
-              className="rounded-full border border-[var(--border)] px-6 py-3 text-sm font-medium transition-colors hover:border-[var(--accent)]/60"
-            >
+            <Link href="/login" style={BOUTON_CLAIR}>
               J&apos;ai déjà un accès
             </Link>
-          </div>
-        </header>
-
-        <section className="grid gap-4 sm:grid-cols-2">
-          {ARGUMENTS.map((argument) => (
-            <div key={argument.titre} className="bo-panneau rounded-2xl p-5">
-              <h2 className="text-lg font-medium">{argument.titre}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">{argument.texte}</p>
+          </>
+        }
+        cote={
+          <div
+            className="rise d2"
+            style={{
+              flex: "1 1 380px",
+              minWidth: 0,
+              position: "relative",
+              aspectRatio: "4 / 5",
+              maxWidth: "460px",
+              margin: "0 auto",
+              width: "100%",
+            }}
+          >
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                borderRadius: "30px",
+                overflow: "hidden",
+                boxShadow: "0 50px 120px -40px rgba(91,33,182,.5), 0 0 0 1px rgba(11,9,18,.06)",
+              }}
+            >
+              <img
+                fetchPriority="high"
+                decoding="async"
+                loading="eager"
+                src="/images/lavage-auto-domicile-bordeaux-volkswagen-tiguan.webp"
+                alt="Véhicule d'entreprise nettoyé sur place par X Detailing à Bordeaux"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                  objectPosition: "50% 55%",
+                }}
+              />
             </div>
+            <div
+              className="float v-etiquette-droite"
+              style={{
+                position: "absolute",
+                right: "-24px",
+                top: "32px",
+                padding: "16px 18px",
+                borderRadius: "18px",
+                background: "rgba(255,255,255,.9)",
+                backdropFilter: "blur(14px)",
+                WebkitBackdropFilter: "blur(14px)",
+                boxShadow: "0 24px 60px -20px rgba(11,9,18,.3)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+              }}
+            >
+              <span style={{ fontFamily: MONO, fontSize: "11px", letterSpacing: ".1em", color: "#5E5870" }}>
+                RELEVÉ MENSUEL
+              </span>
+              <strong style={{ fontSize: "18px" }}>1 facture / prestation</strong>
+              <span style={{ fontSize: "13px", color: "#6D28D9" }}>Virement à échéance</span>
+            </div>
+          </div>
+        }
+      />
+
+      <section style={{ padding: "8px clamp(20px,4vw,48px)" }}>
+        <div
+          className="rv"
+          style={{
+            maxWidth: "1240px",
+            margin: "0 auto",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "12px",
+            alignItems: "center",
+          }}
+        >
+          <span style={{ fontSize: "15px", color: "#5E5870", marginRight: "8px" }}>Pour :</span>
+          {PUBLICS.map((cible) => (
+            <span
+              key={cible}
+              style={{
+                padding: "9px 16px",
+                borderRadius: "999px",
+                background: "#fff",
+                border: "1px solid rgba(11,9,18,.1)",
+                fontSize: "15px",
+                fontWeight: 500,
+              }}
+            >
+              {cible}
+            </span>
           ))}
-        </section>
+        </div>
+      </section>
 
-        <section className="flex flex-col gap-4">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--muted)]">Comment ça marche</h2>
-          <ol className="grid gap-4 md:grid-cols-3">
-            {[
-              ["Nous nous parlons", "Vos volumes, vos sites, vos prestations. Nous posons une grille et un contrat."],
-              ["Votre espace s'ouvre", "Vos collaborateurs reçoivent une invitation et choisissent leur mot de passe."],
-              ["Vous réservez", "Créneau, plaque, prestation. La facture suit la prestation, pas l'inverse."],
-            ].map(([titre, texte], i) => (
-              <li key={titre} className="bo-panneau rounded-2xl p-5">
-                <span className="text-xs font-semibold tabular-nums text-[var(--accent-clair)]">0{i + 1}</span>
-                <h3 className="mt-2 font-medium">{titre}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">{texte}</p>
-              </li>
+      <section style={{ padding: "80px clamp(20px,4vw,48px)" }}>
+        <div style={{ maxWidth: "1240px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "40px" }}>
+          <TitreBloc surtitre="AVANTAGES" titre="Un service de nettoyage pensé pour les flottes" />
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}>
+            {AVANTAGES.map((avantage) => (
+              <div
+                key={avantage.titre}
+                className="card rv"
+                style={{
+                  borderRadius: "26px",
+                  border: "1px solid rgba(11,9,18,.08)",
+                  background: "#fff",
+                  padding: "28px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "14px",
+                }}
+              >
+                <span
+                  style={{
+                    width: "52px",
+                    height: "52px",
+                    borderRadius: "16px",
+                    background: "#F5F3FF",
+                    color: "#6D28D9",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d={avantage.trace} />
+                  </svg>
+                </span>
+                <h3 style={{ margin: 0, fontWeight: 700, fontSize: "21px", letterSpacing: "-.02em" }}>
+                  {avantage.titre}
+                </h3>
+                <p style={{ margin: 0, fontSize: "15px", lineHeight: 1.55, color: "#4A4458" }}>{avantage.texte}</p>
+              </div>
             ))}
-          </ol>
-        </section>
+          </div>
+        </div>
+      </section>
 
-        <section id="demande" className="flex flex-col gap-4 scroll-mt-8">
-          <h2 className="text-2xl font-semibold tracking-tight">Demander un espace</h2>
-          <p className="max-w-2xl text-sm leading-relaxed text-[var(--muted)]">
-            Renseignez votre SIRET : nous reprenons les informations publiques de votre société, vous n&apos;avez rien à
-            ressaisir. Nous vous rappelons pour caler la grille et les sites d&apos;intervention.
-          </p>
-          <DemandeEspacePro />
-        </section>
-
-        <footer className="border-t border-[var(--border)] pt-6 text-xs text-[var(--muted)]">
-          <p>
-            X Detailing — lavage automobile à domicile, Bordeaux et alentours.{" "}
-            <Link href="/conditions-generales" className="underline">
-              Conditions générales
-            </Link>
-          </p>
-        </footer>
-      </div>
-    </main>
+      <section style={{ padding: "80px clamp(20px,4vw,48px)", background: "#FAFAFC" }}>
+        <div
+          style={{
+            maxWidth: "1240px",
+            margin: "0 auto",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "56px",
+            alignItems: "flex-start",
+          }}
+        >
+          <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: "20px" }}>
+            <TitreBloc surtitre="FONCTIONNEMENT" titre="Mise en place en trois étapes" />
+            <ol style={{ margin: 0, padding: 0, listStyle: "none" }}>
+              {ETAPES.map(([titre, texte], i) => (
+                <li
+                  key={titre}
+                  className="rv"
+                  style={{
+                    display: "flex",
+                    gap: "20px",
+                    alignItems: "flex-start",
+                    padding: "24px 0",
+                    borderTop: "1px solid rgba(11,9,18,.08)",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      fontSize: "44px",
+                      lineHeight: 1,
+                      letterSpacing: "-.05em",
+                      background: "linear-gradient(180deg,#7C3AED,rgba(124,58,237,.15))",
+                      WebkitBackgroundClip: "text",
+                      backgroundClip: "text",
+                      color: "transparent",
+                      minWidth: "64px",
+                    }}
+                  >
+                    0{i + 1}
+                  </span>
+                  <span style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <h3 style={{ margin: 0, fontWeight: 700, fontSize: "21px", letterSpacing: "-.02em" }}>{titre}</h3>
+                    <span style={{ fontSize: "16px", lineHeight: 1.55, color: "#4A4458" }}>{texte}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div style={{ flex: "1 1 460px", minWidth: 0 }}>
+            <CartonFormulaire id="demande">
+              <EnTeteFormulaire
+                titre="Demander un espace pro"
+                texte="Ce formulaire sert à préparer votre contrat, il ne crée pas d'accès. Le SIRET nous permet de reprendre les informations publiques de votre entreprise."
+              />
+              <DemandeEspacePro />
+            </CartonFormulaire>
+          </div>
+        </div>
+      </section>
+    </Vitrine>
   );
 }

@@ -23,6 +23,9 @@
  */
 import { dateParis } from "@/lib/heure";
 
+/** L'offre de Noël 2026, créée par le catalogue (prisma/catalogue.ts). */
+export const ID_OFFRE_NOEL = "promo-noel-2026";
+
 export type TypeRemise = "POURCENT" | "MONTANT";
 
 /**

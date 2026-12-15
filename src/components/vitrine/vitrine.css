@@ -1,0 +1,355 @@
+/*
+ * Pages publiques (accueil, tarifs, pro, contact, pages villes).
+ *
+ * Tout est rangé sous .vitrine : les noms de classes de la maquette sont
+ * courts (.card, .btn, .pulse…) et ne doivent pas déborder sur le
+ * back-office ni sur l'espace pro.
+ *
+ * La mise en page elle-même vit dans les composants, en styles en ligne
+ * repris de la maquette. Ne reste ici que ce qu'un style en ligne ne sait
+ * pas dire : animations, survols, focus et points de rupture.
+ */
+
+.vitrine {
+  background: #fff;
+  color: #0b0912;
+  font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, var(--font-inter), "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  position: relative;
+  overflow-x: clip;
+}
+
+.vitrine a {
+  color: #7c3aed;
+}
+.vitrine a:hover {
+  color: #5b21b6;
+}
+.vitrine img {
+  max-width: 100%;
+}
+/* Le socle Tailwind passe les SVG en bloc ; la maquette les pose en ligne. */
+.vitrine svg {
+  display: inline;
+}
+.vitrine a[href$="#offre"] span {
+  white-space: nowrap;
+}
+
+@keyframes v-mq {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes v-mqr {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes v-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes v-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes v-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes v-scan {
+  0% {
+    top: -8%;
+  }
+  100% {
+    top: 108%;
+  }
+}
+@keyframes v-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes v-shine {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes v-dash {
+  0%,
+  15% {
+    stroke-dashoffset: 40;
+  }
+  55%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes v-road {
+  to {
+    stroke-dashoffset: -60;
+  }
+}
+@keyframes v-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes v-ripple {
+  0% {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  70%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+@keyframes v-tw {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(0);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+}
+@keyframes v-sweep {
+  0% {
+    transform: translateX(-30px);
+  }
+  70%,
+  100% {
+    transform: translateX(330px);
+  }
+}
+@keyframes v-dirt {
+  0%,
+  20% {
+    opacity: 1;
+  }
+  55%,
+  92% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes v-lift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes v-wig {
+  0%,
+  100% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(-6deg);
+  }
+}
+
+.vitrine .mq {
+  animation: v-mq 48s linear infinite;
+}
+.vitrine .mqr {
+  animation: v-mqr 56s linear infinite;
+}
+.vitrine .mq:hover,
+.vitrine .mqr:hover {
+  animation-play-state: paused;
+}
+.vitrine .spin {
+  animation: v-spin 18s linear infinite;
+}
+.vitrine .pulse {
+  animation: v-pulse 2.4s ease-in-out infinite;
+}
+.vitrine .float {
+  animation: v-float 5s ease-in-out infinite;
+}
+.vitrine .scan {
+  animation: v-scan 4.2s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+.vitrine .rise {
+  animation: v-rise 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.vitrine .d1 {
+  animation-delay: 0.12s;
+}
+.vitrine .d2 {
+  animation-delay: 0.24s;
+}
+.vitrine .d3 {
+  animation-delay: 0.36s;
+}
+.vitrine .shine {
+  background: linear-gradient(90deg, #7c3aed 0%, #7c3aed 35%, #c4b5fd 50%, #7c3aed 65%, #7c3aed 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: v-shine 6s linear infinite;
+}
+.vitrine .fx {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.vitrine .draw {
+  stroke-dasharray: 40;
+  animation: v-dash 2.6s ease-in-out infinite;
+}
+.vitrine .road {
+  animation: v-road 0.9s linear infinite;
+}
+.vitrine .bob {
+  animation: v-bob 0.5s ease-in-out infinite;
+}
+.vitrine .lift {
+  animation: v-lift 1.6s ease-in-out infinite;
+}
+.vitrine .wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: v-spin 0.55s linear infinite;
+}
+.vitrine .rip {
+  animation: v-ripple 2.6s ease-out infinite;
+}
+.vitrine .tw {
+  animation: v-tw 2.2s ease-in-out infinite;
+}
+.vitrine .sweep {
+  animation: v-sweep 3.2s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+.vitrine .dirt {
+  animation: v-dirt 3.2s linear infinite;
+}
+.vitrine .hat {
+  transform-origin: 20% 90%;
+  animation: v-wig 2.4s ease-in-out infinite;
+}
+
+.vitrine .card {
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+    border-color 0.4s,
+    box-shadow 0.5s;
+}
+.vitrine .card:hover {
+  transform: translateY(-8px);
+  border-color: rgba(124, 58, 237, 0.45);
+  box-shadow: 0 40px 80px -40px rgba(124, 58, 237, 0.45);
+}
+.vitrine .btn {
+  transition:
+    transform 0.3s,
+    box-shadow 0.3s;
+}
+.vitrine .btn:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 6px rgba(124, 58, 237, 0.14),
+    0 18px 40px -12px rgba(124, 58, 237, 0.7);
+}
+.vitrine .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+}
+.vitrine .zoom img {
+  transition: transform 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.vitrine .zoom:hover img {
+  transform: scale(1.06);
+}
+.vitrine .field:focus {
+  outline: none;
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.14);
+}
+
+@supports (animation-timeline: view()) {
+  .vitrine .rv {
+    animation: v-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 26%;
+  }
+}
+
+/*
+ * En-tête : sous 820 px les liens quittent la barre et passent dans le
+ * menu déroulant, ouvert par le bouton.
+ */
+.vitrine .v-nav-liens,
+.vitrine .v-nav-pro {
+  display: flex;
+}
+.vitrine .v-nav-burger,
+.vitrine .v-nav-tiroir {
+  display: none;
+}
+@media (max-width: 820px) {
+  .vitrine .v-nav-liens,
+  .vitrine .v-nav-pro {
+    display: none;
+  }
+  .vitrine .v-nav-burger {
+    display: flex;
+  }
+  .vitrine .v-nav-tiroir[data-ouvert="true"] {
+    display: flex;
+  }
+}
+
+/* Téléphone : le logo porte déjà le nom, la barre tient sur une ligne. */
+@media (max-width: 520px) {
+  .vitrine .v-nav-nom {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vitrine *,
+  .vitrine *::before,
+  .vitrine *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

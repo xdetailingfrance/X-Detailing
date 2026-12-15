@@ -12,6 +12,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const maintenant = new Date();
   return [
     { url: `${site}/`, lastModified: maintenant, changeFrequency: "weekly", priority: 1 },
+    { url: `${site}/tarifs`, lastModified: maintenant, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${site}/lavage-auto-domicile-merignac`, lastModified: maintenant, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${site}/contact`, lastModified: maintenant, changeFrequency: "yearly", priority: 0.6 },
     { url: `${site}/pro`, lastModified: maintenant, changeFrequency: "monthly", priority: 0.8 },
     { url: `${site}/conditions-generales`, lastModified: maintenant, changeFrequency: "yearly", priority: 0.3 },
   ];

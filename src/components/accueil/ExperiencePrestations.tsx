@@ -8,6 +8,7 @@ import Agent from "./voiture/Agent";
 import type { OptionPublique, PrestationPublique } from "@/lib/prestationsPubliques";
 import { dateParis, decalerJour, formatParis, jourParis } from "@/lib/heure";
 import { DISTANCE_MAX_TARIFEE } from "@/lib/deplacement";
+import { prixCourt } from "@/lib/vitrine";
 
 // Parcours de réservation immersif de la page d'accueil.
 //
@@ -129,6 +130,23 @@ export default function ExperiencePrestations({
     const params = new URLSearchParams(window.location.search);
     const issue = params.get("paiement");
     const sessionId = params.get("session_id");
+    // Arrivée depuis une autre page (« Réserver cette formule » sur les
+    // tarifs ou une page ville) : le parcours s'ouvre sur la formule
+    // demandée, et l'adresse est nettoyée pour qu'un rechargement ne le
+    // rouvre pas.
+    const demandee = params.get("formule");
+    if (demandee && !sessionId) {
+      const prestation = prestations.find((p) => p.packId === demandee);
+      history.replaceState(null, "", `${window.location.pathname}#formules`);
+      if (!prestation) return;
+      // Une image plus tard : la carte est alors en place, et sa position
+      // sert de point de départ à l'ouverture du parcours.
+      const image = requestAnimationFrame(() => {
+        setDepart(document.getElementById(`formule-${demandee}`)?.getBoundingClientRect() ?? null);
+        setChoix(prestation);
+      });
+      return () => cancelAnimationFrame(image);
+    }
     if (!issue || !sessionId) return;
     history.replaceState(null, "", window.location.pathname);
     const annuler = issue === "annule" ? "&annuler=1" : "";
@@ -150,12 +168,11 @@ export default function ExperiencePrestations({
 
     return (
       <>
-        <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
-          {prestations.map((p, i) => (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "18px" }}>
+          {prestations.map((p) => (
             <CartePrestation
               key={p.packId}
               prestation={p}
-              index={i}
               onChoisir={(rect) => {
                 setDepart(rect);
                 setChoix(p);
@@ -189,17 +206,22 @@ export default function ExperiencePrestations({
     );
 }
 
+/*
+ * Carte d'une formule, au dessin de la refonte de décembre 2026.
+ *
+ * La promotion, le prix barré et le prix affiché viennent du même calcul
+ * que la réservation : ce que la carte annonce est ce qui sera facturé.
+ * Le bouton ouvre le parcours ; la carte entière sert de point de départ
+ * à l'animation d'ouverture.
+ */
 function CartePrestation({
   prestation,
-  index,
   onChoisir,
 }: {
   prestation: PrestationPublique;
-  index: number;
   onChoisir: (rect: DOMRect) => void;
 }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const prix = prestation.tarifs.map((t) => t.prix);
+  const ref = useRef<HTMLElement>(null);
   // Le barré se calcule sur le même gabarit que le prix annoncé — le moins
   // cher — sinon on afficherait « 129 € au lieu de 189 € » en comparant
   // deux véhicules différents.
@@ -207,54 +229,141 @@ function CartePrestation({
     (bas, t) => (bas === null || t.prix < bas.prix ? t : bas),
     null
   );
+  const remise = moinsCher !== null && moinsCher.prix < moinsCher.prixPlein;
+  const vedette = prestation.vedette;
   return (
-    <button
+    <article
       ref={ref}
-      type="button"
-      className="carte-prestation entree"
-      style={{ ["--delai" as string]: `${1500 + index * 160}ms` }}
-      onClick={() => ref.current && onChoisir(ref.current.getBoundingClientRect())}
-      onPointerMove={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        e.currentTarget.style.setProperty("--px", String((e.clientX - r.left) / r.width));
-        e.currentTarget.style.setProperty("--py", String((e.clientY - r.top) / r.height));
+      id={`formule-${prestation.packId}`}
+      className="card rv"
+      style={{
+        position: "relative",
+        borderRadius: "28px",
+        border: `1px solid ${vedette ? "rgba(124,58,237,.45)" : "rgba(11,9,18,.08)"}`,
+        background: vedette ? "radial-gradient(ellipse at 50% 0%, #F1EBFF 0%, #FFFFFF 70%)" : "#FFFFFF",
+        padding: "28px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "20px",
+        minHeight: "540px",
       }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- calque du logo officiel, en filigrane */}
-      <img className="carte-filigrane" src="/marque/x-640.webp" alt="" aria-hidden="true" />
-      <span className="carte-lumiere" aria-hidden="true" />
-      <span className="relative flex h-full flex-col justify-between gap-10 p-6 sm:p-8">
-        <span>
-          {prestation.promotion && (
-            <span className="mb-3 inline-flex items-center gap-2 rounded-full bg-[var(--violet-vif)] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white">
-              {prestation.promotion.mention}
-              <span className="font-normal tracking-normal opacity-80">{prestation.promotion.nom}</span>
-            </span>
-          )}
-          <span className="block text-[11px] font-semibold uppercase tracking-[0.35em] text-[var(--violet-vif)]">
-            {prestation.duree}
-          </span>
-          <span className="mt-3 block text-2xl font-semibold uppercase tracking-[0.06em] text-[var(--encre)] sm:text-3xl">
-            {prestation.titre}
-          </span>
-          <span className="mt-3 block max-w-sm text-sm leading-relaxed text-[var(--chrome)]/65">{prestation.accroche}</span>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+        <span
+          style={{
+            fontFamily: "var(--font-geist-mono), ui-monospace, monospace",
+            fontSize: "12px",
+            letterSpacing: ".1em",
+            color: "#5E5870",
+            textTransform: "uppercase",
+          }}
+        >
+          {prestation.duree}
         </span>
-        <span className="flex items-end justify-between gap-4">
-          {prix.length > 0 && moinsCher && (
-            <span className="text-sm text-[var(--chrome)]/65">
-              à partir de
-              <span className="block text-4xl font-semibold text-[var(--encre)]">{euros(Math.min(...prix))}</span>
-              {moinsCher.prix < moinsCher.prixPlein && (
-                <span className="mt-1 block text-sm text-[var(--chrome)]/55 line-through">
-                  {euros(moinsCher.prixPlein)}
-                </span>
-              )}
-            </span>
-          )}
-          <span className="carte-cta">Réserver →</span>
-        </span>
-      </span>
-    </button>
+        {prestation.promotion && (
+          <span
+            style={{
+              padding: "5px 10px",
+              borderRadius: "999px",
+              background: "#0F7B4A",
+              color: "#fff",
+              fontSize: "11px",
+              fontWeight: 600,
+              letterSpacing: ".06em",
+              textTransform: "uppercase",
+            }}
+          >
+            {prestation.promotion.mention}
+          </span>
+        )}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        {prestation.surtitre && (
+          <span
+            style={{
+              fontSize: "12px",
+              fontWeight: 600,
+              color: "#6D28D9",
+              letterSpacing: ".08em",
+              textTransform: "uppercase",
+            }}
+          >
+            {prestation.surtitre}
+          </span>
+        )}
+        <h3 style={{ margin: 0, fontWeight: 700, fontSize: "25px", lineHeight: 1.15, letterSpacing: "-.03em" }}>
+          {prestation.titre}
+        </h3>
+        <p style={{ margin: 0, fontSize: "15px", lineHeight: 1.5, color: "#4A4458" }}>{prestation.accroche}</p>
+      </div>
+      <ul
+        style={{
+          margin: 0,
+          padding: 0,
+          listStyle: "none",
+          display: "flex",
+          flexDirection: "column",
+          gap: "10px",
+          flexGrow: 1,
+        }}
+      >
+        {prestation.points.map((point) => (
+          <li key={point} style={{ display: "flex", gap: "10px", fontSize: "15px", lineHeight: 1.45, color: "#1F1A2E" }}>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#7C3AED"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              style={{ flexShrink: 0, marginTop: "2px" }}
+            >
+              <path d="M20 6L9 17l-5-5" />
+            </svg>
+            {point}
+          </li>
+        ))}
+      </ul>
+      {moinsCher && (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "4px",
+            paddingTop: "18px",
+            borderTop: "1px solid rgba(11,9,18,.08)",
+          }}
+        >
+          <span style={{ fontSize: "13px", color: "#5E5870" }}>
+            à partir de{remise && <> <s>{prixCourt(moinsCher.prixPlein)}</s></>}
+          </span>
+          <span style={{ fontWeight: 700, fontSize: "38px", letterSpacing: "-.04em" }}>{prixCourt(moinsCher.prix)}</span>
+        </div>
+      )}
+      <button
+        type="button"
+        className="btn"
+        onClick={() => ref.current && onChoisir(ref.current.getBoundingClientRect())}
+        style={{
+          height: "50px",
+          borderRadius: "999px",
+          background: vedette ? "#7C3AED" : "#FFFFFF",
+          color: vedette ? "#FFFFFF" : "#0B0912",
+          border: `1px solid ${vedette ? "#7C3AED" : "rgba(11,9,18,.14)"}`,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontWeight: 600,
+          fontSize: "15px",
+          cursor: "pointer",
+        }}
+      >
+        Réserver cette formule
+      </button>
+    </article>
   );
 }
 

@@ -79,8 +79,10 @@ const LIBELLE_STATUT: Record<string, string> = {
 // Façon de dire la prestation à l'oral (le nom commercial du pack seul
 // ne parle pas forcément à l'équipe).
 const PRESTATION_ORALE: Record<string, string> = {
-  "pack-concession": "un nettoyage intérieur",
-  "pack-concession-luxe": "un nettoyage intérieur et extérieur",
+  "pack-interieur-essentiel": "un nettoyage intérieur essentiel",
+  "pack-interieur-exterieur": "un lavage intérieur et extérieur",
+  "pack-concession": "une préparation Concession, intérieur seul",
+  "pack-concession-luxe": "une préparation Concession Luxe, intérieur et extérieur",
 };
 
 function libelleJour(date: Date) {

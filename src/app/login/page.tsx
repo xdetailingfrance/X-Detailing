@@ -58,7 +58,7 @@ export default function LoginPage() {
       <div className="relative min-h-[420px] min-w-0 flex-[1_1_480px] overflow-hidden bg-[#EDE9FE]">
         {/* eslint-disable-next-line @next/next/no-img-element -- photo servie telle quelle, déjà en WebP */}
         <img
-          src="/marque/camion-atelier.webp"
+          src="/images/camion-atelier-x-detailing.webp"
           alt="Camion-atelier X Detailing"
           width={1206}
           height={1610}

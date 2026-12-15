@@ -4,8 +4,33 @@
 // relancer le script ne crée pas de doublon et ne modifie pas un prix déjà
 // changé dans le back-office.
 import type { PrismaClient } from "../src/generated/prisma/client";
+import { ID_OFFRE_NOEL } from "../src/lib/promotions";
 
 const PACKS = [
+  // Les deux formules d'entrée, ajoutées avec la refonte du site de
+  // décembre 2026. Grille décidée par la direction : paliers de 10 € par
+  // gabarit. Les durées sont des fourchettes ; le créneau se réserve sur la
+  // durée basse.
+  {
+    id: "pack-interieur-essentiel",
+    nom: "Intérieur Essentiel",
+    description:
+      "Aspiration des sièges, moquettes et tapis, dépoussiérage des plastiques, " +
+      "seuils de portes et vitres intérieures.",
+    dureeMinMinutes: 120,
+    dureeMaxMinutes: 180,
+    tarifs: { CITADINE: 109, BERLINE: 119, SUV: 129 },
+  },
+  {
+    id: "pack-interieur-exterieur",
+    nom: "Intérieur + Extérieur",
+    description:
+      "Intérieur Essentiel inclus + prélavage et lavage manuel de la carrosserie, " +
+      "jantes et pneus, vitres extérieures et séchage.",
+    dureeMinMinutes: 120,
+    dureeMaxMinutes: 210,
+    tarifs: { CITADINE: 149, BERLINE: 159, SUV: 169 },
+  },
   {
     id: "pack-concession",
     nom: "Concession",
@@ -46,6 +71,22 @@ const OPTIONS: { id: string; groupe: string; nom: string; prix: number; unite?: 
   { id: "option-tapis-coffre", groupe: "Tapis et coffre", nom: "Tapis de coffre", prix: 15 },
   { id: "option-sous-coffre", groupe: "Tapis et coffre", nom: "Sous-coffre", prix: 25 },
 ];
+
+/*
+ * Offre de Noël 2026 : −10 % sur toutes les formules, jusqu'au 31 décembre
+ * 23 h 59 (heure de Paris). Créée une fois ; ensuite elle appartient au
+ * back-office, qui peut la modifier ou l'arrêter sans que ce script la
+ * rétablisse. Passé sa date de fin, elle s'éteint seule, et le site retire
+ * de lui-même le bandeau et le compte à rebours.
+ */
+export const PROMOTION_NOEL = {
+  id: ID_OFFRE_NOEL,
+  nom: "Offre de Noël",
+  mention: "−10 % Noël",
+  type: "POURCENT",
+  valeur: 10,
+  fin: new Date("2026-12-31T23:59:59+01:00"),
+} as const;
 
 const SECTEURS = [
   { id: "secteur-bordeaux-centre", nom: "Bordeaux Centre", ville: "Bordeaux" },
@@ -96,6 +137,11 @@ export async function semerCatalogue(db: PrismaClient) {
       create: { ...option, unite: option.unite ?? null, quantiteMax: option.quantiteMax ?? null, ordre },
     });
   }
+  await db.promotion.upsert({
+    where: { id: PROMOTION_NOEL.id },
+    update: {},
+    create: { ...PROMOTION_NOEL, packId: null, creePar: "catalogue" },
+  });
     return { secteurs: SECTEURS.length, prestations: PACKS.length, options: OPTIONS.length };
 }
 

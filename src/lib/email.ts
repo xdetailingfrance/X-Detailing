@@ -986,6 +986,49 @@ export async function emailDemandeEspacePro(params: {
   });
 }
 
+/** Ce qu'un visiteur a tapé ne doit pas pouvoir devenir du HTML dans la boîte de la direction. */
+const texteSur = (valeur: string) =>
+  valeur.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Un visiteur a rempli le formulaire de la page contact. */
+export async function emailDemandeContact(params: {
+  reference: string;
+  nom: string;
+  telephone: string;
+  email: string;
+  ville: string;
+  formule: string | null;
+  vehicule: string | null;
+  message: string | null;
+}) {
+  if (!ENTREPRISE.email) return { envoye: false, erreur: "adresse de contact non configurée" };
+  const ligne = (libelle: string, valeur: string | null) =>
+    valeur
+      ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">${libelle}</td><td>${texteSur(valeur)}</td></tr>`
+      : "";
+  const corps = `
+    <p>Une demande de réservation ou de devis est arrivée par la page contact.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Nom</td><td><strong>${texteSur(params.nom)}</strong></td></tr>
+      ${ligne("Téléphone", params.telephone)}
+      ${ligne("E-mail", params.email)}
+      ${ligne("Ville", params.ville)}
+      ${ligne("Formule", params.formule)}
+      ${ligne("Véhicule", params.vehicule)}
+    </table>
+    ${params.message ? `<p style="margin-top:16px;white-space:pre-line">« ${texteSur(params.message)} »</p>` : ""}
+    <p style="margin-top:16px">Rien n'est réservé : la personne attend un rappel ou un message.</p>`;
+
+  return envoyerEmail({
+    destinataire: ENTREPRISE.email,
+    sujet: `Demande de contact — ${params.nom.replace(/[\r\n]+/g, " ")}`,
+    html: gabarit("Nouvelle demande de contact", corps),
+    action: "EMAIL_DEMANDE_CONTACT",
+    entite: "Contact",
+    entiteId: params.reference,
+  });
+}
+
 /** Un contrat arrive à son terme : la direction est prévenue à J-60, J-30, J-7. */
 export async function emailFinContratProche(params: {
   entrepriseId: string;

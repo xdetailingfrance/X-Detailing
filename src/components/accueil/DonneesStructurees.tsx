@@ -1,7 +1,8 @@
 import { ENTREPRISE } from "@/lib/entreprise";
 import { origineSite } from "@/lib/email";
 import type { PrestationPublique } from "@/lib/prestationsPubliques";
-import { COMMUNES, questions } from "@/components/accueil/SectionsAccueil";
+import { VILLES } from "@/lib/vitrine";
+import type { QuestionReponse } from "@/components/vitrine/Faq";
 
 /**
  * Données structurées de la fiche d'entreprise, pour les moteurs et les
@@ -21,7 +22,14 @@ import { COMMUNES, questions } from "@/components/accueil/SectionsAccueil";
  * Les prix viennent de la grille réelle : un balisage qui annoncerait un
  * tarif absent de la page serait du contenu trompeur, sanctionné comme tel.
  */
-export default function DonneesStructurees({ prestations }: { prestations: PrestationPublique[] }) {
+export default function DonneesStructurees({
+  prestations,
+  questions,
+}: {
+  prestations: PrestationPublique[];
+  /** Les questions affichées sur la page, mot pour mot. */
+  questions: QuestionReponse[];
+}) {
   const site = origineSite();
   const prix = prestations.flatMap((p) => p.tarifs.map((t) => t.prix)).filter((n) => n > 0);
 
@@ -36,13 +44,13 @@ export default function DonneesStructurees({ prestations }: { prestations: Prest
     url: site,
     telephone: ENTREPRISE.telephone,
     ...(ENTREPRISE.email ? { email: ENTREPRISE.email } : {}),
-    image: `${site}/marque/logo-1254.webp`,
+    image: `${site}/images/camion-atelier-x-detailing.webp`,
     logo: `${site}/marque/logo-1254.webp`,
     vatID: ENTREPRISE.tva,
     currenciesAccepted: "EUR",
     paymentAccepted: "Carte bancaire, espèces",
     ...(prix.length > 0 ? { priceRange: `${Math.min(...prix)}–${Math.max(...prix)} €` } : {}),
-    areaServed: COMMUNES.map((name) => ({ "@type": "City", name, addressCountry: "FR" })),
+    areaServed: VILLES.map((name) => ({ "@type": "City", name, addressCountry: "FR" })),
     sameAs: [ENTREPRISE.ficheGoogle],
     hasOfferCatalog: {
       "@type": "OfferCatalog",
@@ -77,7 +85,7 @@ export default function DonneesStructurees({ prestations }: { prestations: Prest
     "@context": "https://schema.org",
     "@type": "FAQPage",
     "@id": `${site}/#questions`,
-    mainEntity: questions(prestations).map(({ q, r }) => ({
+    mainEntity: questions.map(({ q, r }) => ({
       "@type": "Question",
       name: q,
       acceptedAnswer: { "@type": "Answer", text: r },

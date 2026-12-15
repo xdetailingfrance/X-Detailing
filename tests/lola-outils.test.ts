@@ -33,6 +33,10 @@ async function vider() {
 before(async () => {
   await vider();
   await semerDemo(db);
+  // Le catalogue sème l'offre de Noël, qui remise toutes les formules
+  // jusqu'à sa date de fin. Ces tests portent sur les outils, pas sur les
+  // promotions : ils attendent le prix plein, quelle que soit la saison.
+  await db.promotion.deleteMany();
 });
 after(async () => {
   await vider();

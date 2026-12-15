@@ -2,6 +2,16 @@
 
 import { useState } from "react";
 import { normaliserSiret, siretValide } from "@/lib/pro";
+import {
+  BOUTON_ENVOI,
+  CHAMP,
+  Champ,
+  Confirmation,
+  Erreur,
+  FACULTATIF,
+  GRILLE_FORMULAIRE,
+  ZONE_TEXTE,
+} from "@/components/vitrine/champs";
 
 /**
  * Le formulaire de demande.
@@ -58,82 +68,108 @@ export default function DemandeEspacePro() {
 
   if (envoye) {
     return (
-      <div className="bo-panneau rounded-2xl p-6">
-        <p className="text-lg font-medium">C&apos;est noté, merci.</p>
-        <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
-          Nous revenons vers vous très vite pour caler la grille de prix et vos sites d&apos;intervention. Votre espace
-          s&apos;ouvrira à ce moment-là.
-        </p>
-      </div>
+      <Confirmation
+        titre="C'est noté, merci."
+        texte="Nous revenons vers vous très vite pour caler la grille de prix et vos sites d'intervention. Votre espace s'ouvrira à ce moment-là."
+      />
     );
   }
 
-  return (
-    <div className="bo-panneau flex flex-col gap-4 rounded-2xl p-5 md:p-6">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm">
-          SIRET
-          <input
-            className="bo-champ tabular-nums"
-            value={siret}
-            onChange={(e) => majSiret(e.target.value)}
-            inputMode="numeric"
-            placeholder="14 chiffres"
-          />
-          {trouve && <span className="text-xs text-[var(--success)]">{trouve}</span>}
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Raison sociale
-          <input className="bo-champ" value={raisonSociale} onChange={(e) => setRaisonSociale(e.target.value)} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Votre nom
-          <input className="bo-champ" value={contact} onChange={(e) => setContact(e.target.value)} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Téléphone
-          <input
-            className="bo-champ"
-            value={telephone}
-            onChange={(e) => setTelephone(e.target.value)}
-            inputMode="tel"
-            autoComplete="tel"
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-          Adresse e-mail
-          <input
-            type="email"
-            className="bo-champ"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-          Votre besoin <span className="text-xs text-[var(--muted)]">(facultatif)</span>
-          <textarea
-            className="bo-champ min-h-24"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Combien de véhicules par mois, sur quels sites, quelles prestations…"
-          />
-        </label>
-      </div>
+  const incomplet = !siretValide(siret) || !email || !contact || !telephone;
 
-      {erreur && <p className="text-sm text-[var(--danger)]">{erreur}</p>}
+  return (
+    <form
+      style={GRILLE_FORMULAIRE}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!incomplet) envoyer();
+      }}
+    >
+      <Champ libelle="SIRET" pour="siret">
+        <input
+          className="field"
+          id="siret"
+          style={{ ...CHAMP, fontVariantNumeric: "tabular-nums" }}
+          value={siret}
+          onChange={(e) => majSiret(e.target.value)}
+          inputMode="numeric"
+          placeholder="14 chiffres"
+          autoComplete="off"
+          required
+        />
+        {trouve && <span style={{ fontSize: "13px", color: "#0F7B4A" }}>{trouve}</span>}
+      </Champ>
+      <Champ libelle="Raison sociale" pour="raison">
+        <input
+          className="field"
+          id="raison"
+          style={CHAMP}
+          value={raisonSociale}
+          onChange={(e) => setRaisonSociale(e.target.value)}
+          placeholder="Votre entreprise"
+          autoComplete="organization"
+        />
+      </Champ>
+      <Champ libelle="Nom" pour="nom">
+        <input
+          className="field"
+          id="nom"
+          style={CHAMP}
+          value={contact}
+          onChange={(e) => setContact(e.target.value)}
+          placeholder="Prénom Nom"
+          autoComplete="name"
+          required
+        />
+      </Champ>
+      <Champ libelle="Téléphone" pour="tel">
+        <input
+          className="field"
+          id="tel"
+          type="tel"
+          style={CHAMP}
+          value={telephone}
+          onChange={(e) => setTelephone(e.target.value)}
+          placeholder="06 00 00 00 00"
+          autoComplete="tel"
+          required
+        />
+      </Champ>
+      <Champ libelle="E-mail professionnel" pour="email" large>
+        <input
+          className="field"
+          id="email"
+          type="email"
+          style={CHAMP}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="vous@entreprise.fr"
+          autoComplete="email"
+          required
+        />
+      </Champ>
+      <Champ libelle={<>Votre besoin {FACULTATIF}</>} pour="besoin" large>
+        <textarea
+          className="field"
+          id="besoin"
+          rows={4}
+          style={ZONE_TEXTE}
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder="Nombre de véhicules, sites, fréquence…"
+        />
+      </Champ>
+
+      {erreur && <Erreur>{erreur}</Erreur>}
 
       <button
-        type="button"
-        onClick={envoyer}
-        disabled={occupe || !siretValide(siret) || !email || !contact || !telephone}
-        className="w-fit rounded-full bg-[var(--accent-2)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+        className="btn"
+        type="submit"
+        disabled={occupe || incomplet}
+        style={{ ...BOUTON_ENVOI, opacity: occupe || incomplet ? 0.45 : 1, cursor: occupe || incomplet ? "not-allowed" : "pointer" }}
       >
         {occupe ? "Envoi…" : "Envoyer ma demande"}
       </button>
-      <p className="text-xs text-[var(--muted)]">
-        Ces informations servent uniquement à préparer votre contrat. Aucun accès n&apos;est créé par ce formulaire.
-      </p>
-    </div>
+    </form>
   );
 }
