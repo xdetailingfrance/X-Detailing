@@ -16,10 +16,10 @@ import { resoudreCreneauSouhaite, trouverDevis } from "@/lib/devis";
  */
 function verrou(statut: string): string | null {
   if (statut === "ACOMPTE_PAYE") {
-    return "L'acompte de ce devis est payé. Il n'est plus modifiable : remboursez l'acompte si l'offre doit changer.";
+    return "L'acompte de ce devis est payé : il ne peut plus être ni modifié ni supprimé. Remboursez l'acompte si l'offre doit changer.";
   }
   if (statut === "RDV_CREE") {
-    return "Ce devis est devenu un rendez-vous. Modifiez le rendez-vous, pas le devis qui l'a produit.";
+    return "Ce devis est devenu un rendez-vous. C'est le rendez-vous qu'il faut reprendre, pas le devis qui l'a produit.";
   }
   return null;
 }
