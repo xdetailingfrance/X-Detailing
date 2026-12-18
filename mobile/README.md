@@ -1,0 +1,42 @@
+# Application X Detailing (iOS et Android)
+
+Expo SDK 58, expo-router, TypeScript. L'espace affiché dépend du compte :
+
+| Compte | Espace |
+| --- | --- |
+| Opérateur | `src/app/operateur` : tournée, trajet, contrôle, prestation, encaissement |
+| Directeur, responsable, commercial, comptable | `src/app/direction`, selon les permissions |
+| Société cliente | `src/app/pro` : relevé, réservation, factures |
+
+Les comptes sont ceux du site. Toute la logique métier reste sur le serveur
+(dossier parent) : l'application lit et envoie, elle ne calcule ni prix ni
+facture.
+
+## Développer
+
+```bash
+npm install
+npm run verifier      # typage et lint
+EXPO_PUBLIC_API_URL=http://<ip-du-mac>:3000 npx expo start
+```
+
+Sans `EXPO_PUBLIC_API_URL`, l'application parle à `https://www.xdetailing.fr`.
+Le suivi de position en arrière-plan ne fonctionne pas dans Expo Go : il faut
+une version de développement (`eas build --profile development`).
+
+`npx expo export --platform web` sert seulement à contrôler les écrans :
+photos, position et stockage sécurisé n'existent que sur téléphone.
+
+## Publier
+
+1. Mettre le site en ligne d'abord : l'application a besoin de ses nouvelles
+   routes et de la migration `degats_constates`.
+2. `npx eas-cli build --profile preview` pour un essai interne.
+3. `npx eas-cli build --profile production`, puis `npx eas-cli submit`.
+
+Il faut un compte Expo, un compte Apple Developer et un compte Google Play
+au nom de X Detailing. L'identifiant `fr.xdetailing.app` (`app.json`) devient
+définitif à la première publication.
+
+Position : partagée du départ à l'arrivée uniquement, à la demande de
+l'opérateur. Les deux magasins demandent de le justifier à la soumission.

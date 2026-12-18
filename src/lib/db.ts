@@ -149,6 +149,7 @@ const CHAMPS_RDV = [
   "signatureControleDataUrl",
   "signatureControleAt",
   "photosAvant",
+  "degatsConstates",
   "lavageDemarreAt",
   "photosApres",
   "signatureFinDataUrl",

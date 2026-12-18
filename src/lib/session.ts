@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import {
   SESSION_COOKIE,
   DEMO_SESSION_COOKIE,
@@ -8,6 +8,7 @@ import {
   type SessionPayload,
 } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { sessionMobile } from "@/lib/sessionMobile";
 
 async function sessionDemoParDefaut(): Promise<SessionPayload> {
   // Aucun persona choisi via /demo : se rattache au compte OWNER existant
@@ -32,9 +33,14 @@ export async function getSession(): Promise<SessionPayload | null> {
     return persona ?? (await sessionDemoParDefaut());
   }
 
+    // Application mobile : jeton en en-tête, compte relu en base.
+    const autorisation = (await headers()).get("authorization");
+    if (autorisation) return sessionMobile(autorisation);
+
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE)?.value;
     if (!token) return null;
-    return verifierSession(token);
+    const session = await verifierSession(token);
+    return session?.mobile ? null : session;
 }
 

@@ -92,7 +92,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
        if (typeof body.dataUrl !== "string" || !body.dataUrl.startsWith("data:image/")) {
          return NextResponse.json({ error: "signature invalide" }, { status: 400 });
        }
-       action = { type: body.type, dataUrl: body.dataUrl };
+       action =
+         body.type === "SIGNATURE_CONTROLE" && Array.isArray(body.degats)
+           ? {
+               type: "SIGNATURE_CONTROLE",
+               dataUrl: body.dataUrl,
+               degats: body.degats
+                 .filter((d: unknown): d is string => typeof d === "string" && d.trim() !== "")
+                 .slice(0, 12)
+                 .map((d: string) => d.trim().slice(0, 60)),
+             }
+           : { type: body.type, dataUrl: body.dataUrl };
        break;
         // Les photos passent par la route dédiée, qui dépose d'abord le
         // fichier : cocher une photo sans image n'a plus de sens depuis que
@@ -109,6 +119,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         default:
           return NextResponse.json({ error: "action inconnue" }, { status: 400 });
     }
+
+    if (action.type === "ENVOYER_LIEN_PAIEMENT" && !paiementEnLigneActif()) {
+      return NextResponse.json(
+        { error: "Le paiement en ligne n'est pas configuré : encaissez en espèces ou par votre terminal." },
+        { status: 503 }
+      );
+    }
+    // Rien n'est parti : le dossier ne doit pas annoncer un lien envoyé.
+    const lienPrecedent = rdv.lienPaiementEnvoyeAt ?? null;
+    const oublierLien = () =>
+      db.rendezVous.update({ where: { id: rdv.id }, data: { lienPaiementEnvoyeAt: lienPrecedent } });
 
     try {
       const resultat = await appliquerActionWorkflow(rdv, action);
@@ -176,12 +197,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
        * n'arrivera jamais.
        */
       if (action.type === "ENVOYER_LIEN_PAIEMENT" && rdv.lienPaiementEnvoyeAt) {
-        if (!paiementEnLigneActif()) {
-          return NextResponse.json(
-            { error: "Le paiement en ligne n'est pas configuré : encaissez en espèces ou par votre terminal." },
-            { status: 503 }
-          );
-        }
         const client = await db.client.findUnique({ where: { id: rdv.clientId } });
         const montant = soldeDu(rdv);
         try {
@@ -190,6 +205,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           const sms = await smsAuClient(rdv, await MODELES_SMS.lienPaiement(rdv, session.url, montant), "MANUEL", "operateur");
           const courriel = await emailLienPaiement(rdv, session.url, montant);
           if (sms?.statut === "ECHEC" && !courriel.envoye) {
+            await oublierLien();
             return NextResponse.json(
               { error: `Le lien n'a pu être transmis ni par SMS ni par e-mail (${courriel.erreur ?? sms?.erreur}).` },
               { status: 502 }
@@ -197,6 +213,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           }
         } catch (e) {
           console.error("Lien de paiement du solde impossible", e);
+          await oublierLien();
           return NextResponse.json(
             { error: "Le lien de paiement n'a pas pu être créé. Réessayez, ou encaissez autrement." },
             { status: 502 }
