@@ -86,6 +86,15 @@ const REGLES: [string, Permission][] = [
   ["/api/entreprises", "pro"],
   ["/api/contrats", "pro"],
   ["/api/siret", "pro"],
+  // Lectures de l'application mobile de la direction. La première ligne
+  // ferme tout ce qui n'est pas nommé ensuite.
+  ["/api/direction", "planning"],
+  ["/api/direction/clients", "clients"],
+  ["/api/direction/devis", "devis"],
+  ["/api/direction/factures", "finances"],
+  ["/api/direction/statistiques", "finances"],
+  ["/api/direction/contrats", "pro"],
+  ["/api/direction/promotions", "tarifs"],
 ];
 
 export function permissionRequise(chemin: string): Permission | null {
@@ -146,6 +155,9 @@ const REGLES_PRO: [string, PermissionPro][] = [
   ["/api/pro/releves", "factures"],
   ["/api/pro/equipe", "equipe"],
   ["/api/pro/contrat", "contrat"],
+  ["/api/pro/mobile/releve", "factures"],
+  ["/api/pro/mobile/factures", "factures"],
+  ["/api/pro/mobile/reserver", "reserver"],
 ];
 
 export function permissionProRequise(chemin: string): PermissionPro | null {

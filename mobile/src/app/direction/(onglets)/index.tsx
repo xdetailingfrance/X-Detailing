@@ -1,0 +1,57 @@
+import { router } from "expo-router";
+import ChartColumn from "lucide-react-native/icons/chart-column";
+import Clock from "lucide-react-native/icons/clock";
+import Euro from "lucide-react-native/icons/euro";
+import { Pressable, View } from "react-native";
+import { euros, jourLong, pluriel } from "@/lib/format";
+import { useRequete } from "@/lib/requete";
+import { useSession } from "@/lib/session";
+import { c } from "@/lib/theme";
+import type { LigneRdv } from "@/lib/types";
+import { Bouton, Carte, Chiffre, EnTete, Etat, Ligne, Liste, Page, T, Titre, Vide } from "@/ui/base";
+import { LigneRendezVous } from "@/ui/rdv";
+
+type Accueil = {
+  aConfirmer: number;
+  duJour: LigneRdv[];
+  finances: { periode: string; caRealise: number; caReserve: number; nbTermines: number; resteARecevoir: number } | null;
+};
+
+export default function AccueilDirection() {
+  const { compte } = useSession();
+  const { donnees, erreur, chargement, recharger } = useRequete<Accueil>("/api/direction/accueil");
+  const f = donnees?.finances;
+  return (
+    <Page
+      rafraichir={() => void recharger()}
+      enCours={chargement}
+      entete={<EnTete surtitre={jourLong(new Date().toISOString())} titre={`Bonjour ${compte?.nom ?? ""}`.trim()} />}
+    >
+      <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
+      {donnees && (
+        <>
+          {donnees.aConfirmer > 0 && (
+            <Carte style={{ padding: 0 }}>
+              <Ligne icone={Clock} ton="jaune" titre={`${pluriel(donnees.aConfirmer, "réservation")} à confirmer`} detail="Les clients attendent votre réponse." onPress={() => router.navigate(`/direction/reservations?statut=EN_ATTENTE&appel=${Date.now()}`)} />
+            </Carte>
+          )}
+          {f && (
+            <View style={{ flexDirection: "row", gap: 13 }}>
+              <Chiffre icone={ChartColumn} titre="CA réalisé" valeur={euros(f.caRealise, 0)} detail={`${f.periode} · ${euros(f.caReserve, 0)} à venir`} onPress={() => router.push("/direction/statistiques")} />
+              <Chiffre icone={Euro} ton={f.resteARecevoir > 0 ? "rouge" : "vert"} titre="Reste à recevoir" valeur={euros(f.resteARecevoir)} detail="prestations terminées" onPress={() => router.push("/direction/factures")} />
+            </View>
+          )}
+          <Titre droite={<Pressable hitSlop={12} accessibilityRole="button" onPress={() => router.navigate("/direction/planning")}><T poids="demi" couleur={c.violet}>Planning</T></Pressable>}>
+            Aujourd&apos;hui
+          </Titre>
+          {donnees.duJour.length === 0 ? <Vide>Aucun rendez-vous aujourd&apos;hui.</Vide> : (
+            <Liste>
+              {donnees.duJour.map((r) => <LigneRendezVous key={r.id} rdv={r} couleur={r.pro ? c.orange : c.violet} onPress={() => router.push(`/direction/rdv/${r.id}`)} />)}
+            </Liste>
+          )}
+          <Bouton genre="pale" onPress={() => router.push("/direction/nouveau")}>Nouveau rendez-vous</Bouton>
+        </>
+      )}
+    </Page>
+  );
+}

@@ -123,3 +123,29 @@ filtres par période, opérateur, prestation et source).
 Phase 4 : CRM et pipeline commercial, devis express en 30 secondes (PDF,
 envoi SMS/e-mail, relances), préparation de la réception des leads Meta.
 
+## Application mobile iOS et Android (18 décembre 2026)
+
+Une seule application Expo (`mobile/`), trois espaces selon le compte :
+opérateur, direction, Espace Pro. Elle appelle ce serveur et ne refait
+aucune règle métier. Mode d'emploi : [`mobile/README.md`](../../mobile/README.md).
+
+### Côté serveur
+
+- Session par jeton (`/api/auth/mobile`, 30 jours). Le compte est relu à
+  chaque appel : désactivation ou changement de mot de passe coupent l'accès.
+- Lectures dédiées : `/api/operateur/tournee`, `/api/direction/*`,
+  `/api/pro/mobile/*`, sous les mêmes permissions que les pages du site.
+- `RendezVous.degatsConstates` : dégâts relevés avant la signature d'arrivée.
+- Corrigé : un lien de paiement qui n'avait pas pu partir restait noté
+  « envoyé » dans le dossier.
+
+### Écarts avec les maquettes
+
+Absents de l'application, plutôt que simulés : Tap to Pay, carte et durée
+d'arrivée intégrées (Waze ou Plans s'ouvre), notifications poussées,
+messagerie, réglage des relances, codes promo, avis Google, demandes de
+devis.
+
+Différents : couleurs du planning par opérateur (aucun « camion » en base) ;
+photos demandées mais non bloquantes, comme sur le site ; facture pro par
+prestation et non mensuelle.

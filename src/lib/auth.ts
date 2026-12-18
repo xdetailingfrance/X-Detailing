@@ -20,6 +20,14 @@ export type SessionPayload = {
    * n'atteindrait donc rien d'autre que sa propre société.
    */
   entrepriseId?: string | null;
+  /**
+   * Jeton de l'application mobile. Il dure trente jours : il n'est donc
+   * jamais cru sur sa seule signature, le compte est relu à chaque appel
+   * (src/lib/sessionMobile.ts). Refusé s'il est présenté en cookie.
+   */
+  mobile?: boolean;
+  /** Empreinte du mot de passe : en changer déconnecte les téléphones. */
+  empreinte?: string;
 };
 
 function secret() {
@@ -38,11 +46,11 @@ export async function verifierMotDePasse(motDePasse: string, hash: string) {
   return bcrypt.compare(motDePasse, hash);
 }
 
-export async function signerSession(payload: SessionPayload) {
+export async function signerSession(payload: SessionPayload, dureeSecondes = DUREE_SESSION_SECONDES) {
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime(`${DUREE_SESSION_SECONDES}s`)
+    .setExpirationTime(`${dureeSecondes}s`)
     .sign(secret());
 }
 
@@ -56,6 +64,7 @@ export async function verifierSession(token: string): Promise<SessionPayload | n
       operateurId: (payload.operateurId as string | null) ?? null,
       email: payload.email as string,
       entrepriseId: (payload.entrepriseId as string | null) ?? null,
+      ...(payload.mobile === true ? { mobile: true, empreinte: String(payload.empreinte ?? "") } : {}),
     };
     } catch {
       return null;

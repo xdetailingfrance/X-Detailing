@@ -391,6 +391,8 @@ model RendezVous {
     positionAt               DateTime?
     signatureControleDataUrl String?
     signatureControleAt      DateTime?
+    /// Dégâts déjà présents, relevés à l'arrivée et couverts par la signature.
+    degatsConstates          String[] @default([])
     photosAvant              Json
     lavageDemarreAt          DateTime?
     photosApres              Json

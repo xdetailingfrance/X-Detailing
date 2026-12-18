@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth";
 import { accueilDuRole, aLaPermission, aLaPermissionPro, permissionRequise, permissionProRequise } from "@/lib/permissions";
 import { estRolePro } from "@/lib/pro";
+import { sessionMobile } from "@/lib/sessionMobile";
 
 // Permissions par rôle appliquées côté serveur (src/lib/permissions.ts) :
 // un rôle non autorisé n'atteint jamais la page NI l'API — impossible de
@@ -79,8 +80,17 @@ export async function proxy(request: NextRequest) {
       }
       session = persona;
     } else {
-      const token = request.cookies.get(SESSION_COOKIE)?.value;
-      session = token ? await verifierSession(token) : null;
+      // L'application mobile s'annonce par un en-tête ; le navigateur, par
+      // son cookie. Un jeton mobile glissé dans le cookie est refusé : il
+      // échapperait à la relecture du compte en base.
+      const autorisation = request.headers.get("authorization");
+      if (autorisation) {
+        session = await sessionMobile(autorisation);
+      } else {
+        const token = request.cookies.get(SESSION_COOKIE)?.value;
+        session = token ? await verifierSession(token) : null;
+        if (session?.mobile) session = null;
+      }
       if (!session) {
         return reponseNonAutorisee(request, pathname);
       }

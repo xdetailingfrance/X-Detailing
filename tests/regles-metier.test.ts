@@ -214,7 +214,7 @@ test("workflow opérateur : photos et signatures obligatoires avant la clôture"
     assert.ok((await faire({ type: "DEMARRER_ROUTE" })).ok);
     assert.ok((await faire({ type: "CONFIRMER_ARRIVEE" })).ok);
     assert.equal((await faire({ type: "PASSER_PHOTOS_AVANT" })).ok, false); // signature manquante
-    assert.ok((await faire({ type: "SIGNATURE_CONTROLE", dataUrl: signature })).ok);
+    assert.ok((await faire({ type: "SIGNATURE_CONTROLE", dataUrl: signature, degats: ["Jante abîmée"] })).ok);
     assert.ok((await faire({ type: "PASSER_PHOTOS_AVANT" })).ok);
     // Les photos ne conditionnent plus le passage : un opérateur bloqué
     // devant un client est un problème plus certain que l'absence de preuve
@@ -238,6 +238,9 @@ test("workflow opérateur : photos et signatures obligatoires avant la clôture"
   assert.match(final.numeroFacture ?? "", /^FACT-\d{4}-/);
   assert.equal(final.photosAvant.length, 3);
   assert.equal(final.photosApres.length, 1);
+  // Ce que le client a signé à l'arrivée reste au dossier, daté.
+  assert.deepEqual(final.degatsConstates, ["Jante abîmée"]);
+  assert.ok(final.historique.some((h) => h.libelle.includes("Jante abîmée")));
 });
 
 test("décalage : la journée va jusqu'à 18h, donc le départ de 15h reste ouvert pour 3 h", async () => {

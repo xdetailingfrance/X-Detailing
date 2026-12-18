@@ -1,0 +1,138 @@
+import { router, useLocalSearchParams } from "expo-router";
+import User from "lucide-react-native/icons/user";
+import UserPlus from "lucide-react-native/icons/user-plus";
+import { useState } from "react";
+import { View } from "react-native";
+import { avertir, confirmer } from "@/lib/actions";
+import { api } from "@/lib/api";
+import { useDiffere } from "@/lib/differe";
+import { duree, euros, jourLong, midi } from "@/lib/format";
+import { useRequete } from "@/lib/requete";
+import { CATEGORIES, type Categorie } from "@/lib/types";
+import { Barre, Bouton, Carte, Champ, Encart, Etat, Ligne, Liste, Page, Puce, Puces, Rubrique, T, Vide } from "@/ui/base";
+import { ChoixCreneau } from "@/ui/ChoixCreneau";
+import type { FicheClient } from "./client/[id]";
+
+type Formules = { formules: { id: string; nom: string; dureeMinutes: number; tarifs: { categorie: Categorie; prix: number }[] }[] };
+
+export default function NouveauRdv() {
+  const params = useLocalSearchParams<{ client?: string; jour?: string }>();
+  const [clientId, setClientId] = useState(params.client ?? "");
+  const [creation, setCreation] = useState(false);
+  if (clientId) return <Rdv clientId={clientId} jour={params.jour ?? ""} />;
+  if (creation) return <NouveauClient annuler={() => setCreation(false)} cree={setClientId} />;
+  return <ChoixClient choisir={setClientId} creer={() => setCreation(true)} />;
+}
+
+function ChoixClient({ choisir, creer }: { choisir: (id: string) => void; creer: () => void }) {
+  const [q, setQ] = useState("");
+  const recherche = useDiffere(q);
+  const { donnees, erreur, recharger } = useRequete<{ clients: { id: string; nom: string; telephone: string; ville: string | null }[] }>(
+    `/api/direction/clients?type=particuliers&q=${encodeURIComponent(recherche)}`
+  );
+  return (
+    <Page entete={<Barre titre="Nouveau rendez-vous" />}>
+      <Champ nom="Pour quel client ?" placeholder="Nom, téléphone, ville…" value={q} onChangeText={setQ} autoCorrect={false} />
+      <Liste>{[<Ligne key="n" icone={UserPlus} titre="Nouveau client" detail="Saisir ses coordonnées" onPress={creer} />]}</Liste>
+      <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
+      {donnees?.clients.length === 0 && <Vide>Aucun client trouvé.</Vide>}
+      {!!donnees?.clients.length && <Liste>{donnees.clients.slice(0, 20).map((x) => <Ligne key={x.id} icone={User} titre={x.nom} detail={[x.telephone, x.ville].filter(Boolean).join(" · ")} onPress={() => choisir(x.id)} />)}</Liste>}
+    </Page>
+  );
+}
+
+function NouveauClient({ annuler, cree }: { annuler: () => void; cree: (id: string) => void }) {
+  const [f, setF] = useState({ prenom: "", nom: "", telephone: "", email: "", adresse: "", codePostal: "", ville: "", modele: "" });
+  const [categorie, setCategorie] = useState<Categorie | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const champ = (cle: keyof typeof f) => ({ value: f[cle], onChangeText: (t: string) => setF((p) => ({ ...p, [cle]: t })) });
+  const complet = [f.prenom, f.nom, f.telephone, f.adresse, f.ville].every((v) => v.trim()) && categorie;
+  const enregistrer = async () => {
+    setEnCours(true);
+    try {
+      const client = await api<{ id: string }>("/api/clients", {
+        corps: {
+          prenom: f.prenom, nom: f.nom, telephone: f.telephone, email: f.email.trim() || null,
+          adresse: { adresse: f.adresse.trim(), ville: f.ville.trim(), codePostal: f.codePostal.trim() || null },
+          vehicule: { categorie, modele: f.modele.trim() || null },
+        },
+      });
+      cree(client.id);
+    } catch (e) {
+      avertir("Client non enregistré", e instanceof Error ? e.message : undefined);
+      setEnCours(false);
+    }
+  };
+  return (
+    <Page entete={<Barre titre="Nouveau client" />} pied={<><Bouton enCours={enCours} inactif={!complet} onPress={() => void enregistrer()}>Enregistrer et continuer</Bouton><Bouton genre="contour" onPress={annuler}>Retour à la recherche</Bouton></>}>
+      <Carte style={{ gap: 14 }}>
+        <Champ nom="Prénom" autoCapitalize="words" {...champ("prenom")} />
+        <Champ nom="Nom" autoCapitalize="words" {...champ("nom")} />
+        <Champ nom="Téléphone" keyboardType="phone-pad" {...champ("telephone")} />
+        <Champ nom="E-mail (facultatif)" keyboardType="email-address" autoCapitalize="none" {...champ("email")} />
+      </Carte>
+      <Carte style={{ gap: 14 }}>
+        <Champ nom="Adresse de la prestation" {...champ("adresse")} />
+        <Champ nom="Code postal" keyboardType="number-pad" maxLength={5} {...champ("codePostal")} />
+        <Champ nom="Ville" {...champ("ville")} />
+      </Carte>
+      <Carte style={{ gap: 14 }}>
+        <T poids="demi" taille={14}>Catégorie du véhicule</T>
+        <Puces>{CATEGORIES.map((k) => <Puce key={k.valeur} actif={categorie === k.valeur} onPress={() => setCategorie(k.valeur)}>{k.libelle}</Puce>)}</Puces>
+        <Champ nom="Modèle (facultatif)" placeholder="Peugeot 208" {...champ("modele")} />
+      </Carte>
+    </Page>
+  );
+}
+
+function Rdv({ clientId, jour }: { clientId: string; jour: string }) {
+  const { donnees: client, erreur, recharger } = useRequete<FicheClient>(`/api/direction/clients/${clientId}`);
+  const { donnees: catalogue, erreur: erreurCatalogue } = useRequete<Formules>("/api/direction/formules");
+  const [choix, setChoix] = useState<{ vehicule?: string; adresse?: string; pack?: string }>({});
+  const [creneau, setCreneau] = useState({ jour, heure: "" });
+  const [notes, setNotes] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  if (!client || !catalogue) return <Page entete={<Barre titre="Nouveau rendez-vous" />}><Etat erreur={erreur ?? erreurCatalogue} vide reessayer={() => void recharger()} /></Page>;
+
+  const vehicule = client.vehicules.find((v) => v.id === choix.vehicule) ?? client.vehicules[0];
+  const adresse = client.adresses.find((a) => a.id === choix.adresse) ?? client.adresses[0];
+  // Seules les formules tarifées pour ce véhicule : les autres seraient refusées.
+  const formules = catalogue.formules
+    .map((p) => ({ ...p, prix: p.tarifs.find((t) => t.categorie === vehicule?.categorie)?.prix }))
+    .filter((p) => p.prix != null);
+  const pack = formules.find((p) => p.id === choix.pack);
+
+  const creer = async () => {
+    if (!pack || !vehicule || !adresse) return;
+    if (!(await confirmer("Créer le rendez-vous ?", `${client.nom}, ${jourLong(midi(creneau.jour)).toLowerCase()} à ${creneau.heure}. Le client reçoit une confirmation par SMS et e-mail.`, "Créer"))) return;
+    setEnCours(true);
+    try {
+      const rdv = await api<{ id: string }>("/api/rendez-vous", {
+        corps: { clientId, vehiculeId: vehicule.id, adresseId: adresse.id, packId: pack.id, dateHeure: `${creneau.jour}T${creneau.heure}`, notes: notes.trim() || null, source: "TELEPHONE" },
+      });
+      router.replace(`/direction/rdv/${rdv.id}`);
+    } catch (e) {
+      avertir("Rendez-vous non créé", e instanceof Error ? e.message : undefined);
+      setEnCours(false);
+    }
+  };
+
+  return (
+    <Page entete={<Barre titre="Nouveau rendez-vous" />} pied={<Bouton enCours={enCours} inactif={!pack || !creneau.heure || !adresse} onPress={() => void creer()}>Créer le rendez-vous</Bouton>}>
+      <View style={{ paddingHorizontal: 4 }}><T poids="tresGras" taille={26}>{client.nom}</T></View>
+      {(!vehicule || !adresse) && <Encart ton="jaune">{`Il manque ${!vehicule ? "un véhicule" : "une adresse"} sur la fiche de ce client : complétez-la dans le back-office.`}</Encart>}
+      {client.vehicules.length > 0 && <Rubrique>Véhicule</Rubrique>}
+      <Puces>{client.vehicules.map((v) => <Puce key={v.id} actif={v.id === vehicule?.id} onPress={() => setChoix((p) => ({ ...p, vehicule: v.id }))}>{[v.nom ?? v.categorie.toLowerCase(), v.immatriculation].filter(Boolean).join(" · ")}</Puce>)}</Puces>
+      {client.adresses.length > 0 && <Rubrique>Adresse</Rubrique>}
+      <Puces>{client.adresses.map((a) => <Puce key={a.id} actif={a.id === adresse?.id} onPress={() => setChoix((p) => ({ ...p, adresse: a.id }))}>{`${a.adresse}, ${a.ville}`}</Puce>)}</Puces>
+      <Rubrique>Formule</Rubrique>
+      {formules.length === 0 ? <Vide>Aucune formule tarifée pour ce véhicule.</Vide> : (
+        <View style={{ gap: 9 }}>{formules.map((p) => <Puce key={p.id} actif={p.id === pack?.id} onPress={() => setChoix((x) => ({ ...x, pack: p.id }))}>{`${p.nom} · ${euros(p.prix!, 0)} · ${duree(p.dureeMinutes)}`}</Puce>)}</View>
+      )}
+      <Rubrique>Date et heure</Rubrique>
+      <ChoixCreneau valeur={creneau} onChange={setCreneau} />
+      <Champ nom="Notes (facultatif)" value={notes} onChangeText={setNotes} multiline maxLength={500} />
+      <T taille={13.5}>Le prix définitif, promotion et déplacement compris, est calculé à la création. Options et remises se règlent dans le back-office.</T>
+    </Page>
+  );
+}

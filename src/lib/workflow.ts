@@ -14,7 +14,7 @@ import { dateEcheance } from "@/lib/pro";
 export type ActionWorkflow =
   | { type: "DEMARRER_ROUTE" }
   | { type: "CONFIRMER_ARRIVEE" }
-  | { type: "SIGNATURE_CONTROLE"; dataUrl: string }
+  | { type: "SIGNATURE_CONTROLE"; dataUrl: string; degats?: string[] }
   | { type: "PASSER_PHOTOS_AVANT" }
   | { type: "PHOTO_AVANT"; cle: string; chemin?: string; libelle?: string }
   | { type: "PASSER_LAVAGE" }
@@ -179,6 +179,16 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
         if (!action.dataUrl) return { ok: false, error: "Signature manquante." };
         rdv.signatureControleDataUrl = action.dataUrl;
         rdv.signatureControleAt = new Date();
+        // Absent : l'appelant ne relève pas les dégâts (espace web). Une
+        // liste vide, elle, dit qu'aucun n'a été constaté.
+        if (action.degats) {
+          rdv.degatsConstates = action.degats;
+          historiser(
+            action.degats.length > 0
+              ? `Dégâts déjà présents : ${action.degats.join(", ")}.`
+              : "Aucun dégât constaté à l'arrivée."
+          );
+        }
         historiser("Signature client — accord sur véhicule/catégorie/prix.");
         return { ok: true };
       }
