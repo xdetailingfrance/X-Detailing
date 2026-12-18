@@ -1,1 +1,3 @@
-mobile
+# Application mobile : projet Expo à part. La barre initiale compte, sans
+# elle les routes /api/auth/mobile et /api/pro/mobile seraient écartées.
+/mobile
