@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { estimerTrajetMinutes, haversineKm, itineraireRoutier } from "@/lib/geo";
 import { rendezVousAvecRelations } from "@/lib/queries";
+import { trajetEnCours } from "@/lib/suiviTrajet";
 import { rendezVousParToken } from "@/lib/workflow";
 
 /**
@@ -16,39 +16,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
   const { token } = await params;
   const base = await rendezVousParToken(token);
   if (!base) return NextResponse.json({ error: "introuvable" }, { status: 404 });
-
-  if (base.statut !== "EN_ROUTE" || base.positionLatitude == null || base.positionLongitude == null) {
-    return NextResponse.json({ enRoute: false });
-  }
-
   const rdv = await rendezVousAvecRelations(base.id);
-  const destLat = rdv?.adresse.latitude;
-  const destLng = rdv?.adresse.longitude;
-
-  // Sans coordonnées de destination, on rend quand même la position : une
-  // carte qui avance vaut mieux qu'un écran vide, même sans durée annoncée.
-  let distanceKm: number | null = null;
-  let minutes: number | null = null;
-
-  if (typeof destLat === "number" && typeof destLng === "number") {
-    const route = await itineraireRoutier(base.positionLatitude, base.positionLongitude, destLat, destLng);
-    if (route) {
-      distanceKm = route.distanceKm;
-      minutes = route.minutes;
-    } else {
-      // Repli géométrique : le service d'itinéraires ne doit pas faire
-      // disparaître l'information, seulement la rendre moins précise.
-      distanceKm = Math.round(haversineKm(base.positionLatitude, base.positionLongitude, destLat, destLng) * 10) / 10;
-      minutes = Math.round(estimerTrajetMinutes(distanceKm));
-    }
-  }
-
-  return NextResponse.json({
-    enRoute: true,
-    latitude: base.positionLatitude,
-    longitude: base.positionLongitude,
-    positionAt: base.positionAt,
-    distanceKm,
-    minutes,
-  });
+  const trajet = rdv && (await trajetEnCours(rdv, rdv.adresse));
+  if (!trajet) return NextResponse.json({ enRoute: false });
+  const { latitude, longitude, positionAt, distanceKm, minutes } = trajet;
+  return NextResponse.json({ enRoute: true, latitude, longitude, positionAt, distanceKm, minutes });
 }

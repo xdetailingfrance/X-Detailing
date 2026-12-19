@@ -6,6 +6,11 @@ export async function POST(request: Request) {
   const resultat = await identifier(await request.json().catch(() => null));
   if (!resultat.ok) return NextResponse.json({ error: resultat.error }, { status: resultat.status });
   const { utilisateur } = resultat;
+  // Un particulier n'a pas d'espace sur le site : lui ouvrir une session le
+  // ferait tourner en rond entre des pages qui lui sont fermées.
+  if (utilisateur.role === "CLIENT") {
+    return NextResponse.json({ error: "Votre compte client s'ouvre dans l'application X Detailing." }, { status: 403 });
+  }
 
     const token = await signerSession({
       sub: utilisateur.id,

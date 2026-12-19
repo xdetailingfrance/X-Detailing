@@ -149,3 +149,62 @@ devis.
 Différents : couleurs du planning par opérateur (aucun « camion » en base) ;
 photos demandées mais non bloquantes, comme sur le site ; facture pro par
 prestation et non mensuelle.
+
+## Espace client dans l'application (18 décembre 2026)
+
+Un particulier crée son compte, réserve, paie l'acompte et retrouve ses
+lavages. Écrans : `mobile/src/app/client/`, entrée par `bienvenue.tsx`.
+
+- Compte : rôle `CLIENT`, créé seulement après un code envoyé par e-mail
+  (15 minutes, 5 essais, 4 envois par heure). Ce rôle n'atteint que
+  `/api/client/*`, et aucun autre rôle n'y accède (`src/proxy.ts`).
+- Historique : les lavages réservés avec le compte, et ceux d'une fiche dont
+  l'e-mail est exactement celui qui a été vérifié. Un même numéro de téléphone
+  n'ouvre rien : il n'est pas vérifié.
+- Conséquence sur le site : une réservation ne rejoint plus une fiche au même
+  numéro si celle-ci porte une autre adresse e-mail. Elle en ouvre une nouvelle.
+- Réservation : mêmes règles que le site (`src/lib/reservationEnLigne.ts`),
+  acompte sur la page Stripe. Le résultat est relu chez Stripe, jamais déduit
+  du retour dans l'application.
+- Après paiement, déplacer ou annuler passe par un appel.
+- Supprimer son compte efface l'accès, pas les factures ni les dossiers.
+
+### Suivi en direct
+
+`mobile/src/app/client/suivi/[id].tsx` : carte, tracé de la route, heure
+d'arrivée estimée, puis étapes (sur place, lavage, terminé). Relevé toutes les
+8 secondes tant que l'écran est ouvert.
+
+- La position n'est rendue que pendant le trajet, au client concerné
+  (`src/lib/suiviTrajet.ts`, commun avec la page de suivi du site). L'itinéraire
+  vient de l'IGN et ne se recalcule que si la position a changé.
+- Carte Plans d'Apple sur iPhone. Sur Android, Google Maps exige une clé : la
+  carte y est remplacée par un message tant qu'elle n'est pas configurée.
+- Après le lavage : une note de 1 à 5 (une seule fois), puis l'avis Google,
+  proposé quelle que soit la note.
+
+À venir : notifications sur le téléphone (compte Apple activé requis). L'e-mail
+« en route » part déjà ; aucun SMS à ce moment-là.
+
+### Parcours à l'image de la vidéo du client
+
+Habillage propre au particulier (`cc`, `policeClient`, `HabillageClient` dans
+`mobile/src/lib/theme.ts`) ; les espaces opérateur, direction et Pro gardent le
+leur. On parcourt les formules et on choisit son créneau sans compte : il n'est
+demandé qu'au moment de payer.
+
+- Le jour J en cinq étapes : départ, trajet, sur place (photos, dégâts,
+  signature), prestation (gestes cochés, mots de l'opérateur), fin (avant/après,
+  solde, note).
+- L'opérateur alimente cet écran : ses coches et un mot au client partent par
+  `POST /api/operateur/rendez-vous/[id]/direct`, et chaque photo s'envoie dès
+  qu'elle est prise. Migration `direct_client`.
+- Le pourcentage est une estimation au temps écoulé, plafonnée à 99 %.
+- Le solde se règle par carte dans l'application (page Stripe, 30 minutes) ou
+  sur place. Si les deux arrivent, le dossier l'écrit à son historique
+  (`SOLDE_PAYE_EN_TROP` au journal) : le remboursement se fait dans Stripe.
+- La note moyenne de l'opérateur n'apparaît qu'à partir de 3 avis.
+
+Vus dans la vidéo et non repris, faute d'existence réelle : boutons de
+démonstration, créneaux d'une heure (les départs sont ceux du site), rappel à
+deux mois, paiement sans contact sur le téléphone de l'opérateur.

@@ -20,6 +20,18 @@ export const STATUTS: Record<Statut, { libelle: string; ton: Ton }> = {
   TERMINE: { libelle: "Terminée", ton: "gris" },
   ANNULE: { libelle: "Annulée", ton: "rouge" },
 };
+/** Les mêmes étapes, dites à un particulier : sans le détail du métier. */
+export const STATUTS_CLIENT: Record<Statut, { libelle: string; ton: Ton }> = {
+  ...STATUTS,
+  EN_ATTENTE: { libelle: "En attente", ton: "jaune" },
+  CONFIRME: { libelle: "Confirmé", ton: "vert" },
+  CONTROLE: { libelle: "Sur place", ton: "violet" },
+  PHOTOS_AVANT: { libelle: "Sur place", ton: "violet" },
+  PHOTOS_APRES: { libelle: "En cours", ton: "violet" },
+  PAIEMENT: { libelle: "À régler", ton: "violet" },
+  TERMINE: { libelle: "Terminé", ton: "gris" },
+  ANNULE: { libelle: "Annulé", ton: "rouge" },
+};
 export const PastilleStatut = ({ statut }: { statut: Statut }) => <Pastille ton={STATUTS[statut].ton}>{STATUTS[statut].libelle}</Pastille>;
 
 const PAIEMENTS: Record<StatutPaiement, { libelle: string; ton: Ton }> = {

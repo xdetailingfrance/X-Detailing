@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { appeler, avertir, confirmer, itineraire } from "@/lib/actions";
 import { api, envoyerPhoto, ErreurApi } from "@/lib/api";
-import { useBrouillon } from "@/lib/brouillon";
+import { useBrouillon, type PhotoLocale } from "@/lib/brouillon";
 import { duree, euros, finDe, heure, jourLong } from "@/lib/format";
 import { useRequete } from "@/lib/requete";
 import { c } from "@/lib/theme";
@@ -87,6 +87,30 @@ export default function DossierOperateur() {
   );
   const workflow = (type: string, corps: object = {}) => api(`/api/operateur/rendez-vous/${id}/workflow`, { corps: { type, ...corps } });
 
+  // Chaque photo part dès qu'elle est prise : le client les voit arriver, et il
+  // n'en reste plus à envoyer devant lui. L'une après l'autre, car deux dépôts
+  // simultanés se refuseraient ; un échec la laisse au téléphone, et elle
+  // repart avec l'étape suivante.
+  const depots = useRef<Promise<void>>(Promise.resolve());
+  const ajouterPhoto = (etape: "avant" | "apres", photo: PhotoLocale) => {
+    void modifier((b) => ({ [etape]: [...b[etape], photo] }));
+    depots.current = depots.current.then(async () => {
+      if (!courant.current[etape].some((p) => p.id === photo.id)) return;
+      try {
+        await envoyerPhoto(id, etape, photo);
+      } catch {
+        return;
+      }
+      await recharger();
+      await modifier((b) => ({ [etape]: b[etape].filter((p) => p.id !== photo.id) }));
+    });
+  };
+  const supprimerPhoto = (etape: "avant" | "apres", cle: string) =>
+    executer("photo", async () => {
+      await depots.current;
+      await workflow("SUPPRIMER_PHOTO", { etape, cle });
+    });
+
   useEffect(() => {
     if (statut === "EN_ROUTE") void partageActif(id).then((actif) => setPartage((p) => ({ ...p, actif })));
     if (statut === "TERMINE") void effacer();
@@ -110,6 +134,7 @@ export default function DossierOperateur() {
 
   /** Envoie les photos en attente. Faux si l'opérateur préfère s'arrêter là. */
   const envoyerPhotos = async (etape: "avant" | "apres") => {
+    await depots.current;
     for (const photo of [...courant.current[etape]]) {
       try {
         await envoyerPhoto(id, etape, photo);
@@ -124,6 +149,7 @@ export default function DossierOperateur() {
     return true;
   };
   const photosCompletes = async (etape: "avant" | "apres") => {
+    await depots.current;
     const manquantes = vuesManquantes(courant.current[etape], etape === "avant" ? rdv.photosAvant : rdv.photosApres);
     return (
       manquantes.length === 0 ||
@@ -173,6 +199,15 @@ export default function DossierOperateur() {
       await workflow("ENVOYER_LIEN_PAIEMENT");
     });
 
+  const faites = brouillon.faites ?? rdv.etapesFaites;
+  const cocher = async (etape: string) => {
+    const avant = courant.current.faites ?? rdv.etapesFaites;
+    const etapesFaites = avant.includes(etape) ? avant.filter((x) => x !== etape) : [...avant, etape];
+    await modifier(() => ({ faites: etapesFaites }));
+    // Vu en direct par le client. Sans réseau, la coche reste ici, et la
+    // prochaine renvoie toute la liste.
+    await api(`/api/operateur/rendez-vous/${id}/direct`, { corps: { etapesFaites } }).catch(() => {});
+  };
   const controle = statut === "CONTROLE" || statut === "PHOTOS_AVANT";
   const signatureDue = statut === "CONTROLE" && !rdv.signatureControleAt;
   const rang = controle ? 0 : statut === "LAVAGE" ? 1 : statut === "PHOTOS_APRES" ? 2 : statut === "PAIEMENT" ? 3 : -1;
@@ -235,7 +270,8 @@ export default function DossierOperateur() {
             titre="Photos avant"
             locales={brouillon.avant}
             envoyees={rdv.photosAvant}
-            ajouter={(p) => void modifier((b) => ({ avant: [...b.avant, p] }))}
+            ajouter={(p) => ajouterPhoto("avant", p)}
+            supprimer={(cle) => void supprimerPhoto("avant", cle)}
             retirer={(pid) => void modifier((b) => ({ avant: b.avant.filter((p) => p.id !== pid) }))}
           />
           {signatureDue ? (
@@ -259,16 +295,16 @@ export default function DossierOperateur() {
           <Chrono rdv={rdv} />
           {rdv.etapes.length > 0 && (
             <>
-              <Titre droite={<T poids="demi" taille={14} couleur={c.violet}>{`${rdv.etapes.filter((e) => brouillon.faites.includes(e)).length} / ${rdv.etapes.length} fait`}</T>}>À faire</Titre>
+              <Titre droite={<T poids="demi" taille={14} couleur={c.violet}>{`${rdv.etapes.filter((e) => faites.includes(e)).length} / ${rdv.etapes.length} fait`}</T>}>À faire</Titre>
               <Liste>
                 {rdv.etapes.map((e) => {
-                  const faite = brouillon.faites.includes(e);
+                  const faite = faites.includes(e);
                   return (
                     <Pressable
                       key={e}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: faite }}
-                      onPress={() => void modifier((b) => ({ faites: faite ? b.faites.filter((x) => x !== e) : [...b.faites, e] }))}
+                      onPress={() => void cocher(e)}
                       style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 15 }}
                     >
                       <View style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 2, borderColor: faite ? c.violet : "#CBD5E1", backgroundColor: faite ? c.violet : "#fff", alignItems: "center", justifyContent: "center" }}>
@@ -281,6 +317,10 @@ export default function DossierOperateur() {
               </Liste>
             </>
           )}
+          {rdv.suitEnDirect && <MotAuClient rdv={rdv} enCours={enCours === "mot"} envoyer={(message, envoye) => executer("mot", async () => {
+            await api(`/api/operateur/rendez-vous/${id}/direct`, { corps: { message } });
+            envoye();
+          })} />}
           <Supplement rdv={rdv} enCours={enCours === "supplement"} poser={(montant, motif) => executer("supplement", async () => void (await api(`/api/operateur/rendez-vous/${id}/supplement`, { corps: { montant, motif } })))} />
         </>
       )}
@@ -291,7 +331,8 @@ export default function DossierOperateur() {
             titre="Photos après"
             locales={brouillon.apres}
             envoyees={rdv.photosApres}
-            ajouter={(p) => void modifier((b) => ({ apres: [...b.apres, p] }))}
+            ajouter={(p) => ajouterPhoto("apres", p)}
+            supprimer={(cle) => void supprimerPhoto("apres", cle)}
             retirer={(pid) => void modifier((b) => ({ apres: b.apres.filter((p) => p.id !== pid) }))}
           />
           {rdv.signatureFinAt ? <Encart ton="vert">Fin de prestation signée.</Encart> : (
@@ -409,6 +450,27 @@ function Chrono({ rdv }: { rdv: Dossier }) {
         <T poids="tresGras" taille={22} couleur={ecoule > rdv.dureeMinutes ? c.rouge : c.violet}>{duree(ecoule)}</T>
         <T taille={13} couleur={c.gris}>{`sur ${duree(rdv.dureeMinutes)} prévues`}</T>
       </View>
+    </Carte>
+  );
+}
+
+/** Un mot lu en direct dans l'application du client : objet retrouvé, fin proche. */
+function MotAuClient({ rdv, enCours, envoyer }: { rdv: Dossier; enCours: boolean; envoyer: (texte: string, envoye: () => void) => Promise<void> }) {
+  const [texte, setTexte] = useState("");
+  return (
+    <Carte style={{ gap: 10 }}>
+      <T poids="gras" taille={16}>{`Un mot à ${rdv.contact.prenom}`}</T>
+      {rdv.messages.map((m) => <T key={m.id} taille={14} couleur={c.gris}>{`Envoyé : ${m.texte}`}</T>)}
+      <Champ placeholder="Ex. J'ai retrouvé une pièce sous le siège, je la pose dans la boîte à gants." value={texte} onChangeText={setTexte} maxLength={300} multiline />
+      <Bouton
+        genre="pale"
+        enCours={enCours}
+        inactif={!texte.trim()}
+        // Le texte ne s'efface qu'une fois parti.
+        onPress={() => void envoyer(texte.trim(), () => setTexte(""))}
+      >
+        Envoyer dans son application
+      </Bouton>
     </Carte>
   );
 }

@@ -20,15 +20,19 @@ export async function GET() {
           select: { raisonSociale: true },
         })
       : null,
-    db.utilisateur.findUnique({ where: { id: session.sub }, select: { nom: true } }),
+    db.utilisateur.findUnique({ where: { id: session.sub }, select: { prenom: true, nom: true, telephone: true } }),
   ]);
 
   return NextResponse.json({
     email: session.email,
     role: session.role,
-    nom: operateur?.prenom ?? utilisateur?.nom ?? null,
+    nom: operateur?.prenom ?? utilisateur?.prenom ?? utilisateur?.nom ?? null,
     operateur,
     entreprise,
+    client:
+      session.role === "CLIENT"
+        ? { prenom: utilisateur?.prenom ?? "", nom: utilisateur?.nom ?? "", telephone: utilisateur?.telephone ?? "" }
+        : null,
     permissions: estRolePro(session.role) ? PERMISSIONS_PRO[session.role] : PERMISSIONS_PAR_ROLE[session.role],
   });
 }

@@ -1088,3 +1088,44 @@ export async function emailReleveMensuel(params: {
     entiteId: params.entrepriseId,
   });
 }
+
+/**
+ * Code de vérification d'un compte client.
+ *
+ * Aucun nom dans le message : il part vers une adresse que personne n'a
+ * encore prouvée, et un texte choisi par l'expéditeur en ferait un outil
+ * d'hameçonnage à notre en-tête.
+ */
+export async function emailCodeCompte(params: { destinataire: string; code: string; usage: "INSCRIPTION" | "MOT_DE_PASSE"; minutes: number }) {
+  const inscription = params.usage === "INSCRIPTION";
+  const corps = `
+    <p>Bonjour,</p>
+    <p>${inscription ? "Voici le code qui confirme votre adresse dans l'application X Detailing :" : "Voici le code pour choisir un nouveau mot de passe :"}</p>
+    <p style="font-size:32px;font-weight:700;letter-spacing:.25em;color:#0c0c11">${params.code}</p>
+    <p style="font-size:14px;color:#6b6b78">Il est valable ${params.minutes} minutes. Ne le communiquez à personne : X Detailing ne vous le demandera jamais. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.</p>`;
+  return envoyerEmail({
+    destinataire: params.destinataire,
+    // Le code reste hors de l'objet, que le journal d'audit conserve.
+    sujet: inscription ? "Votre code X Detailing" : "Nouveau mot de passe X Detailing",
+    html: gabarit(inscription ? "Confirmez votre adresse" : "Nouveau mot de passe", corps),
+    action: "EMAIL_CODE_COMPTE",
+    entite: "CodeCompte",
+    entiteId: params.usage,
+  });
+}
+
+/** Inscription demandée avec une adresse qui a déjà un compte. */
+export async function emailCompteExistant(destinataire: string) {
+  const corps = `
+    <p>Bonjour,</p>
+    <p>Quelqu'un vient de demander un compte avec votre adresse, mais vous en avez déjà un. Connectez-vous avec votre mot de passe habituel, ou choisissez « Mot de passe oublié » dans l'application.</p>
+    <p style="font-size:14px;color:#6b6b78">Si ce n'était pas vous, rien n'a changé et vous n'avez rien à faire.</p>`;
+  return envoyerEmail({
+    destinataire,
+    sujet: "Vous avez déjà un compte X Detailing",
+    html: gabarit("Vous avez déjà un compte", corps),
+    action: "EMAIL_COMPTE_EXISTANT",
+    entite: "CodeCompte",
+    entiteId: "INSCRIPTION",
+  });
+}

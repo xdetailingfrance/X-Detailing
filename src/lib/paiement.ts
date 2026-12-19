@@ -57,6 +57,8 @@ export async function creerSessionPaiement(params: {
   metadonnees: MetadonneesReservation;
   email: string | null;
   origine: string;
+  /** Où Stripe ramène le client ; la page d'accueil du site par défaut. */
+  retour?: { reussi: string; annule: string };
 }) {
   const { rdv, metadonnees } = params;
   const session = await stripe().checkout.sessions.create({
@@ -79,8 +81,8 @@ export async function creerSessionPaiement(params: {
       },
     ],
     metadata: metadonnees,
-    success_url: `${params.origine}/?paiement=reussi&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${params.origine}/?paiement=annule&session_id={CHECKOUT_SESSION_ID}`,
+    success_url: params.retour?.reussi ?? `${params.origine}/?paiement=reussi&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: params.retour?.annule ?? `${params.origine}/?paiement=annule&session_id={CHECKOUT_SESSION_ID}`,
   });
   rdv.stripeSessionId = session.id;
   rdv.acompteStatut = "EN_ATTENTE_PAIEMENT";
@@ -120,6 +122,41 @@ export async function enregistrerPaiement(rdvId: string, sessionId: string) {
     await emailNouvelleReservation(rdv).catch((e) => console.error("Avis de réservation non envoyé", e));
   }
   return rdv;
+}
+
+/**
+ * Où en est l'acompte d'une réservation, relu chez Stripe.
+ *
+ * L'application interroge au retour du paiement, quand le webhook n'est pas
+ * forcément passé : seul Stripe atteste, un paiement constaté ici est
+ * enregistré comme par le webhook.
+ */
+export async function relireAcompte(rdv: RendezVous): Promise<{ etat: "PAYE" | "A_PAYER" | "CLOS"; url: string | null }> {
+  if (rdv.acompteStatut === "PAYE") return { etat: "PAYE", url: null };
+  if (rdv.acompteStatut !== "EN_ATTENTE_PAIEMENT" || !rdv.stripeSessionId || !paiementEnLigneActif()) return { etat: "CLOS", url: null };
+  const session = await stripe().checkout.sessions.retrieve(rdv.stripeSessionId);
+  if (session.payment_status === "paid") {
+    await enregistrerPaiement(rdv.id, session.id);
+    return { etat: "PAYE", url: null };
+  }
+  return session.status === "open" && rdv.statut !== "ANNULE" ? { etat: "A_PAYER", url: session.url } : { etat: "CLOS", url: null };
+}
+
+/** Le client renonce avant d'avoir payé. Faux si le paiement est parti entre-temps. */
+export async function abandonnerReservation(rdv: RendezVous): Promise<boolean> {
+  if ((await relireAcompte(rdv)).etat === "PAYE") return false;
+  if (rdv.stripeSessionId) {
+    // La session est fermée AVANT de rendre le créneau : encore ouverte, elle
+    // laisserait payer une réservation annulée.
+    try {
+      await stripe().checkout.sessions.expire(rdv.stripeSessionId);
+    } catch {
+      const relue = await stripe().checkout.sessions.retrieve(rdv.stripeSessionId);
+      if (relue.status !== "expired") return false;
+    }
+  }
+  await libererReservation(rdv.id, "Annulé par le client avant paiement : créneau libéré.");
+  return true;
 }
 
 // Paiement abandonné ou expiré : le créneau est libéré (jamais si payé).
@@ -223,7 +260,12 @@ export function soldeDu(rdv: RendezVous) {
   return Math.round((rdv.prixTotal - acompteRegle) * 100) / 100;
 }
 
-export async function creerSessionPaiementSolde(rdv: RendezVous, origine: string, email: string | null) {
+export async function creerSessionPaiementSolde(
+  rdv: RendezVous,
+  origine: string,
+  email: string | null,
+  retour?: { reussi: string; annule: string }
+) {
   const pack = await db.pack.findUnique({ where: { id: rdv.packId } });
   const montant = soldeDu(rdv);
   return stripe().checkout.sessions.create({
@@ -248,8 +290,11 @@ export async function creerSessionPaiementSolde(rdv: RendezVous, origine: string
       },
     ],
     metadata: { type: "solde", rdvId: rdv.id },
-    success_url: `${origine}/suivi/${rdv.suiviToken}?paiement=reussi`,
-    cancel_url: `${origine}/suivi/${rdv.suiviToken}?paiement=annule`,
+    // Ouverte depuis l'application, devant l'opérateur : elle ne doit pas
+    // rester payable une fois le solde encaissé autrement (minimum de Stripe).
+    ...(retour && { expires_at: Math.floor(Date.now() / 1000) + DUREE_BLOCAGE_MINUTES * 60 }),
+    success_url: retour?.reussi ?? `${origine}/suivi/${rdv.suiviToken}?paiement=reussi`,
+    cancel_url: retour?.annule ?? `${origine}/suivi/${rdv.suiviToken}?paiement=annule`,
   });
 }
 
@@ -262,11 +307,36 @@ export async function creerSessionPaiementSolde(rdv: RendezVous, origine: string
  */
 export async function enregistrerPaiementSolde(rdvId: string, sessionId: string) {
   const rdv = await trouverRendezVous(rdvId);
-  if (!rdv || rdv.statut !== "PAIEMENT") return rdv;
+  if (!rdv) return rdv;
+  // Le webhook et le retour du client annoncent le même paiement.
+  const connu = await db.journalAudit.count({
+    where: { entite: "RendezVous", entiteId: rdv.id, action: { in: ["SOLDE_PAYE", "SOLDE_PAYE_EN_TROP"] }, details: { path: ["sessionId"], equals: sessionId } },
+  });
+  if (connu > 0) return rdv;
+  // Encaissé sur place pendant que le client payait en ligne : l'argent est
+  // arrivé deux fois. Le dossier reste clos, mais il doit le dire.
+  if (rdv.paiementConfirmeAt) {
+    await journaliser({ acteur: "stripe", action: "SOLDE_PAYE_EN_TROP", entite: "RendezVous", entiteId: rdv.id, details: { sessionId } });
+    await historiserRdv(rdv, "Attention : solde payé aussi par carte (Stripe), alors que le dossier était déjà encaissé. Remboursement à vérifier dans Stripe.");
+    return trouverRendezVous(rdvId);
+  }
+  if (rdv.statut !== "PAIEMENT") return rdv;
 
   await journaliser({ acteur: "stripe", action: "SOLDE_PAYE", entite: "RendezVous", entiteId: rdv.id, details: { sessionId, montant: soldeDu(rdv) } });
   await historiserRdv(rdv, `Solde de ${soldeDu(rdv)} € payé par carte (Stripe).`);
   const resultat = await appliquerActionWorkflow(rdv, { type: "CONFIRMER_PAIEMENT" });
   if (resultat.ok) await emailFacture(await trouverRendezVous(rdvId) ?? rdv);
   return trouverRendezVous(rdvId);
+}
+
+/**
+ * Retour du client dans l'application : la session est relue chez Stripe,
+ * sans attendre le webhook. Lui ou cet appel, un seul clôture le dossier.
+ */
+export async function verifierSolde(sessionId: string) {
+  if (!paiementEnLigneActif() || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) return;
+  const session = await stripe().checkout.sessions.retrieve(sessionId);
+  if (session.payment_status === "paid" && session.metadata?.type === "solde" && session.metadata.rdvId) {
+    await enregistrerPaiementSolde(session.metadata.rdvId, session.id);
+  }
 }

@@ -5,10 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * Ce que l'opérateur a saisi et qui n'est pas encore au serveur : photos
  * prises, dégâts cochés, étapes faites. Gardé sur le téléphone, pour qu'un
  * appel reçu ou une appli fermée devant le client ne fasse rien perdre.
+ * `null` : rien de saisi ici, c'est le dossier du serveur qui vaut.
  */
 export type PhotoLocale = { id: string; uri: string; libelle: string };
-export type Brouillon = { avant: PhotoLocale[]; apres: PhotoLocale[]; degats: string[] | null; faites: string[] };
-const VIDE: Brouillon = { avant: [], apres: [], degats: null, faites: [] };
+export type Brouillon = { avant: PhotoLocale[]; apres: PhotoLocale[]; degats: string[] | null; faites: string[] | null };
+const VIDE: Brouillon = { avant: [], apres: [], degats: null, faites: null };
 
 export function useBrouillon(rdvId: string) {
   const cle = `xd_brouillon_${rdvId}`;

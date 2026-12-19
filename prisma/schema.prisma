@@ -67,6 +67,8 @@ enum RoleUtilisateur {
   PRO_RESPONSABLE
   PRO_UTILISATEUR
   PRO_COMPTABLE
+  /// Particulier inscrit dans l'application : il ne voit que ses lavages.
+  CLIENT
 }
 
 enum ModePaiement {
@@ -133,6 +135,12 @@ model Utilisateur {
   entrepriseId String?
   entreprise   Entreprise?     @relation(fields: [entrepriseId], references: [id], onDelete: Cascade)
   notificationsEmail Boolean   @default(true)
+  /// Compte d'un particulier (rôle CLIENT) : ses coordonnées, et la fiche
+  /// client créée à sa première réservation depuis l'application.
+  prenom       String?
+  telephone    String?
+  clientId     String?         @unique
+  client       Client?         @relation(fields: [clientId], references: [id], onDelete: SetNull)
   createdAt    DateTime        @default(now())
   devis        Devis[]
   notifications      NotificationPro[]
@@ -173,6 +181,7 @@ model Client {
   vehicules Vehicule[]
   rendezVous RendezVous[]
   entreprise Entreprise?
+  compte     Utilisateur?
 
     @@index([telephone])
 }
@@ -320,6 +329,17 @@ model Option {
   rendezVous RendezVousOption[]
 }
 
+/// Mot de l'opérateur au client pendant la prestation, lu dans l'application.
+model MessagePrestation {
+  id           String     @id @default(cuid())
+  rendezVousId String
+  rendezVous   RendezVous @relation(fields: [rendezVousId], references: [id], onDelete: Cascade)
+  texte        String
+  createdAt    DateTime   @default(now())
+
+  @@index([rendezVousId, createdAt])
+}
+
 model RendezVous {
   id                       String                @id @default(cuid())
   clientId                 String
@@ -393,6 +413,9 @@ model RendezVous {
     signatureControleAt      DateTime?
     /// Dégâts déjà présents, relevés à l'arrivée et couverts par la signature.
     degatsConstates          String[] @default([])
+    /// Gestes de la formule cochés par l'opérateur, suivis en direct par le client.
+    etapesFaites             String[] @default([])
+    messages                 MessagePrestation[]
     photosAvant              Json
     lavageDemarreAt          DateTime?
     photosApres              Json
@@ -959,4 +982,27 @@ model PlageReserveePro {
   createdAt   DateTime @default(now())
 
   @@unique([jourSemaine, heure])
+}
+
+enum UsageCode {
+  INSCRIPTION
+  MOT_DE_PASSE
+}
+
+/// Code à six chiffres envoyé par e-mail. Il prouve que la personne relève
+/// bien cette adresse : c'est ce qui l'autorise à voir l'historique qui y
+/// est rattaché. Seule l'empreinte est conservée.
+model CodeCompte {
+  id        String    @id @default(cuid())
+  email     String
+  usage     UsageCode
+  codeHash  String
+  /// Inscription en attente : prénom, nom, téléphone, mot de passe haché.
+  donnees   Json?
+  essais    Int       @default(0)
+  expireLe  DateTime
+  utiliseLe DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([email, createdAt])
 }

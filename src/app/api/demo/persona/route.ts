@@ -28,6 +28,7 @@ const DESTINATION_PAR_ROLE: Record<RoleUtilisateur, string> = {
   PRO_RESPONSABLE: "/espace-pro",
   PRO_UTILISATEUR: "/espace-pro",
   PRO_COMPTABLE: "/espace-pro/factures",
+  CLIENT: "/",
 };
 
 // Pose le cookie "persona de démo" (page /demo) puis redirige vers

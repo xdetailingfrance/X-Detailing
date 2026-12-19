@@ -98,6 +98,16 @@ export async function proxy(request: NextRequest) {
 
     const role = session.role;
 
+    // --- Particulier --------------------------------------------------------
+    //
+    // N'importe qui peut ouvrir un compte client : il n'atteint donc que son
+    // propre espace, et lui seul l'atteint. Tout le reste est fermé d'un
+    // bloc, sans dépendre des règles écrites plus bas.
+    const espaceClient = pathname.startsWith("/api/client/");
+    if (role === "CLIENT" || espaceClient) {
+      return role === "CLIENT" && espaceClient ? NextResponse.next() : reponseInterdite(request, pathname, session);
+    }
+
     // --- Espace Pro ---------------------------------------------------------
     //
     // Un compte professionnel ne voit QUE son espace : jamais le

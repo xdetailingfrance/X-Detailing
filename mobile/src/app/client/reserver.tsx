@@ -1,0 +1,418 @@
+import { router, useLocalSearchParams } from "expo-router";
+import Calendar from "lucide-react-native/icons/calendar";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import Lock from "lucide-react-native/icons/lock";
+import MapPin from "lucide-react-native/icons/map-pin";
+import Minus from "lucide-react-native/icons/minus";
+import Plus from "lucide-react-native/icons/plus";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Linking, Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { avertir } from "@/lib/actions";
+import { api, BASE, ErreurApi } from "@/lib/api";
+import { cleJour, decalerJour, euros, jourLong, midi, moisAnnee, morceauxJour } from "@/lib/format";
+import { marqueEtModele, prix, promotionEnCours } from "@/lib/offre";
+import { ouvrirPaiement } from "@/lib/paiement";
+import { useRequete } from "@/lib/requete";
+import { useSession } from "@/lib/session";
+import { cc } from "@/lib/theme";
+import { CATEGORIES, type AccueilClient, type Catalogue, type Categorie, type Lieu } from "@/lib/types";
+import { Bouton, BoutonIcone, Carte, Champ, Encart, Etat, Page, Puce, Puces, retour, T } from "@/ui/base";
+import { ChampAdresse, ecrireLieu, lireLieu } from "@/ui/ChampAdresse";
+import { Case, EnTeteEtape, TitrePage } from "@/ui/client";
+import { Attente, Silhouette } from "@/ui/dessins";
+
+/** Les états de la vidéo. Celui qui a son option dans la grille en prend le prix ; les autres sont signalés à l'opérateur. */
+const ETATS = [
+  { nom: "Sable", motif: /sable/i },
+  { nom: "Poils d'animaux", motif: /poils?/i },
+  { nom: "Moisissure", motif: /moisi/i },
+  { nom: "Taches", motif: /t[âa]ches?/i },
+] as const;
+const LIEUX = ["Domicile", "Bureau", "Parking"] as const;
+const nomCategorie = (k: Categorie | null) => (k === "SUV" ? "SUV / 4x4" : (CATEGORIES.find((x) => x.valeur === k)?.libelle ?? ""));
+const ecrireHeure = (h: string) => h.replace(/^0/, "");
+type Trajet = { cle: string; frais: number; km: number | null; note: string | null; refus: string | null };
+const RIEN: AccueilClient = { aVenir: [], historique: [], adresses: [], vehicules: [] };
+
+export default function Reserver() {
+  const { compte } = useSession();
+  const [visiteur] = useState(!compte);
+  const { donnees: catalogue, erreur, recharger } = useRequete<Catalogue>("/api/reservation/catalogue");
+  const { donnees: passe, erreur: erreurPasse, recharger: relire } = useRequete<AccueilClient>(compte ? "/api/client/accueil" : null);
+  // Un client connu repart de son dernier lavage : on attend de l'avoir lu. Un
+  // visiteur commence tout de suite, et garde sa saisie en ouvrant son compte.
+  if (!catalogue || (!passe && !visiteur)) {
+    return <Page entete={<EnTeteEtape rang={1} total={4} retour={retour} />}><Etat erreur={erreur ?? erreurPasse} vide reessayer={() => { void recharger(); void relire(); }} /></Page>;
+  }
+  return <Parcours catalogue={catalogue} passe={passe ?? RIEN} connecte={!!compte} />;
+}
+
+function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe: AccueilClient; connecte: boolean }) {
+  const params = useLocalSearchParams<{ pack?: string; adresse?: string }>();
+  const marges = useSafeAreaInsets();
+  const categories = CATEGORIES.filter((k) => catalogue.prestations.some((p) => p.tarifs.some((t) => t.categorie === k.valeur)));
+  const dernier = passe.vehicules[0];
+  const connues = passe.adresses.filter((a): a is Lieu => !!a.codePostal);
+  const [etape, setEtape] = useState(1);
+  const [categorie, setCategorie] = useState<Categorie>(dernier?.categorie ?? categories[0]?.valeur ?? "CITADINE");
+  const [vehicule, setVehicule] = useState([dernier?.marque, dernier?.modele].filter(Boolean).join(" "));
+  const [etats, setEtats] = useState<string[]>([]);
+  const [choixPack, setChoixPack] = useState(params.pack ?? "");
+  const [quantites, setQuantites] = useState<Record<string, number>>({});
+  const [voirOptions, setVoirOptions] = useState(false);
+  const [lieu, setLieu] = useState<Lieu | null>(params.adresse ? null : (connues[0] ?? null));
+  const [texteLieu, setTexteLieu] = useState(params.adresse ?? (connues[0] ? ecrireLieu(connues[0]) : ""));
+  const [type, setType] = useState<(typeof LIEUX)[number]>("Domicile");
+  const [trajet, setTrajet] = useState<Trajet | null>(null);
+  const [jour, setJour] = useState(() => decalerJour(cleJour(), 1));
+  const [heure, setHeure] = useState("");
+  const [precisions, setPrecisions] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  const [paiement, setPaiement] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const verrou = useRef(false);
+
+  const formules = catalogue.prestations.flatMap((p) => {
+    const tarif = p.tarifs.find((t) => t.categorie === categorie);
+    return tarif ? [{ ...p, tarif }] : [];
+  });
+  const formule = formules.find((p) => p.packId === choixPack) ?? formules[0];
+  const promotion = promotionEnCours(catalogue);
+  const { donnees: libres, erreur: erreurCreneaux, recharger: relireCreneaux } = useRequete<{ creneaux: string[] }>(
+    etape === 3 && formule ? `/api/reservation/creneaux?packId=${encodeURIComponent(formule.packId)}&jour=${jour}` : null
+  );
+
+  // L'état choisi à l'étape 1 vaut l'option du même nom ; elle n'est pas proposée deux fois.
+  const optionDe = (motif: RegExp) => catalogue.options.find((o) => motif.test(o.nom) && o.quantiteMax <= 1);
+  const signales = ETATS.filter((e) => etats.includes(e.nom)).map((e) => ({ nom: e.nom, option: optionDe(e.motif) }));
+  const reservees = new Set(ETATS.map((e) => optionDe(e.motif)?.id));
+  const autresOptions = catalogue.options.filter((o) => !reservees.has(o.id));
+  const choisies = [
+    ...signales.flatMap((e) => (e.option ? [{ ...e.option, n: 1 }] : [])),
+    ...autresOptions.flatMap((o) => (quantites[o.id] ? [{ ...o, n: quantites[o.id]! }] : [])),
+  ];
+  const supplements = choisies.reduce((t, o) => t + o.prix * o.n, 0);
+  const prestations = (formule?.tarif.prix ?? 0) + supplements;
+
+  const cleLieu = lieu ? ecrireLieu(lieu) : "";
+  const route = trajet?.cle === cleLieu ? trajet : null;
+  const total = Math.round((prestations + (route?.frais ?? 0)) * 100) / 100;
+  const acompte = Math.round(total * catalogue.tauxAcompte * 100) / 100;
+
+  /** Frais de route, dès que l'adresse est connue : hors zone, on le dit tout de suite. */
+  const mesurer = useCallback(async (l: Lieu): Promise<Trajet> => {
+    const base = { cle: ecrireLieu(l), frais: 0, km: null, note: null, refus: null };
+    let t: Trajet;
+    try {
+      const r = await api<{ distanceKm: number; frais: number | null; horsBareme: boolean; distanceMaxKm: number | null }>("/api/reservation/deplacement", { corps: l, sansSession: true });
+      t = r.horsBareme
+        ? { ...base, refus: `Cette adresse est à ${Math.round(r.distanceKm)} km, au-delà de notre zone${r.distanceMaxKm ? ` de ${r.distanceMaxKm} km` : ""}. Appelez-nous pour un devis.` }
+        : { ...base, frais: r.frais ?? 0, km: r.distanceKm };
+    } catch (e) {
+      // Adresse inconnue (404) ou calcul en panne (503) : comme sur le site,
+      // cela ne bloque pas, mais le récapitulatif le dit.
+      if (!(e instanceof ErreurApi && (e.statut === 404 || e.statut === 503))) throw e;
+      t = { ...base, note: `${e.message} Les frais de déplacement seront confirmés avec vous.` };
+    }
+    setTrajet(t);
+    return t;
+  }, []);
+  // En panne de réseau, « Continuer » refera le calcul et dira l'erreur.
+  const depart = useRef(lieu);
+  useEffect(() => {
+    if (depart.current) mesurer(depart.current).catch(() => {});
+  }, [mesurer]);
+
+  const choisirLieu = (l: Lieu) => {
+    setErreur(null);
+    setLieu(l);
+    setTexteLieu(ecrireLieu(l));
+    mesurer(l).catch(() => {});
+  };
+  const validerLieu = async () => {
+    const l = lieu ?? lireLieu(texteLieu);
+    if (!l) {
+      setErreur("Choisissez votre adresse dans la liste, ou écrivez-la en entier : 12 rue des Fleurs, 33000 Bordeaux.");
+      return false;
+    }
+    if (!lieu) {
+      setLieu(l);
+      setTexteLieu(ecrireLieu(l));
+    }
+    const r = trajet?.cle === ecrireLieu(l) ? trajet : await mesurer(l);
+    setErreur(r.refus);
+    return !r.refus;
+  };
+
+  const reserver = async () => {
+    if (!formule || !lieu) return;
+    if (!connecte) {
+      router.push("/inscription");
+      return;
+    }
+    const sansOption = signales.filter((e) => !e.option).map((e) => e.nom.toLowerCase());
+    setPaiement(true);
+    try {
+      const r = await api<{ id: string; paiement?: { url: string | null } }>("/api/client/reservations", {
+        corps: {
+          packId: formule.packId, categorie, ...marqueEtModele(vehicule), ...lieu, jour, heure,
+          precisions: [`Lieu : ${type.toLowerCase()}.`, sansOption.length > 0 && `État signalé : ${sansOption.join(", ")}.`, precisions.trim()].filter(Boolean).join(" "),
+          optionIds: choisies.flatMap((o) => Array<string>(o.n).fill(o.id)),
+        },
+      });
+      // La feuille « Paiement en cours » reste derrière la page de Stripe.
+      if (r.paiement?.url) await ouvrirPaiement(r.paiement.url).catch(() => {});
+      router.replace(`/client/lavage/${r.id}?nouveau=1`);
+    } catch (e) {
+      if (e instanceof ErreurApi && e.statut === 409) {
+        // Pris par quelqu'un d'autre entre-temps : retour aux créneaux.
+        setHeure("");
+        setEtape(3);
+        void relireCreneaux();
+      }
+      avertir("Réservation impossible", e instanceof Error ? e.message : undefined);
+    } finally {
+      setPaiement(false);
+    }
+  };
+
+  const pret = [!!categorie, !!formule, !!heure && !!texteLieu.trim(), true][etape - 1]!;
+  const suite = async () => {
+    if (!pret || verrou.current) return;
+    verrou.current = true;
+    setErreur(null);
+    setEnCours(true);
+    try {
+      if (etape === 4) await reserver();
+      else if (etape !== 3 || (await validerLieu())) setEtape(etape + 1);
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Une erreur est survenue.");
+    } finally {
+      verrou.current = false;
+      setEnCours(false);
+    }
+  };
+  const precedent = () => {
+    if (paiement) return;
+    setErreur(null);
+    if (etape > 1) setEtape(etape - 1);
+    else retour();
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Page
+        key={etape}
+        entete={<EnTeteEtape rang={etape} total={4} retour={precedent} />}
+        pied={
+          <>
+            {etape === 2 && formule && (
+              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+                <T couleur={cc.gris} taille={14.5} style={{ flex: 1 }} numberOfLines={1}>{choisies.length > 0 ? `${formule.titre} + ${choisies.map((o) => o.nom.toLowerCase()).join(", ")}` : formule.titre}</T>
+                <T poids="gras" taille={15}>{prix(prestations)}</T>
+              </View>
+            )}
+            {etape === 4 && !connecte && <T taille={13.5} couleur={cc.gris} style={{ textAlign: "center" }}>Dernière étape avant de payer : votre compte. Votre réservation vous attend ici.</T>}
+            <Bouton enCours={enCours} inactif={!pret} icone={etape === 4 ? Lock : undefined} onPress={() => void suite()}>
+              {etape === 1 ? "Voir les formules" : etape === 2 ? "Choisir mon créneau" : etape === 3 ? "Continuer" : catalogue.paiementEnLigne ? `Payer l'acompte · ${euros(acompte)}` : "Réserver"}
+            </Bouton>
+          </>
+        }
+      >
+        {etape === 1 && (
+          <>
+            <TitrePage>Quel véhicule on bichonne ?</TitrePage>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", margin: -5 }}>
+              {categories.map((k) => (
+                <View key={k.valeur} style={{ width: "33.333%", padding: 5 }}>
+                  <Case actif={categorie === k.valeur} label={nomCategorie(k.valeur)} onPress={() => setCategorie(k.valeur)} style={{ height: 110, borderRadius: 17, gap: 6 }}>
+                    <Silhouette categorie={k.valeur} couleur={categorie === k.valeur ? cc.violet : "#85818E"} />
+                    <T poids="demi" taille={14.5}>{nomCategorie(k.valeur)}</T>
+                  </Case>
+                </View>
+              ))}
+            </View>
+            <View style={{ marginTop: 6 }}><Champ nom="Marque et modèle" placeholder="Ex. Peugeot 208" value={vehicule} onChangeText={setVehicule} maxLength={80} autoCapitalize="words" autoCorrect={false} /></View>
+            <T poids="moyen" taille={14} style={{ marginTop: 6 }}>État particulier ?</T>
+            <Puces>
+              {ETATS.map((e) => <Puce key={e.nom} actif={etats.includes(e.nom)} onPress={() => setEtats((l) => (l.includes(e.nom) ? l.filter((x) => x !== e.nom) : [...l, e.nom]))}>{e.nom}</Puce>)}
+              <Puce actif={etats.length === 0} onPress={() => setEtats([])}>Rien de spécial</Puce>
+            </Puces>
+            <T taille={13.5} couleur={cc.gris}>
+              {signales.some((e) => e.option)
+                ? `Supplément compris dans votre prix : ${signales.flatMap((e) => (e.option ? [`${e.nom.toLowerCase()} ${prix(e.option.prix)}`] : [])).join(", ")}.`
+                : "Sable, poils ou moisissure demandent plus de temps : un supplément peut s'appliquer, on vous prévient avant."}
+            </T>
+          </>
+        )}
+
+        {etape === 2 && (
+          <>
+            <TitrePage detail={[promotion?.partout && `${promotion.valeur} déjà appliqués`, `tarif ${nomCategorie(categorie).toLowerCase().replace("suv", "SUV")}`].filter(Boolean).join(" · ")}>Choisissez votre formule</TitrePage>
+            {formules.map((p) => {
+              const actif = p.packId === formule?.packId;
+              const points = p.lignes.filter((l) => l.type !== "texte");
+              return (
+                <Pressable key={p.packId} onPress={() => { setChoixPack(p.packId); setHeure(""); }} accessibilityRole="radio" accessibilityState={{ checked: actif }} style={{ borderRadius: 18, borderWidth: actif ? 1.4 : 1, borderColor: actif ? cc.violet : cc.trait, backgroundColor: actif ? cc.violetPale : cc.carte, padding: 16 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <T poids="gras" taille={16.5}>{p.titre}</T>
+                      <T taille={13} couleur={cc.gris}>{p.duree}</T>
+                    </View>
+                    <View style={{ alignItems: "flex-end" }}>
+                      {p.tarif.prixPlein > p.tarif.prix && <T taille={13} couleur={cc.gris} style={{ textDecorationLine: "line-through" }}>{prix(p.tarif.prixPlein)}</T>}
+                      <T poids="gras" taille={18.5} couleur={actif ? cc.violet : cc.encre}>{prix(p.tarif.prix)}</T>
+                    </View>
+                  </View>
+                  {actif && (points.length > 0 || !!p.accroche) && (
+                    <View style={{ borderTopWidth: 1, borderColor: cc.bordPale, marginTop: 13, paddingTop: 12, gap: 7 }}>
+                      {points.length === 0 && <T taille={14}>{p.accroche}</T>}
+                      {points.map((l, i) => l.type === "titre" ? <T key={i} poids="gras" taille={13.5}>{l.texte}</T> : (
+                        <View key={i} style={{ flexDirection: "row", gap: 9 }}>
+                          <View style={{ marginTop: 2 }}><Check color={cc.violet} size={15} /></View>
+                          <T taille={14} style={{ flex: 1 }}>{l.texte}</T>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+            {formules.length === 0 && <Encart>Aucune formule n&apos;est proposée pour ce type de véhicule. Appelez-nous.</Encart>}
+            {autresOptions.length > 0 && formule && (
+              <View style={{ borderWidth: 1, borderColor: cc.trait, borderRadius: 18 }}>
+                <Pressable onPress={() => setVoirOptions(!voirOptions)} accessibilityRole="button" accessibilityState={{ expanded: voirOptions }} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16 }}>
+                  <T poids="demi">Ajouter des options</T>
+                  <View style={{ transform: [{ rotate: voirOptions ? "180deg" : "0deg" }] }}><ChevronDown color={cc.gris} size={19} /></View>
+                </Pressable>
+                {voirOptions && autresOptions.map((o) => {
+                  const n = quantites[o.id] ?? 0;
+                  const poser = (v: number) => setQuantites((q) => ({ ...q, [o.id]: v }));
+                  return (
+                    <View key={o.id} style={{ borderTopWidth: 1, borderColor: cc.trait }}>
+                      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: n > 0 }} accessibilityLabel={`${o.nom}, ${prix(o.prix)}`} onPress={() => poser(n ? 0 : 1)} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}>
+                        <CaseCochee faite={n > 0} />
+                        <T taille={14.5} style={{ flex: 1 }}>{o.nom}</T>
+                        <T poids="demi" taille={14.5}>{`${prix(o.prix)}${o.unite ? ` / ${o.unite}` : ""}`}</T>
+                      </Pressable>
+                      {n > 0 && o.quantiteMax > 1 && (
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingBottom: 14 }}>
+                          <BoutonIcone icone={Minus} label="Un de moins" onPress={() => poser(n - 1)} />
+                          <T poids="gras" taille={17}>{String(n)}</T>
+                          <BoutonIcone icone={Plus} label="Un de plus" onPress={() => poser(Math.min(o.quantiteMax, n + 1))} />
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </>
+        )}
+
+        {etape === 3 && (
+          <>
+            <TitrePage>Où et quand ?</TitrePage>
+            <ChampAdresse texte={texteLieu} choisi={!!lieu} connues={connues} onChoix={choisirLieu} onTexte={(t) => { setTexteLieu(t); setLieu(null); setErreur(null); }} />
+            <View style={{ flexDirection: "row", gap: 9 }}>
+              {LIEUX.map((l) => <Case key={l} clair actif={type === l} label={l} onPress={() => setType(l)} style={{ flex: 1, height: 40, borderRadius: 11 }}><T poids="demi" taille={14} couleur={type === l ? cc.violet : cc.encre}>{l}</T></Case>)}
+            </View>
+            {route?.refus || erreur ? <Encart ton="rouge">{(erreur ?? route?.refus)!}</Encart> : (
+              <T poids="demi" taille={13.5} couleur={route && route.frais > 0 ? cc.encre : cc.vert} accessibilityLiveRegion="polite">
+                {route?.note ? "Déplacement à confirmer avec vous" : !route ? (catalogue.zone.offertKm > 0 ? `✓ Déplacement offert jusqu'à ${catalogue.zone.offertKm} km` : "") : route.frais > 0 ? `Déplacement : ${prix(route.frais)} (${Math.round(route.km ?? 0)} km)` : "✓ Déplacement offert"}
+              </T>
+            )}
+            <T poids="moyen" taille={14} style={{ marginTop: 8 }}>{moisAnnee(jour)}</T>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+              {Array.from({ length: catalogue.horizonJours + 1 }, (_, i) => decalerJour(cleJour(), i)).map((j) => {
+                const { nom, numero } = morceauxJour(j);
+                return (
+                  <Case key={j} actif={j === jour} label={jourLong(midi(j))} onPress={() => { setJour(j); setHeure(""); }} style={{ width: 63, height: 65 }}>
+                    <T taille={12.5} couleur={cc.gris}>{`${nom}.`}</T>
+                    <T poids="gras" taille={19}>{numero}</T>
+                  </Case>
+                );
+              })}
+            </ScrollView>
+            <T poids="moyen" taille={14} style={{ marginTop: 8 }}>Heure d&apos;arrivée</T>
+            {erreurCreneaux && <Encart ton="rouge">{erreurCreneaux}</Encart>}
+            {!libres && !erreurCreneaux && <Attente />}
+            {libres?.creneaux.length === 0 && <T couleur={cc.gris}>Complet ce jour-là. Essayez un autre jour.</T>}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", margin: -4.5 }}>
+              {libres?.creneaux.map((h) => (
+                <View key={h} style={{ width: "33.333%", padding: 4.5 }}>
+                  <Case actif={heure === h} label={ecrireHeure(h)} onPress={() => setHeure(h)} style={{ height: 46 }}><T poids="gras" taille={16}>{ecrireHeure(h)}</T></Case>
+                </View>
+              ))}
+            </View>
+          </>
+        )}
+
+        {etape === 4 && formule && lieu && (
+          <>
+            <TitrePage>On confirme ?</TitrePage>
+            {erreur && <Encart ton="rouge">{erreur}</Encart>}
+            <Carte style={{ gap: 9 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <T poids="gras" taille={17} style={{ flexShrink: 1 }}>{formule.titre}</T>
+                <View style={{ backgroundColor: "#E6DDFB", borderRadius: 9, paddingHorizontal: 9, paddingVertical: 4 }}><T poids="demi" taille={12.5} couleur={cc.violet}>{nomCategorie(categorie)}</T></View>
+              </View>
+              <AvecIcone icone={<Calendar color={cc.violet} size={17} />}>{`${jourLong(midi(jour))} · arrivée ${ecrireHeure(heure)}`}</AvecIcone>
+              <AvecIcone icone={<MapPin color={cc.violet} size={17} />}>{`${type} · ${ecrireLieu(lieu)}`}</AvecIcone>
+            </Carte>
+            <Carte style={{ gap: 9 }}>
+              <LignePrix nom={formule.titre} valeur={euros(formule.tarif.prixPlein)} />
+              {formule.tarif.prixPlein > formule.tarif.prix && (
+                <LignePrix vert nom={promotion?.partout && /^−\d/.test(promotion.valeur) ? `${promotion.nom} ${promotion.valeur}` : (formule.promotion?.nom ?? "Remise")} valeur={`−${euros(formule.tarif.prixPlein - formule.tarif.prix)}`} />
+              )}
+              {choisies.map((o) => <LignePrix key={o.id} nom={o.n > 1 ? `${o.nom} × ${o.n}` : o.nom} valeur={euros(o.prix * o.n)} />)}
+              <LignePrix vert={!!route && !route.note && route.frais === 0} nom="Déplacement" valeur={!route || route.note ? "À confirmer" : route.frais ? euros(route.frais) : "Offert"} />
+              <View style={{ borderTopWidth: 1, borderColor: cc.trait, marginTop: 2, paddingTop: 11, flexDirection: "row", justifyContent: "space-between" }}>
+                <T poids="gras" taille={16.5}>Total</T>
+                <T poids="gras" taille={16.5}>{euros(total)}</T>
+              </View>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 10, backgroundColor: cc.violetPale, borderWidth: 1, borderColor: cc.bordPale, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11 }}>
+                <T poids="gras" taille={14.5} style={{ flexShrink: 1 }}>{`Acompte aujourd'hui (${Math.round(catalogue.tauxAcompte * 100)} %)`}</T>
+                <T poids="gras" taille={14.5} couleur={cc.violet}>{euros(acompte)}</T>
+              </View>
+              <LignePrix nom="Reste à régler sur place" valeur={euros(total - acompte)} />
+            </Carte>
+            {route?.note && <Encart ton="jaune">{route.note}</Encart>}
+            <Champ placeholder="Une précision ? Code du portail, place…" value={precisions} onChangeText={setPrecisions} maxLength={350} />
+            <T taille={13} couleur={cc.gris}>
+              Annulation gratuite jusqu&apos;à 24 h avant. Au-delà, l&apos;acompte reste acquis. Facture envoyée par e-mail. En réservant, vous acceptez les{" "}
+              <T taille={13} poids="demi" couleur={cc.violet} accessibilityRole="link" onPress={() => void Linking.openURL(`${BASE}/conditions-generales`)}>conditions générales</T>.
+            </T>
+          </>
+        )}
+      </Page>
+      {paiement && (
+        <View accessibilityViewIsModal style={{ position: "absolute", inset: 0, backgroundColor: "rgba(12,8,16,0.5)", justifyContent: "flex-end" }}>
+          <View style={{ backgroundColor: cc.fond, borderTopLeftRadius: 26, borderTopRightRadius: 26, alignItems: "center", paddingTop: 10, paddingBottom: marges.bottom + 32, gap: 18 }}>
+            <View style={{ width: 44, height: 4.5, borderRadius: 3, backgroundColor: "#D6D3DE", marginBottom: 2 }} />
+            <Attente taille={54} trait={5} />
+            <T poids="demi" taille={16} accessibilityLiveRegion="polite">Paiement en cours…</T>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const AvecIcone = ({ icone, children }: { icone: ReactNode; children: string }) => (
+  <View style={{ flexDirection: "row", gap: 10 }}>
+    <View style={{ marginTop: 2 }}>{icone}</View>
+    <T taille={14.5} style={{ flex: 1 }}>{children}</T>
+  </View>
+);
+const LignePrix = ({ nom, valeur, vert = false }: { nom: string; valeur: string; vert?: boolean }) => (
+  <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+    <T taille={14.5} couleur={cc.gris} style={{ flexShrink: 1 }}>{nom}</T>
+    <T taille={14.5} couleur={vert ? cc.vert : cc.encre}>{valeur}</T>
+  </View>
+);
+const CaseCochee = ({ faite }: { faite: boolean }) => (
+  <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: faite ? cc.violet : "#BDB9C8", backgroundColor: faite ? cc.violet : cc.fond, alignItems: "center", justifyContent: "center" }}>{faite && <Check color="#fff" size={15} />}</View>
+);

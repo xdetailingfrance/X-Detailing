@@ -2,6 +2,7 @@
 // prix et les options viennent TOUJOURS de la grille du back-office
 // (Packs & Tarifs) : ce fichier ne fait que les présenter.
 import { lignesDescription, type IconePoint, type LigneFormule } from "@/lib/descriptionFormule";
+import { db } from "@/lib/db";
 import { listerOptionsActives, listerPacksAvecTarifs, promotionsEnCours } from "@/lib/queries";
 import { plageDureeLisible } from "@/lib/heure";
 import { ID_OFFRE_NOEL, meilleurePromotion, mentionPromotion, promotionDominante } from "@/lib/promotions";
@@ -90,6 +91,12 @@ export function titrePrestation(packId: string, nomPack: string) {
   return PRESENTATION[packId]?.titre ?? nomPack;
 }
 
+/** Formule du catalogue : ses points rédigés. Créée au back-office : sa description, découpée en lignes. */
+export function lignesPrestation(packId: string, description: string | null): LigneFormule[] {
+  const presentation = PRESENTATION[packId];
+  return presentation ? presentation.points.map((point) => ({ type: "point" as const, ...point })) : lignesDescription(description);
+}
+
 export async function prestationsPubliques(): Promise<PrestationPublique[]> {
   const [packs, promos] = await Promise.all([listerPacksAvecTarifs(), promotionsEnCours()]);
   // Les formules connues d'abord, dans l'ordre de la présentation ; une
@@ -115,11 +122,7 @@ export async function prestationsPubliques(): Promise<PrestationPublique[]> {
         surtitre: presentation?.surtitre ?? null,
         // Sans présentation, la description est déjà rendue ligne à ligne.
         accroche: presentation?.accroche ?? "",
-        // Formule du catalogue : ses points rédigés. Formule créée au
-        // back-office : sa description, découpée en lignes.
-        lignes: presentation
-          ? presentation.points.map((point) => ({ type: "point" as const, ...point }))
-          : lignesDescription(p.description),
+        lignes: lignesPrestation(p.id, p.description),
         vedette: presentation?.vedette ?? false,
         description: p.description,
         duree: plageDureeLisible(p.dureeMinMinutes, p.dureeMaxMinutes),
@@ -164,3 +167,17 @@ export async function optionsPubliques(): Promise<OptionPublique[]> {
     }));
 }
 
+
+const RESERVATIONS_MINIMUM = 5;
+/** La formule la plus réservée par les particuliers ; null tant que l'écart ne dit rien. */
+export async function packLePlusChoisi(): Promise<string | null> {
+  const rangs = await db.rendezVous.groupBy({
+    by: ["packId"],
+    where: { statut: { not: "ANNULE" }, entrepriseId: null, pack: { actif: true } },
+    _count: { _all: true },
+    orderBy: { _count: { packId: "desc" } },
+    take: 2,
+  });
+  const [premier, second] = rangs;
+  return premier && premier._count._all >= RESERVATIONS_MINIMUM && premier._count._all > (second?._count._all ?? 0) ? premier.packId : null;
+}

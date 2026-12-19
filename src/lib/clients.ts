@@ -83,22 +83,54 @@ export async function trouverClientParTelephone(telephone: string, tx: Tx = db) 
   return candidats.find((c) => chiffresTelephone(c.telephone) === chiffres) ?? null;
 }
 
-// Réservation en ligne : un client déjà connu (même téléphone) est
-// retrouvé plutôt que dupliqué ; l'adresse et le véhicule saisis lui sont
-// ajoutés s'ils sont nouveaux.
-export async function trouverOuCreerClient(
-  donnees: NouveauClient & {
-    adresse: NonNullable<NouveauClient["adresse"]>;
-    vehicule: NonNullable<NouveauClient["vehicule"]>;
-  },
-  tx: Tx = db
-) {
-  const existant = await trouverClientParTelephone(donnees.telephone, tx);
+type ClientEtLieu = NouveauClient & {
+  adresse: NonNullable<NouveauClient["adresse"]>;
+  vehicule: NonNullable<NouveauClient["vehicule"]>;
+};
+
+/**
+ * La fiche à laquelle rattacher une réservation en ligne.
+ *
+ * Le téléphone n'est pas vérifié, et l'adresse e-mail d'une fiche ouvre son
+ * historique dans l'application. Une fiche qui porte une autre adresse que
+ * celle saisie n'est donc jamais reprise : il suffirait d'ouvrir un compte au
+ * numéro de quelqu'un pour recevoir ses rendez-vous. Mieux vaut un doublon.
+ */
+async function fichePourReservation(donnees: ClientEtLieu, tx: Tx) {
+  const chiffres = chiffresTelephone(donnees.telephone);
+  if (chiffres.length < 9) return null;
+  const email = donnees.email?.trim().toLowerCase() ?? null;
+  const candidats = (
+    await tx.client.findMany({
+      where: { telephone: { contains: chiffres.slice(-4) } },
+      include: { compte: { select: { id: true } } },
+      orderBy: { createdAt: "asc" },
+    })
+  ).filter((c) => chiffresTelephone(c.telephone) === chiffres);
+  const adresseDe = (c: { email: string | null }) => c.email?.trim().toLowerCase() || null;
+  return (
+    candidats.find((c) => email !== null && adresseDe(c) === email) ??
+    candidats.find((c) => adresseDe(c) === null && !c.compte) ??
+    null
+  );
+}
+
+// Réservation en ligne : un client déjà connu est retrouvé plutôt que dupliqué.
+export async function trouverOuCreerClient(donnees: ClientEtLieu, tx: Tx = db) {
+  const existant = await fichePourReservation(donnees, tx);
   if (!existant) {
     const client = await creerClient(donnees, tx);
     return { client, adresseId: client.adresses[0].id, vehiculeId: client.vehicules[0].id };
   }
+  return { client: existant, ...(await ajouterALaFiche(existant, donnees, tx)) };
+}
 
+/** L'adresse et le véhicule saisis, ajoutés à la fiche s'ils sont nouveaux. */
+export async function ajouterALaFiche(
+  existant: { id: string },
+  donnees: Pick<ClientEtLieu, "adresse" | "vehicule">,
+  tx: Tx = db
+) {
   const normaliser = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
   const adresses = await tx.adresse.findMany({ where: { clientId: existant.id } });
   let adresse = adresses.find(
@@ -132,7 +164,7 @@ export async function trouverOuCreerClient(
       },
     });
   }
-  return { client: existant, adresseId: adresse.id, vehiculeId: vehicule.id };
+  return { adresseId: adresse.id, vehiculeId: vehicule.id };
 }
 
 /**

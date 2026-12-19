@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
 import { dossierRdv } from "@/lib/mobile";
 import { rendezVousAvecRelations } from "@/lib/queries";
 import { getSession } from "@/lib/session";
@@ -15,5 +16,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!rdv || rdv.operateurId !== session.operateurId) {
     return NextResponse.json({ error: "introuvable" }, { status: 404 });
   }
-  return NextResponse.json(dossierRdv(rdv));
+  const email = rdv.entrepriseId ? null : rdv.client.email?.trim().toLowerCase();
+  const [messages, comptes] = await Promise.all([
+    db.messagePrestation.findMany({ where: { rendezVousId: rdv.id }, orderBy: { createdAt: "asc" }, select: { id: true, texte: true } }),
+    // Son compte lui ouvre ce lavage : il en suit la prestation en direct.
+    email ? db.utilisateur.count({ where: { role: "CLIENT", email } }) : 0,
+  ]);
+  return NextResponse.json({ ...dossierRdv(rdv), messages, suitEnDirect: !rdv.entrepriseId && (Boolean(rdv.reserveParId) || comptes > 0) });
 }

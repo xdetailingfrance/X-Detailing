@@ -7,8 +7,11 @@ Expo SDK 58, expo-router, TypeScript. L'espace affiché dépend du compte :
 | Opérateur | `src/app/operateur` : tournée, trajet, contrôle, prestation, encaissement |
 | Directeur, responsable, commercial, comptable | `src/app/direction`, selon les permissions |
 | Société cliente | `src/app/pro` : relevé, réservation, factures |
+| Particulier | `src/app/client` : réservation, acompte, suivi en direct, solde, historique, compte |
 
-Les comptes sont ceux du site. Toute la logique métier reste sur le serveur
+Les comptes sont ceux du site, sauf celui du particulier : il le crée dans
+l'application, avec un code reçu par e-mail. Sans `BREVO_API_KEY`, un serveur
+de développement écrit ce code dans son terminal. Toute la logique métier reste sur le serveur
 (dossier parent) : l'application lit et envoie, elle ne calcule ni prix ni
 facture.
 
@@ -30,7 +33,7 @@ photos, position et stockage sécurisé n'existent que sur téléphone.
 ## Publier
 
 1. Mettre le site en ligne d'abord : l'application a besoin de ses nouvelles
-   routes et de la migration `degats_constates`.
+   routes et des migrations `degats_constates`, `comptes_clients` et `direct_client`.
 2. `npx eas-cli build --profile preview` pour un essai interne.
 3. `npx eas-cli build --profile production`, puis `npx eas-cli submit`.
 

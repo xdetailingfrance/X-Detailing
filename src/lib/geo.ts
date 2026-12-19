@@ -55,6 +55,31 @@ export async function geocoderAdresse(
   }
 }
 
+export type AdresseProposee = { adresse: string; codePostal: string; ville: string };
+
+/** Adresses proposées pendant la saisie ; null si le service ne répond pas. */
+export async function proposerAdresses(q: string, proximite: { latitude: number; longitude: number }): Promise<AdresseProposee[] | null> {
+  try {
+    const res = await fetch(
+      `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=20&autocomplete=1&lat=${proximite.latitude}&lon=${proximite.longitude}`,
+      { signal: AbortSignal.timeout(3000) }
+    );
+    if (!res.ok) return null;
+    const { features } = (await res.json()) as { features?: { geometry?: { coordinates?: [number, number] }; properties?: { type?: string; name?: string; postcode?: string; city?: string } }[] };
+    // Une ville seule ne suffit pas pour trouver la voiture.
+    const trouvees = (features ?? []).flatMap(({ geometry, properties: p }) => {
+      if (!p?.name || !p.postcode || !p.city || p.type === "municipality") return [];
+      const [lon, lat] = geometry?.coordinates ?? [NaN, NaN];
+      // `lat`/`lon` ne font que pondérer : sur un début de rue, une homonyme à
+      // l'autre bout du pays passait devant. La région d'abord (un degré).
+      const proche = Math.abs(lat - proximite.latitude) < 1 && Math.abs(lon - proximite.longitude) < 1;
+      return [{ proche, adresse: { adresse: p.name, codePostal: p.postcode, ville: p.city } }];
+    });
+    return [...trouvees.filter((t) => t.proche), ...trouvees.filter((t) => !t.proche)].slice(0, 5).map((t) => t.adresse);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Itinéraire routier réel entre deux points, via la Géoplateforme IGN
@@ -74,7 +99,7 @@ export async function itineraireRoutier(
   departLng: number,
   arriveeLat: number,
   arriveeLng: number,
-): Promise<{ distanceKm: number; minutes: number } | null> {
+): Promise<{ distanceKm: number; minutes: number; trace: [number, number][] } | null> {
   const url = new URL("https://data.geopf.fr/navigation/itineraire");
   // `bdtopo-valhalla` : moteur publié par l'IGN. L'ancien `bdtopo-osrm` a été
   // retiré du service et renvoie désormais une erreur — ce qui, silencieusement,
@@ -91,7 +116,7 @@ export async function itineraireRoutier(
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
     const data = (await res.json().catch(() => null)) as
-      | { distance?: number; duration?: number; error?: { message?: string } }
+      | { distance?: number; duration?: number; geometry?: { coordinates?: [number, number][] }; error?: { message?: string } }
       | null;
 
     if (!res.ok || typeof data?.distance !== "number" || typeof data.duration !== "number") {
@@ -106,7 +131,7 @@ export async function itineraireRoutier(
       );
       return null;
     }
-    return { distanceKm: Math.round(data.distance * 10) / 10, minutes: Math.round(data.duration) };
+    return { distanceKm: Math.round(data.distance * 10) / 10, minutes: Math.round(data.duration), trace: data.geometry?.coordinates ?? [] };
   } catch (erreur) {
     console.warn(`[itineraire] appel impossible : ${erreur instanceof Error ? erreur.message : erreur}`);
     return null;
