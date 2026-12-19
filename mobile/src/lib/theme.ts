@@ -1,3 +1,5 @@
+import { createContext } from "react";
+
 // Couleurs et mesures relevées sur les maquettes de X Detailing.
 export const c = {
   fond: "#ECF0F5",
@@ -29,6 +31,36 @@ export const police = {
   gras: "Inter_700Bold",
   tresGras: "Inter_800ExtraBold",
 } as const;
+
+/** Espace du particulier : teintes relevées sur la vidéo de référence de X Detailing. */
+export const cc = {
+  ...c,
+  fond: "#FEFEFE",
+  encre: "#0C0810",
+  gris: "#6E6A78",
+  grisClair: "#A5A2AE",
+  trait: "#E2E0E9",
+  carte: "#F2F2F6",
+  violet: "#5B21C2",
+  violetVif: "#6F31E6",
+  violetPale: "#F4EEFE",
+  bordPale: "#D3C6F3",
+  lavande: "#A78BFA",
+  nuit: "#0A0710",
+  vert: "#15803D",
+  vertVif: "#159A47",
+  vertPale: "#DFF2E5",
+} as const;
+export const policeClient = {
+  normal: "Manrope_400Regular",
+  moyen: "Manrope_500Medium",
+  demi: "Manrope_600SemiBold",
+  gras: "Manrope_700Bold",
+  tresGras: "Manrope_800ExtraBold",
+} as const;
+
+/** Vrai sous les écrans du particulier : même composants, habillage de la vidéo. */
+export const HabillageClient = createContext(false);
 
 /** Une couleur par opérateur, toujours la même d'un écran à l'autre. */
 const COULEURS_OPERATEUR = [c.violet, c.orange, "#0E7490", "#BE185D", "#4D7C0F", "#1D4ED8"];

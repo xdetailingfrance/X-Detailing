@@ -13,6 +13,9 @@ export const dynamic = "force-dynamic";
 // intégrations (configurées ou non, sans jamais afficher de secret).
 export default async function ParametresPage() {
   const utilisateurs = await db.utilisateur.findMany({
+    // Les comptes de la maison et des sociétés ; les particuliers se lisent
+    // dans Clients.
+    where: { role: { not: "CLIENT" } },
     select: { id: true, email: true, role: true, actif: true, createdAt: true, operateur: { select: { prenom: true, nom: true } } },
     orderBy: [{ actif: "desc" }, { role: "asc" }, { email: "asc" }],
   });

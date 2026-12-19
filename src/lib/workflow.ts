@@ -202,7 +202,9 @@ function transition(rdv: RendezVous, action: ActionWorkflow, historiser: (libell
     }
 
       case "PHOTO_AVANT": {
-        if (rdv.statut !== "PHOTOS_AVANT") return { ok: false, error: "Étape photos avant non active." };
+        // Dès l'arrivée : le tour du véhicule se fait avant la signature, et
+        // le client voit les clichés s'ajouter en direct.
+        if (rdv.statut !== "PHOTOS_AVANT" && rdv.statut !== "CONTROLE") return { ok: false, error: "Étape photos avant non active." };
         // Une photo de plus, pas une case à cocher : la liste est
         // libre, l'étiquette dit ce que montre le cliché.
         const photo: PhotoPrestation = {

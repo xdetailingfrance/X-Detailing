@@ -29,6 +29,7 @@ export const PERMISSIONS_PAR_ROLE: Record<RoleUtilisateur, Permission[]> = {
   PRO_RESPONSABLE: [],
   PRO_UTILISATEUR: [],
   PRO_COMPTABLE: [],
+  CLIENT: [],
 };
 
 export const LIBELLE_ROLE: Record<RoleUtilisateur, string> = {
@@ -40,6 +41,7 @@ export const LIBELLE_ROLE: Record<RoleUtilisateur, string> = {
   PRO_RESPONSABLE: "Responsable (pro)",
   PRO_UTILISATEUR: "Utilisateur (pro)",
   PRO_COMPTABLE: "Comptable (pro)",
+  CLIENT: "Client",
 };
 
 export function aLaPermission(role: RoleUtilisateur, permission: Permission) {
@@ -110,6 +112,7 @@ export function accueilDuRole(role: RoleUtilisateur) {
   if (role === "COMPTABLE") return "/back-office/finances";
   if (role === "PRO_COMPTABLE") return "/espace-pro/factures";
   if (role === "PRO_RESPONSABLE" || role === "PRO_UTILISATEUR") return "/espace-pro";
+  if (role === "CLIENT") return "/";
   return "/back-office";
 }
 

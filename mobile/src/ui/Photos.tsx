@@ -41,9 +41,11 @@ async function prendre(): Promise<string | null> {
 
 const nouvelId = () => String(Date.now());
 
-export function GrillePhotos({ titre, locales, envoyees, ajouter, retirer }: {
+export function GrillePhotos({ titre, locales, envoyees, ajouter, retirer, supprimer }: {
   titre: string; locales: PhotoLocale[]; envoyees: Photo[];
   ajouter: (p: PhotoLocale) => void; retirer: (id: string) => void;
+  /** Retire du dossier une photo déjà envoyée. */
+  supprimer: (cle: string) => void;
 }) {
   const [enCours, setEnCours] = useState<string | null>(null);
   const autres = [
@@ -58,7 +60,11 @@ export function GrillePhotos({ titre, locales, envoyees, ajouter, retirer }: {
       if (await confirmer(libelle, "Retirer cette photo pour la refaire ?", "Retirer", true)) retirer(locale.id);
       return;
     }
-    if (envoyees.some((p) => p.libelle === libelle)) return;
+    const envoyee = envoyees.find((p) => p.libelle === libelle);
+    if (envoyee) {
+      if (await confirmer(libelle, "Cette photo est au dossier. La retirer pour la refaire ?", "Retirer", true)) supprimer(envoyee.cle);
+      return;
+    }
     setEnCours(libelle);
     try {
       const uri = await prendre();

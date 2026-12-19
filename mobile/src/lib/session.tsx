@@ -10,6 +10,8 @@ type Session = {
   /** Jeton présent mais serveur injoignable : on propose de réessayer. */
   erreur: string | null;
   connecter: (email: string, motDePasse: string) => Promise<void>;
+  /** Entre avec un jeton déjà délivré : inscription, mot de passe changé. */
+  entrer: (jeton: string) => Promise<void>;
   deconnecter: () => Promise<void>;
   recharger: () => Promise<void>;
 };
@@ -44,11 +46,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => ecouterExpiration(null);
   }, [recharger]);
 
-  const connecter = useCallback(async (email: string, motDePasse: string) => {
-    const { jeton } = await api<{ jeton: string }>("/api/auth/mobile", { corps: { email, motDePasse }, sansSession: true });
+  const entrer = useCallback(async (jeton: string) => {
     await ecrireJeton(jeton);
     setCompte(await api<Compte>("/api/auth/moi"));
   }, []);
+  const connecter = useCallback(async (email: string, motDePasse: string) => {
+    const { jeton } = await api<{ jeton: string }>("/api/auth/mobile", { corps: { email, motDePasse }, sansSession: true });
+    await entrer(jeton);
+  }, [entrer]);
 
   const deconnecter = useCallback(async () => {
     await arreterPartage();
@@ -57,8 +62,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const valeur = useMemo(
-    () => ({ compte, erreur, connecter, deconnecter, recharger }),
-    [compte, erreur, connecter, deconnecter, recharger]
+    () => ({ compte, erreur, connecter, entrer, deconnecter, recharger }),
+    [compte, erreur, connecter, entrer, deconnecter, recharger]
   );
   return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;
 }

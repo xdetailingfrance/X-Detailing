@@ -5,8 +5,8 @@
  * doivent pas quitter le serveur (commission, candidats à l'affectation,
  * jeton de suivi). Chaque vue est donc construite champ par champ.
  */
-import { lignesDescription } from "@/lib/descriptionFormule";
 import { soldeDu } from "@/lib/paiement";
+import { lignesPrestation } from "@/lib/prestationsPubliques";
 import type { RdvComplet } from "@/lib/queries";
 import { libellePhoto, type PhotoPrestation } from "@/lib/types";
 
@@ -15,6 +15,19 @@ const photos = (liste: PhotoPrestation[]) =>
 
 const vehicule = (r: RdvComplet) =>
   [r.vehicule.marque, r.vehicule.modele].filter(Boolean).join(" ") || null;
+
+/**
+ * La liste « à faire » est ce que la formule annonce au client : rien n'y est
+ * ajouté, une formule sans détail donne une liste vide.
+ */
+export const etapesDuRdv = (r: RdvComplet) => [
+  ...new Set([
+    ...lignesPrestation(r.pack.id, r.pack.description)
+      .filter((l) => l.type === "point")
+      .map((l) => l.texte),
+    ...r.options.map((o) => (o.quantite > 1 ? `${o.option.nom} × ${o.quantite}` : o.option.nom)),
+  ]),
+];
 
 /** Une ligne de liste : agenda, tournée, réservations. */
 export function ligneRdv(r: RdvComplet) {
@@ -57,14 +70,8 @@ export function dossierRdv(r: RdvComplet) {
     emplacementCles: r.emplacementCles,
     pretPour: r.pretPour,
     notes: r.commentairePro ?? r.notes,
-    // La liste « à faire » est la description de la formule : rien n'y est
-    // ajouté, une formule sans détail donne une liste vide.
-    etapes: [
-      ...lignesDescription(r.pack.description)
-        .filter((l) => l.type === "point")
-        .map((l) => l.texte),
-      ...r.options.map((o) => (o.quantite > 1 ? `${o.option.nom} × ${o.quantite}` : o.option.nom)),
-    ],
+    etapes: etapesDuRdv(r),
+    etapesFaites: r.etapesFaites,
     prixHt: r.prixHt,
     acompteRegle: r.acompteStatut === "PAYE" ? r.acompte : 0,
     ajustements: r.ajustements.map((a) => ({ montant: a.montant, motif: a.motif })),

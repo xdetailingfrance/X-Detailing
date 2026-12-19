@@ -17,6 +17,7 @@ import {
   type Deplacement,
   type Tranche,
   calculerDeplacementDepuis,
+  distanceMaxTarifee,
   lireTranches,
 } from "@/lib/deplacement";
 
@@ -57,4 +58,17 @@ export async function deplacementPourAdresse(latitude: number, longitude: number
   const bareme = await baremePour(latitude, longitude, tx);
   const deplacement = await calculerDeplacementDepuis(bareme.depart, latitude, longitude, bareme.tranches);
   return { ...deplacement, secteur: bareme.secteur };
+}
+
+/**
+ * Ce qui peut s'annoncer avant de connaître l'adresse : la distance offerte
+ * et la distance couverte par TOUS les barèmes en service.
+ */
+export async function zoneAnnoncee() {
+  const secteurs = await db.secteur.findMany({ where: { latitude: { not: null }, longitude: { not: null }, rayonKm: { not: null } }, select: { tranches: true } });
+  const baremes = [TRANCHES_DEPLACEMENT, ...secteurs.map((s) => lireTranches(s.tranches) ?? TRANCHES_DEPLACEMENT)];
+  return {
+    offertKm: Math.min(...baremes.map((b) => Math.max(0, ...b.filter((t) => t.prix === 0).map((t) => t.jusquaKm)))),
+    maxKm: Math.min(...baremes.map((b) => distanceMaxTarifee(b))),
+  };
 }
