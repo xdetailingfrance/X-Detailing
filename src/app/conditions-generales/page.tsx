@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import LogoMarque from "@/components/accueil/LogoMarque";
+import "@/components/accueil/accueil.css";
 import { prestationsPubliques } from "@/lib/prestationsPubliques";
 import {
   DELAI_MINIMUM_MINUTES,

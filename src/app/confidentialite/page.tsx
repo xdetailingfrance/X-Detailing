@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import LogoMarque from "@/components/accueil/LogoMarque";
+import "@/components/accueil/accueil.css";
 import { ENTREPRISE } from "@/lib/entreprise";
 
 export const metadata: Metadata = {
