@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ConflitDeVersion, db } from "@/lib/db";
 import { emailFacture, emailFacturePro, emailLienPaiement, emailOperateurEnRoute } from "@/lib/email";
 import { notifierEntreprise } from "@/lib/notificationsPro";
+import { prevenirClientRdv } from "@/lib/notificationsRdv";
 import { jourParis } from "@/lib/heure";
 import { rendezVousAvecRelations } from "@/lib/queries";
 import { trouverRendezVous } from "@/lib/rendezVous";
@@ -170,6 +171,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (action.type === "DEMARRER_ROUTE" && rdv.statut === "EN_ROUTE") {
         await emailOperateurEnRoute(rdv);
       }
+      // Les temps forts, sur le téléphone du client. Les étapes
+      // intermédiaires se lisent dans le direct : une notification par geste
+      // ferait couper le son.
+      if (action.type === "DEMARRER_ROUTE") await prevenirClientRdv(rdv, "EN_ROUTE");
+      if (action.type === "CONFIRMER_ARRIVEE") await prevenirClientRdv(rdv, "ARRIVE");
+      if (action.type === "TERMINER_LAVAGE") await prevenirClientRdv(rdv, "PRET");
+      if (action.type === "PASSER_PAIEMENT" && soldeDu(rdv) > 0) await prevenirClientRdv(rdv, "SOLDE", soldeDu(rdv));
+      if (action.type === "CONFIRMER_PAIEMENT" && rdv.statut === "TERMINE") await prevenirClientRdv(rdv, "TERMINE");
       /*
        * Les deux moments que la société veut connaître sans appeler : on
        * arrive, et on a commencé. La cloche de son espace suffit — un

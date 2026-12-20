@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { signalerApproche } from "@/lib/notificationsRdv";
 import { trouverRendezVous } from "@/lib/rendezVous";
 import { getSession } from "@/lib/session";
 
@@ -44,6 +45,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     where: { id: rdv.id },
     data: { positionLatitude: latitude, positionLongitude: longitude, positionAt: new Date() },
   });
+
+  await signalerApproche(rdv, latitude, longitude);
 
   return NextResponse.json({ ok: true });
 }

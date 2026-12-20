@@ -1,5 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Plus from "lucide-react-native/icons/plus";
+import Search from "lucide-react-native/icons/search";
 import { useState } from "react";
 import { View } from "react-native";
 import { useDiffere } from "@/lib/differe";
@@ -27,7 +29,7 @@ export default function Reservations() {
   }
 
   const { donnees, erreur, chargement, recharger } = useRequete<{ rendezVous: LigneRdv[]; tronque: boolean }>(
-    `/api/direction/reservations?vue=${vue}&q=${encodeURIComponent(recherche)}`
+    `/api/direction/reservations?vue=${vue}&q=${encodeURIComponent(recherche)}`, true
   );
   const tous = donnees?.rendezVous ?? [];
   const nombre = (f: Filtre) => (f === "TOUTES" ? tous.length : tous.filter((r) => r.statut === f).length);
@@ -36,14 +38,14 @@ export default function Reservations() {
   return (
     <Page rafraichir={() => void recharger()} enCours={chargement} entete={<GrandTitre droite={<BoutonIcone icone={Plus} label="Nouveau rendez-vous" onPress={() => router.push("/direction/nouveau")} />}>Réservations</GrandTitre>}>
       <Choix valeur={vue} onChange={setVue} options={[{ valeur: "avenir", libelle: "À venir" }, { valeur: "passees", libelle: "Passées" }, { valeur: "toutes", libelle: "Toutes" }]} />
-      <Champ placeholder="Client, téléphone, plaque, facture…" value={q} onChangeText={setQ} autoCorrect={false} clearButtonMode="while-editing" />
-      <Puces>
+      <Champ icone={Search} placeholder="Client, téléphone, plaque, facture…" value={q} onChangeText={setQ} autoCorrect={false} clearButtonMode="while-editing" />
+      <Puces defile>
         {([["TOUTES", "Toutes"], ["EN_ATTENTE", "À confirmer"], ["CONFIRME", "Confirmées"]] as const).map(([v, l]) => (
-          <Puce key={v} ton="nuit" actif={filtre === v} onPress={() => setFiltre(v)}>{`${l}  ${donnees ? nombre(v) : ""}`.trim()}</Puce>
+          <Puce key={v} actif={filtre === v} onPress={() => setFiltre(v)}>{`${l}  ${donnees ? nombre(v) : ""}`.trim()}</Puce>
         ))}
       </Puces>
       <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
-      {donnees && affiches.length === 0 && <Vide>Aucune réservation.</Vide>}
+      {donnees && affiches.length === 0 && <Vide icone={Search} titre="Aucune réservation">{q ? "Essayez un autre nom, une plaque ou un numéro de facture." : "Rien dans cette liste pour le moment."}</Vide>}
       {affiches.length > 0 && (
         <Liste>
           {affiches.map((r) => (
@@ -51,10 +53,11 @@ export default function Reservations() {
               key={r.id}
               rdv={r}
               avecJour
-              couleur={r.pro ? c.orange : c.violet}
+              couleur={r.pro ? c.orange : c.encre}
               onPress={() => router.push(`/direction/rdv/${r.id}`)}
-              droite={
-                <View style={{ alignItems: "flex-end", gap: 5 }}>
+              droite={<ChevronRight color={c.encre} size={18} />}
+              extra={
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                   <PastilleStatut statut={r.statut} />
                   {r.pro ? <Pastille>Pro</Pastille> : r.acompteStatut === "PAYE" ? <Pastille ton="vert">Acompte payé</Pastille> : r.acompteStatut === "EN_ATTENTE_PAIEMENT" ? <Pastille ton="gris">Acompte dû</Pastille> : null}
                 </View>
@@ -63,7 +66,7 @@ export default function Reservations() {
           ))}
         </Liste>
       )}
-      {donnees?.tronque && <T taille={13.5} couleur={c.gris} style={{ textAlign: "center" }}>Seules les 100 premières sont affichées : précisez la recherche.</T>}
+      {donnees?.tronque && <T taille={14} couleur={c.gris} style={{ textAlign: "center" }}>Seules les 100 premières sont affichées : précisez la recherche.</T>}
     </Page>
   );
 }

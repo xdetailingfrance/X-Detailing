@@ -31,7 +31,7 @@ function ChoixClient({ choisir, creer }: { choisir: (id: string) => void; creer:
     `/api/direction/clients?type=particuliers&q=${encodeURIComponent(recherche)}`
   );
   return (
-    <Page entete={<Barre titre="Nouveau rendez-vous" />}>
+    <Page barre={<Barre titre="Nouveau rendez-vous" />}>
       <Champ nom="Pour quel client ?" placeholder="Nom, téléphone, ville…" value={q} onChangeText={setQ} autoCorrect={false} />
       <Liste>{[<Ligne key="n" icone={UserPlus} titre="Nouveau client" detail="Saisir ses coordonnées" onPress={creer} />]}</Liste>
       <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
@@ -64,7 +64,7 @@ function NouveauClient({ annuler, cree }: { annuler: () => void; cree: (id: stri
     }
   };
   return (
-    <Page entete={<Barre titre="Nouveau client" />} pied={<><Bouton enCours={enCours} inactif={!complet} onPress={() => void enregistrer()}>Enregistrer et continuer</Bouton><Bouton genre="contour" onPress={annuler}>Retour à la recherche</Bouton></>}>
+    <Page barre={<Barre titre="Nouveau client" />} pied={<><Bouton enCours={enCours} inactif={!complet} onPress={() => void enregistrer()}>Enregistrer et continuer</Bouton><Bouton genre="pale" onPress={annuler}>Retour à la recherche</Bouton></>}>
       <Carte style={{ gap: 14 }}>
         <Champ nom="Prénom" autoCapitalize="words" {...champ("prenom")} />
         <Champ nom="Nom" autoCapitalize="words" {...champ("nom")} />
@@ -92,7 +92,7 @@ function Rdv({ clientId, jour }: { clientId: string; jour: string }) {
   const [creneau, setCreneau] = useState({ jour, heure: "" });
   const [notes, setNotes] = useState("");
   const [enCours, setEnCours] = useState(false);
-  if (!client || !catalogue) return <Page entete={<Barre titre="Nouveau rendez-vous" />}><Etat erreur={erreur ?? erreurCatalogue} vide reessayer={() => void recharger()} /></Page>;
+  if (!client || !catalogue) return <Page barre={<Barre titre="Nouveau rendez-vous" />}><Etat erreur={erreur ?? erreurCatalogue} vide reessayer={() => void recharger()} /></Page>;
 
   const vehicule = client.vehicules.find((v) => v.id === choix.vehicule) ?? client.vehicules[0];
   const adresse = client.adresses.find((a) => a.id === choix.adresse) ?? client.adresses[0];
@@ -118,8 +118,8 @@ function Rdv({ clientId, jour }: { clientId: string; jour: string }) {
   };
 
   return (
-    <Page entete={<Barre titre="Nouveau rendez-vous" />} pied={<Bouton enCours={enCours} inactif={!pack || !creneau.heure || !adresse} onPress={() => void creer()}>Créer le rendez-vous</Bouton>}>
-      <View style={{ paddingHorizontal: 4 }}><T poids="tresGras" taille={26}>{client.nom}</T></View>
+    <Page barre={<Barre titre="Nouveau rendez-vous" />} pied={<Bouton enCours={enCours} inactif={!pack || !creneau.heure || !adresse} onPress={() => void creer()}>Créer le rendez-vous</Bouton>}>
+      <View style={{ paddingHorizontal: 4 }}><T poids="gras" taille={28}>{client.nom}</T></View>
       {(!vehicule || !adresse) && <Encart ton="jaune">{`Il manque ${!vehicule ? "un véhicule" : "une adresse"} sur la fiche de ce client : complétez-la dans le back-office.`}</Encart>}
       {client.vehicules.length > 0 && <Rubrique>Véhicule</Rubrique>}
       <Puces>{client.vehicules.map((v) => <Puce key={v.id} actif={v.id === vehicule?.id} onPress={() => setChoix((p) => ({ ...p, vehicule: v.id }))}>{[v.nom ?? v.categorie.toLowerCase(), v.immatriculation].filter(Boolean).join(" · ")}</Puce>)}</Puces>
@@ -132,7 +132,7 @@ function Rdv({ clientId, jour }: { clientId: string; jour: string }) {
       <Rubrique>Date et heure</Rubrique>
       <ChoixCreneau valeur={creneau} onChange={setCreneau} />
       <Champ nom="Notes (facultatif)" value={notes} onChangeText={setNotes} multiline maxLength={500} />
-      <T taille={13.5}>Le prix définitif, promotion et déplacement compris, est calculé à la création. Options et remises se règlent dans le back-office.</T>
+      <T taille={14}>Le prix définitif, promotion et déplacement compris, est calculé à la création. Options et remises se règlent dans le back-office.</T>
     </Page>
   );
 }

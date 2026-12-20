@@ -6,6 +6,7 @@ import { getSession } from "@/lib/session";
 import { dateParis, decalerJour, lireDateSaisie } from "@/lib/heure";
 import { journaliser } from "@/lib/audit";
 import type { SourceRendezVous } from "@/lib/types";
+import { prevenirClientRdv } from "@/lib/notificationsRdv";
 import { attribuerAutomatiquement } from "@/lib/attribution";
 import { emailConfirmationReservation } from "@/lib/email";
 
@@ -93,6 +94,7 @@ export async function POST(request: Request) {
     // caractères ne peut pas contenir. Son absence ici était un oubli : le
     // client appelé au téléphone ne recevait aucune trace écrite.
     await emailConfirmationReservation(rdv);
+    await prevenirClientRdv(rdv, "CONFIRME");
     // Même règle qu'en ligne : l'opérateur qui couvre la zone le reçoit
     // directement, sans étape de validation.
     await attribuerAutomatiquement(rdv).catch((e) => console.error("Attribution automatique impossible", e));

@@ -11,6 +11,7 @@
 import Stripe from "stripe";
 import type { Devis, RendezVous } from "@/lib/types";
 import { db, enregistrerRdv, historiserDevis, historiserRdv, versDevis, versRdv } from "@/lib/db";
+import { annoncerDevis, annoncerReservation, prevenirClientRdv, prevenirOperateurRdv } from "@/lib/notificationsRdv";
 import { changerStatut, trouverRendezVous } from "@/lib/rendezVous";
 import { appliquerActionWorkflow } from "@/lib/workflow";
 import { emailAcompteDevisPaye, emailConfirmationReservation, emailFacture, emailNouvelleReservation } from "@/lib/email";
@@ -120,6 +121,8 @@ export async function enregistrerPaiement(rdvId: string, sessionId: string) {
     // Même garde que la confirmation client : l'avis part une seule fois,
     // au moment où l'acompte rend la réservation réelle.
     await emailNouvelleReservation(rdv).catch((e) => console.error("Avis de réservation non envoyé", e));
+    await prevenirClientRdv(rdv, "CONFIRME");
+    await annoncerReservation(rdv);
   }
   return rdv;
 }
@@ -227,6 +230,7 @@ export async function enregistrerPaiementDevis(devisId: string, sessionId: strin
   await emailAcompteDevisPaye(versDevis(devis)).catch((e) =>
     console.error("Avis d'acompte de devis non envoyé", e)
   );
+  await annoncerDevis(versDevis(devis), true);
 }
 
 // Retour du client sur /devis/[token] après Stripe : la session est relue
@@ -325,7 +329,11 @@ export async function enregistrerPaiementSolde(rdvId: string, sessionId: string)
   await journaliser({ acteur: "stripe", action: "SOLDE_PAYE", entite: "RendezVous", entiteId: rdv.id, details: { sessionId, montant: soldeDu(rdv) } });
   await historiserRdv(rdv, `Solde de ${soldeDu(rdv)} € payé par carte (Stripe).`);
   const resultat = await appliquerActionWorkflow(rdv, { type: "CONFIRMER_PAIEMENT" });
-  if (resultat.ok) await emailFacture(await trouverRendezVous(rdvId) ?? rdv);
+  if (resultat.ok) {
+    await emailFacture(await trouverRendezVous(rdvId) ?? rdv);
+    await prevenirOperateurRdv(rdv, "SOLDE_PAYE");
+    await prevenirClientRdv(rdv, "TERMINE");
+  }
   return trouverRendezVous(rdvId);
 }
 

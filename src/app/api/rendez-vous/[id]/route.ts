@@ -15,6 +15,7 @@ import { journaliser } from "@/lib/audit";
 import { contrepasserFacture } from "@/lib/avoir";
 import { emailRendezVousAnnule, emailRendezVousDecale } from "@/lib/email";
 import { MODELES_SMS, smsAuClient } from "@/lib/sms";
+import { prevenirClientRdv, prevenirOperateurRdv } from "@/lib/notificationsRdv";
 import { formatParis } from "@/lib/heure";
 import { dateLocale } from "@/lib/disponibilites";
 import type { RendezVous } from "@/lib/types";
@@ -38,6 +39,7 @@ const STATUTS_MANUELS = ["EN_ATTENTE", "CONFIRME", "ANNULE"] as const;
 async function prevenirClient(rdv: RendezVous, email: () => Promise<{ envoye: boolean; erreur?: string }>, sms: string, motif: "MODIFICATION_RDV" | "ANNULATION_RDV", par: string) {
   const resultat = await email();
   const envoiSms = await smsAuClient(rdv, sms, motif, par);
+  await prevenirClientRdv(rdv, motif === "ANNULATION_RDV" ? "ANNULE" : "DEPLACE");
   return { email: resultat, sms: envoiSms ? { statut: envoiSms.statut, erreur: envoiSms.erreur } : null };
 }
 
@@ -118,6 +120,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           session.email
         );
       }
+      // L'opérateur le sait toujours, même quand le client l'a appris au téléphone.
+      await prevenirOperateurRdv(rendezVous, "DEPLACE", { sauf: session.sub });
     }
     if (body.statut != null && body.statut !== rendezVous.statut) {
       /*
@@ -146,11 +150,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           session.email
         );
       }
+      if (body.statut === "ANNULE") await prevenirOperateurRdv(rendezVous, "ANNULE", { sauf: session.sub });
     }
+    const ancienOperateur = rendezVous.operateurId;
     // Nouvel opérateur : SMS au client, e-mail de mission à l'opérateur.
     if (body.operateurId && (await appliquerAffectation(rendezVous, body.operateurId))) {
       await journaliser({ acteur: session, action: "RDV_AFFECTE", entite: "RendezVous", entiteId: id, details: {operateurId: body.operateurId } });
       await notifierAffectation(rendezVous, session.email);
+      await prevenirClientRdv(rendezVous, "ATTRIBUE");
+      await prevenirOperateurRdv(rendezVous, "ATTRIBUE", { sauf: session.sub });
+      await prevenirOperateurRdv(rendezVous, "RETIRE", { operateurId: ancienOperateur, sauf: session.sub });
     }
   } catch (e) {
     if (e instanceof ConflitDeVersion) return NextResponse.json({ error: e.message }, { status: 409 });
@@ -215,6 +224,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       operateurId: rendezVous.operateurId,
     },
   });
+  if (rendezVous.statut !== "ANNULE") await prevenirOperateurRdv(rendezVous, "ANNULE", { sauf: session.sub });
   await db.rendezVous.delete({ where: { id } });
 
   return NextResponse.json({ supprime: true, envois });

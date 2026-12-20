@@ -1,9 +1,12 @@
+import { Image } from "expo-image";
 import { router } from "expo-router";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { View } from "react-native";
-import { dateCourte, euros } from "@/lib/format";
-import { c } from "@/lib/theme";
+import { dateCourte, euros, heure, jourCourt, majuscule } from "@/lib/format";
+import { c, rayon } from "@/lib/theme";
 import type { Lavage } from "@/lib/types";
-import { Carte, Pastille, T } from "@/ui/base";
+import { Pastille, T, Touche } from "@/ui/base";
+import { photoFormule } from "@/ui/photos-maison";
 import { STATUTS_CLIENT } from "@/ui/rdv";
 
 export const PastilleLavage = ({ lavage }: { lavage: Pick<Lavage, "statut" | "acompteAPayer"> }) =>
@@ -17,18 +20,21 @@ export const PastilleLavage = ({ lavage }: { lavage: Pick<Lavage, "statut" | "ac
 export const enDirect = (l: Lavage) => !["EN_ATTENTE", "CONFIRME", "TERMINE", "ANNULE"].includes(l.statut);
 export const ouvrirLavage = (l: Lavage) => router.push(`/client/${enDirect(l) ? "suivi" : "lavage"}/${l.id}`);
 
-export function CarteLavage({ lavage: l }: { lavage: Lavage }) {
+/** Une réservation déjà remplie : il ne reste que le jour à choisir. */
+export const refaireLavage = (l: Lavage, adresse?: string) =>
+  router.push(`/client/reserver?${new URLSearchParams({ pack: l.packId, categorie: l.categorie, vehicule: l.vehicule ?? "", ...(adresse ? { adresse } : {}) })}`);
+
+export function LigneLavage({ lavage: l }: { lavage: Lavage }) {
   return (
-    <Carte onPress={() => ouvrirLavage(l)} label={`${l.prestation}, ${dateCourte(l.dateHeure)}`} style={{ gap: 4 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-        <T couleur={c.gris} taille={13.5}>{dateCourte(l.dateHeure)}</T>
-        <PastilleLavage lavage={l} />
+    <Touche onPress={() => ouvrirLavage(l)} accessibilityLabel={`${l.prestation}, ${dateCourte(l.dateHeure)}`} style={{ flexDirection: "row", alignItems: "center", gap: 16, padding: 16 }}>
+      <Image {...photoFormule(l.prestation)} style={{ width: 72, height: 72, borderRadius: rayon.surface, backgroundColor: c.surface }} contentFit="cover" />
+      <View style={{ flex: 1, gap: 2 }}>
+        <T poids="demi" taille={17} numberOfLines={1}>{l.prestation.trim()}</T>
+        <T couleur={c.gris} taille={15}>{`${majuscule(jourCourt(l.dateHeure))} · ${heure(l.dateHeure)}`}</T>
+        <T couleur={c.gris} taille={15} numberOfLines={1}>{[euros(l.prixTotal), l.vehicule].filter(Boolean).join(" · ")}</T>
+        {l.statut !== "TERMINE" && <View style={{ marginTop: 6 }}><PastilleLavage lavage={l} /></View>}
       </View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 10 }}>
-        <T poids="gras" taille={17} style={{ flexShrink: 1 }}>{l.prestation}</T>
-        <T poids="gras" taille={17}>{euros(l.prixTotal)}</T>
-      </View>
-      <T couleur={c.gris} taille={14}>{[l.vehicule, l.ville].filter(Boolean).join(" · ")}</T>
-    </Carte>
+      <ChevronRight color={c.encre} size={18} />
+    </Touche>
   );
 }

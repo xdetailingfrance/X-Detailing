@@ -16,6 +16,7 @@ import { db, type Tx } from "@/lib/db";
 import type { RendezVous } from "@/lib/types";
 import { haversineKm } from "@/lib/geo";
 import { assurerGeocodage } from "@/lib/clients";
+import { prevenirOperateurRdv } from "@/lib/notificationsRdv";
 import { appliquerAffectation, changerStatut, notifierAffectation } from "@/lib/rendezVous";
 import { evaluerCandidats } from "@/lib/affectation";
 import { journaliser } from "@/lib/audit";
@@ -103,5 +104,8 @@ export async function attribuerAutomatiquement(rdv: RendezVous): Promise<Attribu
     details: { operateurId: choisi, motif },
   });
   await notifierAffectation(rdv, "automatique");
+  // Réservé en ligne : le téléphone sonne avec l'annonce de la réservation,
+  // et pas pour un créneau que le client n'a pas encore payé.
+  if (rdv.source !== "SITE_CLIENT") await prevenirOperateurRdv(rdv, "ATTRIBUE");
   return { attribue: true, operateurId: choisi, motif };
 }

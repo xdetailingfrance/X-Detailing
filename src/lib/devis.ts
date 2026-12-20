@@ -2,6 +2,7 @@
 // src/lib/workflow.ts pour le RDV. Le prix d'un devis est calculé une seule
 // fois à la création (grille PackTarif + options, jamais transmis par le
 // client) et reste figé jusqu'à conversion en RDV.
+import { annoncerDevis } from "@/lib/notificationsRdv";
 import type { Devis } from "@/lib/types";
 import { photosInitiales } from "@/lib/types";
 import { emailDevis, emailDevisAccepte, type ResultatEmail } from "@/lib/email";
@@ -118,6 +119,7 @@ export async function accepterDevis(devis: Devis): Promise<ResultatDevis> {
   // dans le journal d'audit. Son échec ne remet pas l'acceptation en cause,
   // qui est un acte du client.
   await emailDevisAccepte(devis).catch((e) => console.error("Avis d'acceptation non envoyé", e));
+  await annoncerDevis(devis, false);
   return { ok: true };
 }
 

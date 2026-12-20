@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { api } from "@/lib/api";
-import { cc } from "@/lib/theme";
+import { c, rayon } from "@/lib/theme";
 import type { Lieu } from "@/lib/types";
 import { Champ, T } from "@/ui/base";
 
@@ -42,16 +42,16 @@ export function ChampAdresse({ texte, choisi, connues, onTexte, onChoix }: {
     <View style={{ gap: 8 }}>
       <Champ nom="Adresse du véhicule" placeholder="Numéro, rue, ville" value={texte} onChangeText={onTexte} autoCorrect={false} autoComplete="street-address" textContentType="fullStreetAddress" maxLength={200} />
       {liste.length > 0 && (
-        <View style={{ borderWidth: 1, borderColor: cc.trait, borderRadius: 14, overflow: "hidden" }}>
+        <View style={{ borderWidth: 1, borderColor: c.trait, borderRadius: rayon.surface, overflow: "hidden" }}>
           {liste.map((l, i) => (
-            <Pressable key={ecrireLieu(l)} onPress={() => onChoix(l)} accessibilityRole="button" style={({ pressed }) => ({ paddingHorizontal: 15, paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderColor: cc.trait, backgroundColor: pressed ? cc.violetPale : cc.fond })}>
-              <T poids="demi" taille={14.5}>{l.adresse}</T>
-              <T taille={13} couleur={cc.gris}>{`${l.codePostal} ${l.ville}`}</T>
+            <Pressable key={ecrireLieu(l)} onPress={() => onChoix(l)} accessibilityRole="button" style={({ pressed }) => ({ paddingHorizontal: 15, paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderColor: c.trait, backgroundColor: pressed ? c.surface : c.fond })}>
+              <T poids="demi" taille={15}>{l.adresse}</T>
+              <T taille={13} couleur={c.gris}>{`${l.codePostal} ${l.ville}`}</T>
             </Pressable>
           ))}
         </View>
       )}
-      {rien && <T taille={13.5} couleur={cc.gris}>Aucune adresse trouvée. Écrivez-la en entier : 12 rue des Fleurs, 33000 Bordeaux.</T>}
+      {rien && <T taille={14} couleur={c.gris}>Aucune adresse trouvée. Écrivez-la en entier : 12 rue des Fleurs, 33000 Bordeaux.</T>}
     </View>
   );
 }

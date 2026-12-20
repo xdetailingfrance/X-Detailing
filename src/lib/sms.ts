@@ -12,6 +12,7 @@
 // rendez-vous.
 import type { MotifSms, RendezVous, Sms, StatutSms } from "@/lib/types";
 import { db, historiserRdv, versRdv } from "@/lib/db";
+import { prevenirClientRdv } from "@/lib/notificationsRdv";
 import { titrePrestation } from "@/lib/prestationsPubliques";
 import { decalerJour, dateParis, jourParis, formatParis } from "@/lib/heure";
 
@@ -213,6 +214,7 @@ export async function envoyerRappels(jour: string, envoyePar: string) {
   const envoyes: Sms[] = [];
   for (const rdv of lignes.map(versRdv)) {
     const sms = await smsAuClient(rdv, await MODELES_SMS.rappelVeille(rdv), "RAPPEL_VEILLE", envoyePar);
+    await prevenirClientRdv(rdv, "RAPPEL");
     if (sms) envoyes.push(sms);
   }
   return envoyes;

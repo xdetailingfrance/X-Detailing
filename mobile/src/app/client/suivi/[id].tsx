@@ -13,9 +13,10 @@ import { appeler, avertir, confirmer, ecrireSms } from "@/lib/actions";
 import { api } from "@/lib/api";
 import { TELEPHONE } from "@/lib/contact";
 import { duree, euros, heure, jourLong } from "@/lib/format";
+import { taire } from "@/lib/notifications";
 import { ouvrirPaiement } from "@/lib/paiement";
 import { useRequete } from "@/lib/requete";
-import { cc } from "@/lib/theme";
+import { c, rayon } from "@/lib/theme";
 import type { Statut, SuiviLavage } from "@/lib/types";
 import { Barre, Bouton, Encart, Etat, Page, retour, T, Vide, type Icone } from "@/ui/base";
 import { CarteTrajet } from "@/ui/CarteTrajet";
@@ -61,6 +62,13 @@ export default function Suivi() {
     }, [fini, recharger])
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      taire(id);
+      return () => taire(null);
+    }, [id])
+  );
+
   // Bandeau : comparé pendant le rendu à ce qui était affiché juste avant.
   const qui = d?.operateur ?? "Votre opérateur";
   const minutes = d?.statut === "EN_ROUTE" ? (d.trajet?.minutes ?? null) : null;
@@ -78,7 +86,7 @@ export default function Suivi() {
 
   const fermer = <Barre titre="" retour={retour} />;
   let ecran: ReactNode;
-  if (!d) ecran = <Page entete={fermer}><Etat erreur={erreur} vide reessayer={() => void recharger()} /></Page>;
+  if (!d) ecran = <Page barre={fermer}><Etat erreur={erreur} vide reessayer={() => void recharger()} /></Page>;
   else if (d.statut === "EN_ROUTE") ecran = <Trajet d={d} qui={qui} maintenant={maintenant} />;
   else if (SUR_PLACE.includes(d.statut)) ecran = <SurPlace d={d} qui={qui} />;
   else if (LAVAGE.includes(d.statut)) ecran = <EnCours d={d} qui={qui} maintenant={maintenant} />;
@@ -87,12 +95,12 @@ export default function Suivi() {
   else if (d.statut === "TERMINE") ecran = <Fini d={d} />;
   else
     ecran = (
-      <Page entete={fermer}>
+      <Page barre={fermer}>
         <Vide>{d.statut === "ANNULE" ? "Ce lavage est annulé." : `Rendez-vous ${jourLong(d.dateHeure).toLowerCase()} à ${heure(d.dateHeure)}. Le direct s'ouvrira quand votre opérateur prendra la route.`}</Vide>
       </Page>
     );
   return (
-    <View style={{ flex: 1, backgroundColor: cc.fond }}>
+    <View style={{ flex: 1, backgroundColor: c.fond }}>
       {ecran}
       <Bandeau message={message} />
     </View>
@@ -106,24 +114,24 @@ const aide = async () => {
 /** En-tête des étapes qui suivent le trajet : les barres, et de quoi sortir ou appeler. */
 function Haut({ rang, titre }: { rang: number; titre: string }) {
   return (
-    <View style={{ gap: 14, marginBottom: 4 }}>
+    <View style={{ gap: 12, paddingBottom: 6 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <Rond icone={X} label="Fermer" onPress={retour} />
-        <Aide />
+        <Rond gris icone={X} label="Fermer" onPress={retour} />
+        <Aide gris />
       </View>
       <Barres rang={rang} total={5} titre={titre} />
     </View>
   );
 }
 const Rond = ({ icone: Ic, label, onPress, gris = false }: { icone: Icone; label: string; onPress: () => void; gris?: boolean }) => (
-  <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: gris ? "#ECEBF1" : "#fff", opacity: pressed ? 0.7 : 1 }, !gris && s.ombre]}>
-    <Ic color={cc.encre} size={20} />
+  <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: gris ? c.surface : "#fff", opacity: pressed ? 0.7 : 1 }, !gris && s.ombre]}>
+    <Ic color={c.encre} size={20} />
   </Pressable>
 );
-const Aide = () => (
-  <Pressable onPress={() => void aide()} accessibilityRole="button" style={({ pressed }) => [{ height: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff", opacity: pressed ? 0.7 : 1 }, s.ombre]}>
-    <CircleQuestionMark color={cc.encre} size={18} />
-    <T poids="gras" taille={15.5}>Aide</T>
+const Aide = ({ gris = false }: { gris?: boolean }) => (
+  <Pressable onPress={() => void aide()} accessibilityRole="button" style={({ pressed }) => [{ height: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: gris ? c.surface : "#fff", opacity: pressed ? 0.7 : 1 }, !gris && s.ombre]}>
+    <CircleQuestionMark color={c.encre} size={18} />
+    <T poids="demi" taille={16}>Aide</T>
   </Pressable>
 );
 
@@ -145,27 +153,27 @@ function Trajet({ d, qui, maintenant }: { d: SuiviLavage; qui: string; maintenan
         <Rond icone={X} label="Fermer" onPress={retour} />
         <Aide />
       </View>
-      <View style={{ backgroundColor: cc.fond, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 20, paddingTop: 11, paddingBottom: Math.max(marges.bottom, 16) + 20 }}>
-        <View style={{ alignSelf: "center", width: 44, height: 4.5, borderRadius: 3, backgroundColor: "#D6D3DE", marginBottom: 16 }} />
-        <View accessibilityLiveRegion="polite" style={{ alignItems: "center", gap: 3 }}>
-          <T poids="tresGras" taille={22.5} style={{ textAlign: "center", letterSpacing: -0.3 }}>{titre}</T>
-          <T couleur={cc.gris}>{vers ? (aLHeure ? `À l'heure · ${vers}` : `${vers} · prévue à ${heure(d.dateHeure)}`) : `Rendez-vous à ${heure(d.dateHeure)}`}</T>
+      <View style={{ backgroundColor: c.fond, borderTopLeftRadius: rayon.feuille, borderTopRightRadius: rayon.feuille, paddingHorizontal: 20, paddingTop: 11, paddingBottom: Math.max(marges.bottom, 16) + 20, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 16, shadowOffset: { width: 0, height: -4 }, elevation: 12 }}>
+        <View style={{ alignSelf: "center", width: 44, height: 4, borderRadius: 3, backgroundColor: c.surfaceForte, marginBottom: 16 }} />
+        <View accessibilityLiveRegion="polite" style={{ gap: 2 }}>
+          <T poids="gras" taille={32} numberOfLines={1} adjustsFontSizeToFit>{titre}</T>
+          <T couleur={c.gris}>{vers ? (aLHeure ? `À l'heure · ${vers}` : `${vers} · prévue à ${heure(d.dateHeure)}`) : `Rendez-vous à ${heure(d.dateHeure)}`}</T>
         </View>
         <View style={{ marginVertical: 18 }}><Barres rang={2} total={5} titre="En route" /></View>
         {releve !== null && maintenant - releve > ANCIENNE_MS && <View style={{ marginBottom: 14 }}><Encart ton="jaune">{`Dernière position reçue à ${heure(t!.positionAt!)}. Elle se mettra à jour dès que le réseau reviendra.`}</Encart></View>}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: cc.nuit, borderWidth: 2, borderColor: "#E7E0F8", alignItems: "center", justifyContent: "center" }}><T poids="gras" taille={21} couleur={cc.lavande}>{(d.operateur ?? "X").charAt(0).toUpperCase()}</T></View>
+          <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: c.nuit, alignItems: "center", justifyContent: "center" }}><T poids="gras" taille={20} couleur={c.accentClair}>{(d.operateur ?? "X").charAt(0).toUpperCase()}</T></View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
               <T poids="gras" taille={17}>{qui}</T>
-              {d.noteOperateur !== null && <><Star color="#4E4A58" fill="#4E4A58" size={12} /><T poids="demi" taille={13.5} couleur="#4E4A58" accessibilityLabel={`noté ${d.noteOperateur} sur 5`}>{d.noteOperateur.toLocaleString("fr-FR")}</T></>}
+              {d.noteOperateur !== null && <><Star color={c.encre} fill={c.encre} size={12} /><T poids="demi" taille={14} couleur={c.encre} accessibilityLabel={`noté ${d.noteOperateur} sur 5`}>{d.noteOperateur.toLocaleString("fr-FR")}</T></>}
             </View>
-            <T taille={14} couleur={cc.gris}>{`Camion X Detailing · ${d.prestation}`}</T>
+            <T taille={14} couleur={c.gris}>{`Camion X Detailing · ${d.prestation}`}</T>
           </View>
           <Rond gris icone={MessageSquare} label="Écrire à X Detailing" onPress={() => void ecrireSms(TELEPHONE)} />
           <Rond gris icone={Phone} label="Appeler X Detailing" onPress={() => void appeler(TELEPHONE)} />
         </View>
-        <T taille={12.5} couleur={cc.gris} style={{ marginTop: 14 }} numberOfLines={1}>{adresse}</T>
+        <T taille={13} couleur={c.gris} style={{ marginTop: 14 }} numberOfLines={1}>{adresse}</T>
       </View>
     </View>
   );
@@ -174,7 +182,7 @@ function Trajet({ d, qui, maintenant }: { d: SuiviLavage; qui: string; maintenan
 function SurPlace({ d, qui }: { d: SuiviLavage; qui: string }) {
   const n = d.photosAvant.length;
   return (
-    <Page entete={<Haut rang={3} titre="Sur place" />}>
+    <Page barre={<Haut rang={3} titre="Sur place" />}>
       <TitrePage detail={n >= 6 || (n > 0 && d.controleSigneA) ? `${n} photo${n > 1 ? "s prises. Elles sont" : " prise. Elle est"} aussi dans votre espace.` : `${qui} fait le tour du véhicule et prend quelques photos (facultatives)…`}>{`${qui} est sur place`}</TitrePage>
       <VuesPrises photos={d.photosAvant} />
       <Degats d={d} qui={qui} />
@@ -187,7 +195,7 @@ function SurPlace({ d, qui }: { d: SuiviLavage; qui: string }) {
 function Degats({ d, qui }: { d: SuiviLavage; qui: string }) {
   if (d.degats.length === 0) return null;
   return (
-    <View style={{ backgroundColor: "#FEF6E7", borderWidth: 1, borderColor: "#F3D9A2", borderRadius: 18, padding: 16 }}>
+    <View style={{ backgroundColor: c.jaunePale, borderRadius: rayon.surface, padding: 16 }}>
       <T style={{ lineHeight: 21 }}>{`${qui} a signalé : `}<T poids="gras">{d.degats.join(", ").toLowerCase()}</T>. C&apos;est noté au dossier pour vous protéger tous les deux.</T>
     </View>
   );
@@ -199,26 +207,26 @@ function EnCours({ d, qui, maintenant }: { d: SuiviLavage; qui: string; maintena
   const part = Math.min(0.99, ecoule / Math.max(1, d.dureeMinutes));
   const actuelle = d.etapes.find((e) => !e.faite);
   return (
-    <Page entete={<Haut rang={4} titre="Prestation en cours" />}>
-      <View style={{ backgroundColor: cc.nuit, borderRadius: 22, padding: 22, flexDirection: "row", alignItems: "center", gap: 20 }}>
+    <Page barre={<Haut rang={4} titre="Prestation en cours" />}>
+      <View style={{ backgroundColor: c.nuit, borderRadius: rayon.surface, padding: 20, flexDirection: "row", alignItems: "center", gap: 20 }}>
         <View accessible accessibilityLabel={`Environ ${Math.round(part * 100)} % du temps prévu`} style={{ width: 90, height: 90, alignItems: "center", justifyContent: "center" }}>
-          <View style={StyleSheet.absoluteFill}><Anneau part={part} taille={90} trait={9} fond="#231D30" couleur="#7C4DF0" /></View>
-          <T poids="gras" taille={21} couleur="#fff">{`${Math.round(part * 100)}%`}</T>
+          <View style={StyleSheet.absoluteFill}><Anneau part={part} taille={90} trait={9} fond={c.traitNuit} couleur={c.accentClair} /></View>
+          <T poids="gras" taille={20} couleur="#fff">{`${Math.round(part * 100)}%`}</T>
         </View>
         <View style={{ flex: 1, gap: 3 }}>
-          <T poids="gras" taille={12.5} couleur={cc.lavande} style={{ letterSpacing: 0.9 }}>PRESTATION EN COURS</T>
+          <T poids="gras" taille={13} couleur={c.accentClair}>Prestation en cours</T>
           <T poids="gras" taille={20} couleur="#fff">{d.prestation}</T>
-          <T taille={14} couleur="#B9B4C6">{`${duree(ecoule)} sur environ ${duree(d.dureeMinutes)}`}</T>
+          <T taille={14} couleur={c.grisNuit}>{`${duree(ecoule)} sur environ ${duree(d.dureeMinutes)}`}</T>
         </View>
       </View>
       {d.etapes.length > 0 && (
         <>
           <T poids="gras" taille={18} style={{ marginTop: 10 }} accessibilityRole="header">{`Ce que fait ${qui}`}</T>
-          <View style={{ borderWidth: 1, borderColor: cc.trait, borderRadius: 20, overflow: "hidden" }}>
+          <View style={{ marginTop: -8 }}>
             {d.etapes.map((e, i) => (
-              <View key={e.libelle} accessible accessibilityLabel={`${e.libelle} : ${e.faite ? "fait" : "à venir"}`} style={{ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 53, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderColor: cc.trait }}>
-                <View style={{ width: 26, height: 26, borderRadius: 8, borderWidth: 1.8, borderColor: e.faite ? cc.violet : "#B9C0CE", backgroundColor: e.faite ? cc.violet : cc.fond, alignItems: "center", justifyContent: "center" }}>{e.faite && <Check color="#fff" size={15} strokeWidth={3} />}</View>
-                <T taille={16} poids={e === actuelle ? "gras" : "normal"} couleur={e.faite ? cc.gris : cc.encre} style={[{ flex: 1 }, e.faite && { textDecorationLine: "line-through" }]}>{e.libelle}</T>
+              <View key={e.libelle} accessible accessibilityLabel={`${e.libelle} : ${e.faite ? "fait" : "à venir"}`} style={{ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderColor: c.trait }}>
+                <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: e.faite ? c.encre : c.inactif, backgroundColor: e.faite ? c.encre : c.fond, alignItems: "center", justifyContent: "center" }}>{e.faite && <Check color="#fff" size={15} strokeWidth={3} />}</View>
+                <T taille={16} poids={e === actuelle ? "demi" : "normal"} couleur={e === actuelle ? c.encre : c.gris} style={{ flex: 1 }}>{e.libelle}</T>
               </View>
             ))}
           </View>
@@ -226,8 +234,8 @@ function EnCours({ d, qui, maintenant }: { d: SuiviLavage; qui: string; maintena
       )}
       <Degats d={d} qui={qui} />
       {d.messages.map((m) => (
-        <View key={m.id} accessibilityLiveRegion="polite" style={{ alignSelf: "flex-start", maxWidth: "87%", backgroundColor: cc.carte, borderWidth: 1, borderColor: cc.trait, borderRadius: 18, borderBottomLeftRadius: 4, paddingHorizontal: 15, paddingVertical: 12 }}>
-          <T poids="gras" taille={13.5}>{qui}</T>
+        <View key={m.id} accessibilityLiveRegion="polite" style={{ alignSelf: "flex-start", maxWidth: "87%", backgroundColor: c.surface, borderRadius: 16, borderBottomLeftRadius: 4, paddingHorizontal: 15, paddingVertical: 12 }}>
+          <T poids="gras" taille={14}>{qui}</T>
           <T taille={14} style={{ lineHeight: 20.5 }}>{m.texte}</T>
         </View>
       ))}
@@ -238,7 +246,7 @@ function EnCours({ d, qui, maintenant }: { d: SuiviLavage; qui: string; maintena
 function Pret({ d, qui, suite }: { d: SuiviLavage; qui: string; suite: () => void }) {
   const vue = vueComparable(d.photosAvant, d.photosApres);
   return (
-    <Page entete={<Haut rang={5} titre="Votre voiture est prête" />}>
+    <Page barre={<Haut rang={5} titre="Votre voiture est prête" />}>
       <TitrePage detail={vue ? "Glissez pour comparer avant et après." : "Venez découvrir le résultat."}>Votre voiture est prête !</TitrePage>
       {vue && <Comparateur avant={vue.avant} apres={vue.apres} />}
       {d.finSigneeA
@@ -264,19 +272,19 @@ function Solde({ d, qui, recharger }: { d: SuiviLavage; qui: string; recharger: 
     }
   };
   return (
-    <Page entete={<Haut rang={5} titre="Paiement du solde" />}>
+    <Page barre={<Haut rang={5} titre="Paiement du solde" />}>
       <View style={{ alignItems: "center", gap: 6, marginVertical: 8 }}>
-        <T couleur={cc.gris} taille={15.5}>Reste à payer</T>
-        <T poids="tresGras" taille={46} style={{ letterSpacing: -1 }}>{euros(d.resteAPayer)}</T>
-        <T couleur={cc.gris} taille={14}>{[d.acompteRegle > 0 && `Acompte de ${euros(d.acompteRegle)} déjà payé`, `total ${euros(d.prixTotal)}`].filter(Boolean).join(" · ")}</T>
+        <T couleur={c.gris} taille={16}>Reste à payer</T>
+        <T poids="gras" taille={48}>{euros(d.resteAPayer)}</T>
+        <T couleur={c.gris} taille={14}>{[d.acompteRegle > 0 && `Acompte de ${euros(d.acompteRegle)} déjà payé`, `total ${euros(d.prixTotal)}`].filter(Boolean).join(" · ")}</T>
       </View>
-      <View style={{ backgroundColor: cc.nuit, borderRadius: 24, padding: 18, paddingTop: 26, alignItems: "center", gap: 12 }}>
+      <View style={{ backgroundColor: c.nuit, borderRadius: rayon.surface, padding: 20, paddingTop: 24, alignItems: "center", gap: 12 }}>
         <Ondes />
         <T poids="gras" taille={18} couleur="#fff" style={{ textAlign: "center" }}>{`${qui} encaisse sur place`}</T>
-        <T taille={14.5} couleur="#A29DAE" style={{ textAlign: "center", lineHeight: 21 }}>{`Par carte ou en espèces.${d.paiementEnLigne ? " Vous pouvez aussi régler ici, depuis votre téléphone. Paiement sécurisé par Stripe." : ""}`}</T>
+        <T taille={15} couleur={c.grisNuit} style={{ textAlign: "center", lineHeight: 21 }}>{`Par carte ou en espèces.${d.paiementEnLigne ? " Vous pouvez aussi régler ici, depuis votre téléphone. Paiement sécurisé par Stripe." : ""}`}</T>
         {d.paiementEnLigne && <Bouton genre="blanc" enCours={enCours} onPress={() => void payer()} style={{ alignSelf: "stretch", marginTop: 4 }}>Payer par carte ici</Bouton>}
       </View>
-      {d.paiementEnLigne && <T taille={13.5} couleur={cc.gris} style={{ textAlign: "center" }}>{`${qui} peut aussi vous envoyer un lien de paiement par SMS.`}</T>}
+      {d.paiementEnLigne && <T taille={14} couleur={c.gris} style={{ textAlign: "center" }}>{`${qui} peut aussi vous envoyer un lien de paiement par SMS.`}</T>}
     </Page>
   );
 }
@@ -290,9 +298,9 @@ function Ondes() {
   return (
     <View style={{ width: 144, height: 130, alignItems: "center", justifyContent: "center" }}>
       {[1.5, 2].map((taille) => (
-        <Animated.View key={taille} style={{ position: "absolute", width: 70, height: 70, borderRadius: 35, borderWidth: 1, borderColor: cc.violetVif, opacity: onde.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }), transform: [{ scale: onde.interpolate({ inputRange: [0, 1], outputRange: [1, taille] }) }] }} />
+        <Animated.View key={taille} style={{ position: "absolute", width: 70, height: 70, borderRadius: 35, borderWidth: 1, borderColor: c.accent, opacity: onde.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }), transform: [{ scale: onde.interpolate({ inputRange: [0, 1], outputRange: [1, taille] }) }] }} />
       ))}
-      <View style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: cc.violetVif, alignItems: "center", justifyContent: "center" }}><Nfc color="#fff" size={28} /></View>
+      <View style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" }}><Nfc color="#fff" size={28} /></View>
     </View>
   );
 }
@@ -306,22 +314,22 @@ function Fini({ d }: { d: SuiviLavage }) {
       pied={
         <>
           <Bouton onPress={() => router.dismissTo("/client")}>Retour à l&apos;accueil</Bouton>
-          <Bouton genre="contour" onPress={() => router.replace(`/client/lavage/${d.id}`)}>{photos ? (d.numeroFacture ? "Voir mes photos et ma facture" : "Voir mes photos") : "Voir le détail"}</Bouton>
+          <Bouton genre="pale" onPress={() => router.replace(`/client/lavage/${d.id}`)}>{photos ? (d.numeroFacture ? "Voir mes photos et ma facture" : "Voir mes photos") : "Voir le détail"}</Bouton>
         </>
       }
     >
       <Succes titre={d.payeA ? "Paiement reçu, merci !" : "Prestation terminée, merci !"} />
       {d.payeA && (
         <View style={{ alignItems: "center", gap: 10 }}>
-          <T poids="tresGras" taille={30}>{euros(d.prixTotal - d.acompteRegle)}</T>
-          {d.modePaiement && <T couleur={cc.gris} taille={14}>{d.modePaiement === "CARTE" ? "Carte bancaire" : "Espèces"}</T>}
+          <T poids="gras" taille={32}>{euros(d.prixTotal - d.acompteRegle)}</T>
+          {d.modePaiement && <T couleur={c.gris} taille={14}>{d.modePaiement === "CARTE" ? "Carte bancaire" : "Espèces"}</T>}
         </View>
       )}
       <View>
         {lignes.map((l) => (
-          <View key={l} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderColor: cc.trait }}>
-            <Check color={cc.vertVif} size={18} />
-            <T taille={15.5} style={{ flex: 1 }}>{l}</T>
+          <View key={l} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderColor: c.trait }}>
+            <Check color={c.vert} size={18} />
+            <T taille={16} style={{ flex: 1 }}>{l}</T>
           </View>
         ))}
       </View>

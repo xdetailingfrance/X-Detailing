@@ -183,14 +183,12 @@ d'arrivée estimée, puis étapes (sur place, lavage, terminé). Relevé toutes 
 - Après le lavage : une note de 1 à 5 (une seule fois), puis l'avis Google,
   proposé quelle que soit la note.
 
-À venir : notifications sur le téléphone (compte Apple activé requis). L'e-mail
-« en route » part déjà ; aucun SMS à ce moment-là.
+L'e-mail « en route » part au départ, avec la notification (voir plus bas) ;
+aucun SMS à ce moment-là.
 
 ### Parcours à l'image de la vidéo du client
 
-Habillage propre au particulier (`cc`, `policeClient`, `HabillageClient` dans
-`mobile/src/lib/theme.ts`) ; les espaces opérateur, direction et Pro gardent le
-leur. On parcourt les formules et on choisit son créneau sans compte : il n'est
+L'habillage a changé depuis (voir plus bas), le parcours reste. On parcourt les formules et on choisit son créneau sans compte : il n'est
 demandé qu'au moment de payer.
 
 - Le jour J en cinq étapes : départ, trajet, sur place (photos, dégâts,
@@ -208,3 +206,47 @@ demandé qu'au moment de payer.
 Vus dans la vidéo et non repris, faute d'existence réelle : boutons de
 démonstration, créneaux d'une heure (les départs sont ceux du site), rappel à
 deux mois, paiement sans contact sur le téléphone de l'opérateur.
+
+### Un seul système de design, façon Uber
+
+Remplace l'habillage de la vidéo, pour toutes les personnes qui ouvrent
+l'application (client, opérateur, direction, pro).
+
+- `mobile/src/lib/theme.ts` : une palette (noir, blanc, gris), trois rayons.
+  Le violet est un accent (direct, promotion, état en cours), jamais un bouton.
+- Police du système, sans fichier embarqué : SF Pro sur iPhone, qui passe
+  d'elle-même à la coupe Display dès 20 points, Roboto sur Android. La licence
+  d'Apple interdit d'embarquer SF Pro ailleurs.
+- `mobile/src/ui/base.tsx` : une action noire par écran, les autres en gris ;
+  des lignes à même la page plutôt que des cartes ; un choix se cerne de noir.
+- Plus de dégradé, de halo, ni de petites capitales. Le logo, dessiné pour un
+  fond noir, garde toujours le sien.
+
+### Notifications sur le téléphone
+
+`src/lib/push.ts` envoie, `src/lib/notificationsRdv.ts` choisit qui et quoi.
+Chaque envoi s'écrit aussi dans la liste de l'application (la cloche) : sans
+autorisation, ou si l'envoi échoue, rien n'est perdu.
+
+- Client : réservé, rappel, opérateur attribué, déplacé, annulé, en route,
+  tout près (moins de 800 m, une fois), sur place, mot de l'opérateur, voiture
+  prête, solde à régler, terminé.
+- Opérateur : rendez-vous confié, retiré, déplacé, annulé, solde payé, et sa
+  tournée du lendemain. Jamais un montant de chiffre d'affaires.
+- Direction : réservation en ligne, devis accepté ou payé. Espace Pro : les
+  mêmes messages que sur le site.
+- Ni adresse ni téléphone dans le texte : il s'affiche écran verrouillé.
+- Une réservation n'est annoncée qu'une fois l'acompte payé.
+- L'autorisation se demande sur un bouton, jamais au lancement, et se coupe
+  depuis le profil. Aucun message publicitaire : il faudrait un accord séparé.
+- Un téléphone appartient au dernier compte connecté (`AppareilMobile`) ; la
+  déconnexion et un nouveau mot de passe l'oublient.
+- Les envois passent par Expo, puis Apple. Il faut une clé APNs, créée par
+  `eas build`, et une nouvelle version de l'application. Android attend Firebase.
+
+### Fonctions ajoutées pour le client
+
+Refaire un lavage déjà rempli, choisir parmi ses véhicules, ajouter le
+rendez-vous au calendrier, comparer avant et après, partager une photo, et se
+faire rappeler dans un, deux ou trois mois. Ce rappel est posé par le client sur
+son téléphone ; le serveur n'en sait rien.

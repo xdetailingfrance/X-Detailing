@@ -18,6 +18,7 @@ import { titrePrestation } from "@/lib/prestationsPubliques";
 import { libelleDateHeure } from "@/lib/heure";
 import { journaliser } from "@/lib/audit";
 import { creerSessionPaiement, libererReservation, libererReservationsExpirees, paiementEnLigneActif } from "@/lib/paiement";
+import { annoncerReservation, prevenirClientRdv } from "@/lib/notificationsRdv";
 import { attribuerAutomatiquement } from "@/lib/attribution";
 
 const MAX_DEMANDES_EN_ATTENTE = 3;
@@ -270,6 +271,8 @@ export async function reserverEnLigne(
    // Avis à l'entreprise : sans lui, une réservation prise la nuit n'est vue
    // qu'à l'ouverture du back-office. Son échec ne remet rien en cause.
    await emailNouvelleReservation(rdv).catch((e) => console.error("Avis de réservation non envoyé", e));
+   await prevenirClientRdv(rdv, "CONFIRME");
+   await annoncerReservation(rdv);
   return reponse({ ...confirmation, ...(compte ? { id: rdv.id } : {}), paye: false, smsEnvoye: sms?.statut === "ENVOYE" }, { status: 201});
 }
 

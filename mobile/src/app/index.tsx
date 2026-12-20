@@ -32,7 +32,7 @@ export default function Accueil() {
   return (
     <View style={{ flex: 1, justifyContent: "center", padding: 24, gap: 16, backgroundColor: c.fond }}>
       <T style={{ textAlign: "center" }}>Ce compte n&apos;est relié à aucune fiche opérateur. Demandez à la direction de le compléter.</T>
-      <Bouton genre="contour" onPress={() => void deconnecter()}>Se déconnecter</Bouton>
+      <Bouton genre="pale" onPress={() => void deconnecter()}>Se déconnecter</Bouton>
     </View>
   );
 }

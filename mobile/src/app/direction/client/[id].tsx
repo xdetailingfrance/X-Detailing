@@ -24,17 +24,17 @@ export default function Client() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { donnees: x, erreur, chargement, recharger } = useRequete<FicheClient>(`/api/direction/clients/${id}`);
   const planning = usePermission("planning");
-  if (!x) return <Page entete={<Barre titre="Client" />}><Etat erreur={erreur} vide reessayer={() => void recharger()} /></Page>;
+  if (!x) return <Page barre={<Barre titre="Client" />}><Etat erreur={erreur} vide reessayer={() => void recharger()} /></Page>;
   return (
     <Page
       rafraichir={() => void recharger()}
       enCours={chargement}
-      entete={<Barre titre="Client" />}
+      barre={<Barre titre="Client" />}
       // Un professionnel se réserve au tarif de son contrat, depuis son espace.
       pied={planning && !x.pro ? <Bouton onPress={() => router.push(`/direction/nouveau?client=${x.id}`)}>Nouveau rendez-vous</Bouton> : undefined}
     >
       <View style={{ gap: 4, paddingHorizontal: 4 }}>
-        <T poids="tresGras" taille={28}>{x.nom}</T>
+        <T poids="gras" taille={28}>{x.nom}</T>
         {x.pro && <T couleur={c.gris}>{x.contact}</T>}
         {x.pro && <Pastille ton="orange">Pro</Pastille>}
       </View>
@@ -49,7 +49,7 @@ export default function Client() {
       {x.vehicules.length > 0 && <Rubrique>Véhicules</Rubrique>}
       {x.vehicules.length > 0 && <Liste>{x.vehicules.map((v) => <Ligne key={v.id} icone={Car} titre={v.nom ?? v.categorie.toLowerCase()} detail={[v.nom && v.categorie.toLowerCase(), v.immatriculation].filter(Boolean).join(" · ")} />)}</Liste>}
       {x.rendezVous.length > 0 && <Rubrique>Rendez-vous</Rubrique>}
-      {x.rendezVous.length > 0 && <Liste>{x.rendezVous.map((r) => <LigneRendezVous key={r.id} rdv={r} avecJour couleur={r.pro ? c.orange : c.violet} onPress={() => router.push(`/direction/rdv/${r.id}`)} />)}</Liste>}
+      {x.rendezVous.length > 0 && <Liste>{x.rendezVous.map((r) => <LigneRendezVous key={r.id} rdv={r} avecJour couleur={r.pro ? c.orange : c.encre} onPress={() => router.push(`/direction/rdv/${r.id}`)} />)}</Liste>}
     </Page>
   );
 }

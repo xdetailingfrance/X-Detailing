@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
+import type { TextInput } from "react-native";
 import { useSession } from "@/lib/session";
 import { c } from "@/lib/theme";
 import { Bouton, Champ, T } from "@/ui/base";
@@ -11,6 +12,7 @@ export default function Connexion() {
   const [motDePasse, setMotDePasse] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
+  const suivant = useRef<ComponentRef<typeof TextInput>>(null);
 
   const valider = async () => {
     if (enCours || !email.trim() || !motDePasse) return;
@@ -25,9 +27,9 @@ export default function Connexion() {
   };
 
   return (
-    <Porte titre="Connexion" detail="Clients, sociétés et équipe X Detailing" bas={<Lien clair onPress={() => router.replace("/inscription")}>Pas encore de compte ? Créer le mien</Lien>}>
-      <Champ nom="E-mail" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" />
-      <Champ nom="Mot de passe" value={motDePasse} onChangeText={setMotDePasse} secureTextEntry autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void valider()} />
+    <Porte titre="Connexion" detail="Clients, sociétés et équipe X Detailing" bas={<Lien onPress={() => router.replace("/inscription")}>Pas encore de compte ? Créer le mien</Lien>}>
+      <Champ nom="E-mail" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => suivant.current?.focus()} />
+      <Champ ref={suivant} nom="Mot de passe" value={motDePasse} onChangeText={setMotDePasse} secureTextEntry autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void valider()} />
       {erreur && <T couleur={c.rouge} accessibilityLiveRegion="polite">{erreur}</T>}
       <Bouton onPress={() => void valider()} enCours={enCours} inactif={!email.trim() || !motDePasse}>Se connecter</Bouton>
       <Lien onPress={() => router.push("/mot-de-passe")}>Mot de passe oublié ?</Lien>

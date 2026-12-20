@@ -1,54 +1,111 @@
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import type { LucideIcon } from "lucide-react-native";
-import { router } from "expo-router";
-import { useContext, useState, type ReactNode } from "react";
+import Eye from "lucide-react-native/icons/eye";
+import EyeOff from "lucide-react-native/icons/eye-off";
+import { router, useScrollToTop } from "expo-router";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import {
-  ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet,
-  Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
+  ActivityIndicator, Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet,
+  Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { c as ce, cc, HabillageClient, police as policeEquipe, policeClient } from "@/lib/theme";
-import { Reflet } from "@/ui/Reflet";
+import { initiales } from "@/lib/format";
+import { c, graisse, rayon } from "@/lib/theme";
+import { vibrer } from "@/lib/vibrer";
 
 export type Icone = LucideIcon;
 
-function useHabillage() {
-  const client = useContext(HabillageClient);
-  return { client, c: client ? cc : ce, police: client ? policeClient : policeEquipe };
-}
-
-type Poids = keyof typeof policeEquipe;
-export function T({ taille = 15, poids = "normal", couleur, style, ...reste }: TextProps & { taille?: number; poids?: Poids; couleur?: string }) {
-  const { c, police } = useHabillage();
+type Poids = keyof typeof graisse;
+/** Les interlignes se resserrent sur les titres, comme chez Apple. */
+export function T({ taille = 16, poids = "normal", couleur = c.encre, style, ...reste }: TextProps & { taille?: number; poids?: Poids; couleur?: string }) {
   return (
     <Text
       maxFontSizeMultiplier={1.4}
       {...reste}
-      style={[{ fontFamily: police[poids], fontSize: taille, lineHeight: Math.round(taille * 1.35), color: couleur ?? c.encre }, style]}
+      style={[{ fontWeight: graisse[poids], fontSize: taille, lineHeight: Math.round(taille * (taille >= 20 ? 1.2 : 1.4)), letterSpacing: taille >= 28 ? -0.6 : taille >= 20 ? -0.3 : 0, color: couleur }, style]}
     />
   );
 }
 
-/** Page défilante, avec son pied fixe et le tirer-pour-actualiser. */
-export function Page({ children, entete, pied, rafraichir, enCours = false, defile = true }: {
-  children: ReactNode; entete?: ReactNode; pied?: ReactNode; rafraichir?: () => void; enCours?: boolean; defile?: boolean;
+const PressableAnime = Animated.createAnimatedComponent(Pressable);
+/** Surface qui s'enfonce sous le doigt. `fondPresse` l'assombrit en plus. */
+export function Touche({ style, fondPresse, vibre = false, onPress, children, ...reste }: Omit<PressableProps, "style" | "children"> & {
+  style?: StyleProp<ViewStyle>; fondPresse?: string; vibre?: boolean; children?: ReactNode;
 }) {
-  const { c } = useHabillage();
+  const [echelle] = useState(() => new Animated.Value(1));
+  const [presse, setPresse] = useState(false);
+  const vers = (toValue: number) => Animated.spring(echelle, { toValue, useNativeDriver: Platform.OS !== "web", speed: 40, bounciness: 0 }).start();
+  return (
+    <PressableAnime
+      accessibilityRole="button"
+      {...reste}
+      onPressIn={() => {
+        setPresse(true);
+        vers(0.97);
+      }}
+      onPressOut={() => {
+        setPresse(false);
+        vers(1);
+      }}
+      onPress={(e) => {
+        if (vibre) vibrer.appui();
+        onPress?.(e);
+      }}
+      style={[style, presse && !!fondPresse && { backgroundColor: fondPresse }, { transform: [{ scale: echelle }] }]}
+    >
+      {children}
+    </PressableAnime>
+  );
+}
+
+function useClavier() {
+  const [ouvert, setOuvert] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const a = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => setOuvert(true));
+    const b = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setOuvert(false));
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, []);
+  return ouvert;
+}
+
+/**
+ * Page défilante. `barre` reste en haut et se détache d'un filet dès que le
+ * contenu passe dessous ; `entete` défile avec le reste ; `pied` reste en bas.
+ */
+export function Page({ children, barre, entete, pied, rafraichir, enCours = false, defile = true }: {
+  children: ReactNode; barre?: ReactNode; entete?: ReactNode; pied?: ReactNode; rafraichir?: () => void; enCours?: boolean; defile?: boolean;
+}) {
   const marges = useSafeAreaInsets();
+  const clavier = useClavier();
   const [tire, setTire] = useState(false);
+  const [decolle, setDecolle] = useState(false);
+  const liste = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Retoucher l'onglet ouvert remonte en haut, comme partout sur iPhone.
+  useScrollToTop(liste);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.fond }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View style={[s.haut, { paddingTop: marges.top }, decolle && { borderColor: c.trait }]}>
+        {barre && <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8 }}>{barre}</View>}
+      </View>
       <ScrollView
+        ref={liste}
         scrollEnabled={defile}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingTop: marges.top + 12, paddingBottom: pied ? 24 : marges.bottom + 24, paddingHorizontal: 20, gap: 14 }}
+        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+        scrollEventThrottle={32}
+        onScroll={(e) => setDecolle(e.nativeEvent.contentOffset.y > 6)}
+        contentContainerStyle={{ paddingTop: 12, paddingBottom: pied ? 24 : 40, paddingHorizontal: 20, gap: 16 }}
         refreshControl={
           rafraichir ? (
             <RefreshControl
               refreshing={tire && enCours}
-              tintColor={c.violet}
-              colors={[c.violet]}
+              tintColor={c.encre}
+              colors={[c.encre]}
               onRefresh={() => {
                 setTire(true);
                 rafraichir();
@@ -60,7 +117,7 @@ export function Page({ children, entete, pied, rafraichir, enCours = false, defi
         {entete}
         {children}
       </ScrollView>
-      {pied && <View style={[s.pied, { paddingBottom: Math.max(marges.bottom, 16) }]}>{pied}</View>}
+      {pied && <View style={[s.pied, { paddingBottom: clavier ? 12 : Math.max(marges.bottom, 16) }]}>{pied}</View>}
     </KeyboardAvoidingView>
   );
 }
@@ -70,14 +127,13 @@ export function retour() {
   else router.replace("/");
 }
 
-export function Barre({ titre, droite, retour: versRetour = retour, discret = false }: { titre: string; droite?: ReactNode; retour?: () => void; discret?: boolean }) {
-  const { c, client } = useHabillage();
+export function Barre({ titre, droite, retour: versRetour = retour }: { titre: string; droite?: ReactNode; retour?: () => void }) {
   return (
     <View style={s.barre}>
-      <Pressable onPress={versRetour} hitSlop={12} accessibilityRole="button" accessibilityLabel="Retour" style={[s.rond, client && s.rondClient]}>
-        <ChevronLeft color={c.encre} size={client ? 20 : 24} />
+      <Pressable onPress={versRetour} hitSlop={12} accessibilityRole="button" accessibilityLabel="Retour" style={s.rond}>
+        <ArrowLeft color={c.encre} size={24} />
       </Pressable>
-      <T poids={discret ? "demi" : "gras"} taille={discret ? 14.5 : 17} couleur={discret ? "#4E4A58" : undefined} style={{ flex: 1, textAlign: "center" }} numberOfLines={1} accessibilityRole="header">
+      <T poids="demi" taille={17} style={{ flex: 1, textAlign: "center" }} numberOfLines={1} accessibilityRole="header">
         {titre}
       </T>
       <View style={[s.rond, { alignItems: "flex-end" }]}>{droite}</View>
@@ -85,14 +141,22 @@ export function Barre({ titre, droite, retour: versRetour = retour, discret = fa
   );
 }
 
+/** Le logo officiel est dessiné pour un fond noir : il garde le sien. */
+export function Logo({ taille = 44 }: { taille?: number }) {
+  return (
+    <View style={{ width: taille, height: taille, borderRadius: taille * 0.23, backgroundColor: c.nuit, alignItems: "center", justifyContent: "center" }}>
+      <Image source={require("../../assets/logo.png")} style={{ width: taille * 0.8, height: taille * 0.65 }} resizeMode="contain" accessibilityLabel="X Detailing" />
+    </View>
+  );
+}
+
 export function EnTete({ surtitre, titre, droite }: { surtitre: string; titre: string; droite?: ReactNode }) {
-  const { c } = useHabillage();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <Image source={require("../../assets/logo.png")} style={{ width: 54, height: 44 }} resizeMode="contain" accessibilityLabel="X Detailing" />
+      <Logo />
       <View style={{ flex: 1 }}>
         <T couleur={c.gris} taille={14}>{surtitre}</T>
-        <T poids="tresGras" taille={22} numberOfLines={1} accessibilityRole="header">{titre}</T>
+        <T poids="gras" taille={24} numberOfLines={1} accessibilityRole="header">{titre}</T>
       </View>
       {droite}
     </View>
@@ -102,44 +166,41 @@ export function EnTete({ surtitre, titre, droite }: { surtitre: string; titre: s
 export function GrandTitre({ children, droite }: { children: string; droite?: ReactNode }) {
   return (
     <View style={s.rangee}>
-      <T poids="tresGras" taille={32} accessibilityRole="header">{children}</T>
+      <T poids="gras" taille={32} accessibilityRole="header">{children}</T>
       {droite}
     </View>
   );
 }
 export function Titre({ children, droite }: { children: string; droite?: ReactNode }) {
   return (
-    <View style={[s.rangee, { marginTop: 6 }]}>
-      <T poids="gras" taille={19} style={{ flexShrink: 1 }} accessibilityRole="header">{children}</T>
+    <View style={[s.rangee, { marginTop: 12 }]}>
+      <T poids="gras" taille={20} style={{ flexShrink: 1 }} accessibilityRole="header">{children}</T>
       {droite}
     </View>
   );
 }
 export const Rubrique = ({ children }: { children: string }) => (
-  <T poids="demi" taille={12.5} couleur={ce.gris} style={{ letterSpacing: 0.9, marginTop: 6, marginLeft: 6, marginBottom: -4 }} accessibilityRole="header">
-    {children.toUpperCase()}
-  </T>
+  <T poids="gras" taille={20} style={{ marginTop: 12 }} accessibilityRole="header">{children}</T>
 );
 
+/** Bloc cerné d'un filet : un formulaire, un récapitulatif. */
 export function Carte({ children, style, onPress, label }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; label?: string }) {
-  const { client } = useHabillage();
-  const base = [s.carte, client && s.carteClient];
-  if (!onPress) return <View style={[base, style]}>{children}</View>;
+  if (!onPress) return <View style={[s.carte, style]}>{children}</View>;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [base, style, pressed && { opacity: 0.75 }]}>
+    <Touche onPress={onPress} accessibilityLabel={label} style={[s.carte, style]}>
       {children}
-    </Pressable>
+    </Touche>
   );
 }
 
-/** Carte sans marge : des lignes séparées d'un filet. */
+/** Lignes à même la page, séparées d'un filet. Leur texte s'aligne sur les titres. */
 export function Liste({ children }: { children: ReactNode[] }) {
-  const { c, client } = useHabillage();
   const lignes = children.filter(Boolean);
   return (
-    <View style={[s.carte, client && s.carteClient, client && { backgroundColor: c.fond }, { padding: 0, overflow: "hidden" }]}>
+    <View style={{ marginHorizontal: -16 }}>
       {lignes.map((ligne, i) => (
-        <View key={i} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth * 2, borderColor: c.trait }}>
+        <View key={i}>
+          {i > 0 && <View style={{ height: 1, marginHorizontal: 16, backgroundColor: c.trait }} />}
           {ligne}
         </View>
       ))}
@@ -147,26 +208,26 @@ export function Liste({ children }: { children: ReactNode[] }) {
   );
 }
 
-type Ton = "violet" | "vert" | "jaune" | "rouge" | "gris" | "orange";
+type Ton = "accent" | "vert" | "jaune" | "rouge" | "gris" | "orange";
 export const TONS: Record<Ton, { fond: string; texte: string }> = {
-  violet: { fond: ce.violetPale, texte: ce.violet },
-  vert: { fond: ce.vertPale, texte: ce.vert },
-  jaune: { fond: ce.jaunePale, texte: ce.jaune },
-  rouge: { fond: ce.rougePale, texte: ce.rouge },
-  gris: { fond: ce.bleuGris, texte: "#475569" },
-  orange: { fond: ce.orangePale, texte: "#B4480B" },
+  accent: { fond: c.accentPale, texte: c.accent },
+  vert: { fond: c.vertPale, texte: c.vert },
+  jaune: { fond: c.jaunePale, texte: c.jaune },
+  rouge: { fond: c.rougePale, texte: c.rouge },
+  gris: { fond: c.surface, texte: c.encre },
+  orange: { fond: c.orangePale, texte: "#A63F06" },
 };
-export function Pastille({ children, ton = "violet" }: { children: string; ton?: Ton }) {
+export function Pastille({ children, ton = "accent" }: { children: string; ton?: Ton }) {
   return (
-    <View style={{ backgroundColor: TONS[ton].fond, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4, alignSelf: "flex-start" }}>
-      <T poids="demi" taille={12.5} couleur={TONS[ton].texte} numberOfLines={1}>{children}</T>
+    <View style={{ backgroundColor: TONS[ton].fond, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, alignSelf: "flex-start" }}>
+      <T poids="demi" taille={13} couleur={TONS[ton].texte} numberOfLines={1}>{children}</T>
     </View>
   );
 }
 
-export function Tuile({ icone: Ic, ton = "violet" }: { icone: Icone; ton?: Ton }) {
+export function Tuile({ icone: Ic, ton = "gris" }: { icone: Icone; ton?: Ton }) {
   return (
-    <View style={{ width: 42, height: 42, borderRadius: 12, backgroundColor: TONS[ton].fond, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: TONS[ton].fond, alignItems: "center", justifyContent: "center" }}>
       <Ic color={TONS[ton].texte} size={20} />
     </View>
   );
@@ -175,26 +236,24 @@ export function Tuile({ icone: Ic, ton = "violet" }: { icone: Icone; ton?: Ton }
 export function Ligne({ icone, ton, titre, detail, onPress, droite }: {
   icone?: Icone; ton?: Ton; titre: string; detail?: string | null; onPress?: () => void; droite?: ReactNode;
 }) {
-  const { c } = useHabillage();
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
       accessibilityRole={onPress ? "button" : undefined}
-      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 14, padding: 16 }, pressed && { backgroundColor: c.fond }]}
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 14, padding: 16 }, pressed && { backgroundColor: c.surface }]}
     >
       {icone && <Tuile icone={icone} ton={ton} />}
       <View style={{ flex: 1 }}>
-        <T poids="demi" taille={15.5}>{titre}</T>
-        {!!detail && <T taille={13.5} couleur={c.gris}>{detail}</T>}
+        <T poids="moyen" taille={16}>{titre}</T>
+        {!!detail && <T taille={14} couleur={c.gris}>{detail}</T>}
       </View>
-      {droite ?? (onPress && <ChevronRight color={c.grisClair} size={18} />)}
+      {droite ?? (onPress && <ChevronRight color={c.encre} size={18} />)}
     </Pressable>
   );
 }
 
 export function Info({ nom, valeur }: { nom: string; valeur: string }) {
-  const { c } = useHabillage();
   return (
     <View style={[s.rangee, { gap: 16 }]}>
       <T couleur={c.gris}>{nom}</T>
@@ -203,87 +262,104 @@ export function Info({ nom, valeur }: { nom: string; valeur: string }) {
   );
 }
 
-export function Chiffre({ icone, ton, titre, valeur, detail, tonDetail, onPress }: {
+export function Chiffre({ icone: Ic, ton, titre, valeur, detail, tonDetail, onPress }: {
   icone: Icone; ton?: Ton; titre: string; valeur: string; detail?: string; tonDetail?: Ton; onPress?: () => void;
 }) {
-  const { c } = useHabillage();
   return (
-    <Carte style={{ flex: 1, gap: 3 }} onPress={onPress} label={`${titre} : ${valeur}`}>
-      <View style={{ marginBottom: 8 }}><Tuile icone={icone} ton={ton} /></View>
+    <Carte style={{ flex: 1, gap: 4, backgroundColor: c.surface, borderColor: c.surface }} onPress={onPress} label={`${titre} : ${valeur}`}>
+      <View style={{ marginBottom: 10 }}><Ic color={ton ? TONS[ton].texte : c.encre} size={22} /></View>
       <T couleur={c.gris} taille={14}>{titre}</T>
-      <T poids="tresGras" taille={23} numberOfLines={1} adjustsFontSizeToFit>{valeur}</T>
-      {!!detail && <T taille={12.5} poids={tonDetail ? "demi" : "normal"} couleur={tonDetail ? TONS[tonDetail].texte : c.gris}>{detail}</T>}
+      <T poids="gras" taille={24} numberOfLines={1} adjustsFontSizeToFit>{valeur}</T>
+      {!!detail && <T taille={13} poids={tonDetail ? "demi" : "normal"} couleur={tonDetail ? TONS[tonDetail].texte : c.gris}>{detail}</T>}
     </Carte>
   );
 }
 
+/** Noir pour l'action de l'écran, une seule ; gris pour les autres. */
 export function Bouton({ children, onPress, icone: Ic, genre = "plein", enCours = false, inactif = false, style }: {
-  children: string; onPress: () => void; icone?: Icone; genre?: "plein" | "pale" | "contour" | "blanc" | "danger"; enCours?: boolean; inactif?: boolean; style?: StyleProp<ViewStyle>;
+  children: string; onPress: () => void; icone?: Icone; genre?: "plein" | "pale" | "blanc" | "danger"; enCours?: boolean; inactif?: boolean; style?: StyleProp<ViewStyle>;
 }) {
-  const { c, client } = useHabillage();
-  const g = {
-    plein: { fond: c.violet, texte: "#fff", bord: c.violet },
-    pale: { fond: c.violetPale, texte: c.violet, bord: c.violetPale },
-    contour: { fond: "#fff", texte: c.encre, bord: "#CBD5E1" },
-    blanc: { fond: "#fff", texte: "#000", bord: "#fff" },
-    danger: { fond: "#fff", texte: c.rouge, bord: "#F3C2C2" },
-  }[genre];
+  const g = inactif
+    ? { fond: c.surface, texte: c.inactif, presse: c.surface }
+    : {
+        plein: { fond: c.encre, texte: "#fff", presse: c.traitNuit },
+        pale: { fond: c.surface, texte: c.encre, presse: c.surfaceForte },
+        blanc: { fond: "#fff", texte: c.encre, presse: c.surfaceForte },
+        danger: { fond: c.rougePale, texte: c.rouge, presse: "#FFE1DE" },
+      }[genre];
   const bloque = inactif || enCours;
-  const reflet = client && genre === "plein" && !inactif;
-  if (client && genre === "plein" && inactif) Object.assign(g, { fond: "#D3CEE0", bord: "#D3CEE0" });
   return (
-    <Pressable
+    <Touche
+      vibre={genre !== "pale"}
       onPress={onPress}
       disabled={bloque}
-      accessibilityRole="button"
       accessibilityState={{ disabled: bloque, busy: enCours }}
-      style={({ pressed }) => [s.bouton, { backgroundColor: g.fond, borderColor: g.bord, opacity: inactif && !(client && genre === "plein") ? 0.45 : pressed ? 0.8 : 1 }, client && s.boutonClient, reflet && s.lueur, style]}
+      fondPresse={g.presse}
+      style={[s.bouton, { backgroundColor: g.fond }, style]}
     >
-      {reflet && <Reflet rayon={15} />}
       {enCours ? <ActivityIndicator color={g.texte} /> : (
         <>
-          {Ic && <View><Ic color={g.texte} size={19} /></View>}
-          <T poids="demi" taille={16} couleur={g.texte} style={{ textAlign: "center", flexShrink: 1 }}>{children}</T>
+          {Ic && <Ic color={g.texte} size={20} />}
+          <T poids="demi" taille={17} couleur={g.texte} style={{ textAlign: "center", flexShrink: 1 }}>{children}</T>
         </>
       )}
-    </Pressable>
+    </Touche>
   );
 }
 
 export function BoutonIcone({ icone: Ic, onPress, label }: { icone: Icone; onPress: () => void; label: string }) {
-  const { c } = useHabillage();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [s.icone, pressed && { opacity: 0.6 }]}>
-      <Ic color={c.violet} size={21} />
-    </Pressable>
+    <Touche onPress={onPress} accessibilityLabel={label} fondPresse={c.surfaceForte} style={s.icone}>
+      <Ic color={c.encre} size={20} />
+    </Touche>
   );
 }
 
-export function Champ({ nom, style, ...reste }: TextInputProps & { nom?: string }) {
-  const { c, client } = useHabillage();
+export function Champ({ nom, icone: Ic, style, onFocus, onBlur, secureTextEntry, ref, ...reste }: TextInputProps & { nom?: string; icone?: Icone; ref?: Ref<ComponentRef<typeof TextInput>> }) {
+  const [actif, setActif] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const Oeil = visible ? EyeOff : Eye;
   return (
-    <View style={{ gap: 6 }}>
-      {nom && <T poids={client ? "moyen" : "demi"} taille={14}>{nom}</T>}
-      <TextInput
-        accessibilityLabel={nom ?? reste.placeholder}
-        placeholderTextColor={c.grisClair}
-        maxFontSizeMultiplier={1.4}
-        {...reste}
-        style={[s.champ, client && { backgroundColor: c.carte, borderColor: c.trait, fontFamily: policeClient.normal }, reste.multiline && { minHeight: 84, textAlignVertical: "top" }, style as StyleProp<TextStyle>]}
-      />
+    <View style={{ gap: 8 }}>
+      {nom && <T poids="moyen" taille={15}>{nom}</T>}
+      <View style={[s.champ, actif && { borderColor: c.encre, backgroundColor: c.fond }]}>
+        {Ic && <Ic color={c.encre} size={20} />}
+        <TextInput
+          ref={ref}
+          accessibilityLabel={nom ?? reste.placeholder}
+          placeholderTextColor={c.grisClair}
+          selectionColor={c.encre}
+          maxFontSizeMultiplier={1.4}
+          {...reste}
+          secureTextEntry={secureTextEntry && !visible}
+          onFocus={(e) => {
+            setActif(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setActif(false);
+            onBlur?.(e);
+          }}
+          style={[s.saisie, reste.multiline && { minHeight: 92, textAlignVertical: "top" }, style as StyleProp<TextStyle>]}
+        />
+        {secureTextEntry && (
+          <Pressable onPress={() => setVisible(!visible)} hitSlop={12} accessibilityRole="button" accessibilityLabel={visible ? "Masquer le mot de passe" : "Afficher le mot de passe"}>
+            <Oeil color={c.gris} size={20} />
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 }
 
 export function Choix<V extends string>({ options, valeur, onChange }: { options: { valeur: V; libelle: string }[]; valeur: V; onChange: (v: V) => void }) {
-  const { c } = useHabillage();
   return (
     <View style={s.segments} accessibilityRole="tablist">
       {options.map((o) => {
         const actif = o.valeur === valeur;
         return (
-          <Pressable key={o.valeur} onPress={() => onChange(o.valeur)} accessibilityRole="tab" accessibilityState={{ selected: actif }} style={[s.segment, actif && s.segmentActif]}>
-            <T poids="demi" taille={13.5} couleur={actif ? c.encre : c.gris} numberOfLines={1}>{o.libelle}</T>
+          <Pressable key={o.valeur} onPress={() => { vibrer.choix(); onChange(o.valeur); }} accessibilityRole="tab" accessibilityState={{ selected: actif }} style={[s.segment, actif && s.segmentActif]}>
+            <T poids="moyen" taille={14} couleur={actif ? "#fff" : c.encre} numberOfLines={1}>{o.libelle}</T>
           </Pressable>
         );
       })}
@@ -291,37 +367,97 @@ export function Choix<V extends string>({ options, valeur, onChange }: { options
   );
 }
 
-export function Puce({ children, actif, onPress, ton = "violet" }: { children: string; actif: boolean; onPress: () => void; ton?: "violet" | "nuit" }) {
-  const { c, client } = useHabillage();
-  const nuit = ton === "nuit" && actif;
+export function Puce({ children, actif, onPress }: { children: string; actif: boolean; onPress: () => void }) {
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
+    <Touche
+      onPress={() => {
+        vibrer.choix();
+        onPress();
+      }}
       accessibilityState={{ selected: actif }}
-      style={[s.puce, client && { minHeight: 40, backgroundColor: c.fond, borderColor: c.trait }, actif && { borderColor: nuit ? c.encre : c.violet, backgroundColor: nuit ? c.encre : c.violetPale }]}
+      style={[s.puce, actif && { backgroundColor: c.encre }]}
     >
-      <T poids="demi" taille={14} couleur={nuit ? "#fff" : actif ? c.violet : "#334155"}>{children}</T>
-    </Pressable>
+      <T poids="moyen" taille={15} couleur={actif ? "#fff" : c.encre}>{children}</T>
+    </Touche>
   );
 }
-export const Puces = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 9 }}>{children}</View>;
+/** `defile` : des filtres, sur une seule ligne qui glisse ; sinon un choix, tout visible. */
+export const Puces = ({ children, defile = false }: { children: ReactNode; defile?: boolean }) =>
+  defile ? (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>{children}</ScrollView>
+  ) : (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{children}</View>
+  );
 
-export function Encart({ children, ton = "violet" }: { children: ReactNode; ton?: Ton }) {
-  const { c } = useHabillage();
+export function Encart({ children, ton = "gris" }: { children: ReactNode; ton?: Ton }) {
   return (
-    <View style={{ backgroundColor: TONS[ton].fond, borderRadius: 14, padding: 14 }}>
-      {typeof children === "string" ? <T taille={14.5} couleur={ton === "violet" ? c.encre : TONS[ton].texte}>{children}</T> : children}
+    <View style={{ backgroundColor: TONS[ton].fond, borderRadius: rayon.surface, padding: 16 }}>
+      {typeof children === "string" ? <T taille={15} couleur={TONS[ton].texte}>{children}</T> : children}
     </View>
   );
 }
-export const Vide = ({ children }: { children: string }) => (
-  <Carte><T couleur={ce.gris} style={{ textAlign: "center", paddingVertical: 10 }}>{children}</T></Carte>
+/** Rien à montrer : une ligne, ou l'écran entier si un titre l'accompagne. */
+export function Vide({ children, icone: Ic, titre }: { children: string; icone?: Icone; titre?: string }) {
+  if (!titre) return <T taille={16} couleur={c.gris}>{children}</T>;
+  return (
+    <View style={{ alignItems: "center", gap: 6, paddingVertical: 40, paddingHorizontal: 16 }}>
+      {Ic && <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", marginBottom: 12 }}><Ic color={c.encre} size={30} /></View>}
+      <T poids="gras" taille={20} style={{ textAlign: "center" }}>{titre}</T>
+      <T couleur={c.gris} style={{ textAlign: "center" }}>{children}</T>
+    </View>
+  );
+}
+
+/** Rond aux initiales : un client, un opérateur, son propre compte. */
+export function Avatar({ nom, taille = 48, ton }: { nom: string; taille?: number; ton?: Ton }) {
+  return (
+    <View style={{ width: taille, height: taille, borderRadius: taille / 2, backgroundColor: ton ? TONS[ton].fond : c.surface, alignItems: "center", justifyContent: "center" }}>
+      <T poids="demi" taille={Math.round(taille * 0.36)} couleur={ton ? TONS[ton].texte : c.encre} maxFontSizeMultiplier={1}>{initiales(nom) || "X"}</T>
+    </View>
+  );
+}
+/** Haut d'un onglet de compte : qui est connecté, en grand. */
+export function Identite({ nom, detail }: { nom: string; detail?: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 8 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T poids="gras" taille={32} accessibilityRole="header" numberOfLines={2}>{nom}</T>
+        {!!detail && <T couleur={c.gris}>{detail}</T>}
+      </View>
+      <Avatar nom={nom} taille={64} />
+    </View>
+  );
+}
+
+/** Formes grises qui respirent, à la place de ce qui arrive. */
+export function Squelette({ style }: { style: StyleProp<ViewStyle> }) {
+  const [souffle] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    const boucle = Animated.loop(Animated.sequence([
+      Animated.timing(souffle, { toValue: 0.45, duration: 700, useNativeDriver: Platform.OS !== "web" }),
+      Animated.timing(souffle, { toValue: 1, duration: 700, useNativeDriver: Platform.OS !== "web" }),
+    ]));
+    boucle.start();
+    return () => boucle.stop();
+  }, [souffle]);
+  return <Animated.View style={[{ backgroundColor: c.surfaceForte, borderRadius: 8 }, style, { opacity: souffle }]} />;
+}
+const Attendre = () => (
+  <View accessible accessibilityLabel="Chargement" style={{ gap: 28, marginTop: 8 }}>
+    {[0.7, 0.5, 0.62, 0.45].map((l, i) => (
+      <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <Squelette style={{ width: 48, height: 48, borderRadius: 24 }} />
+        <View style={{ flex: 1, gap: 8 }}>
+          <Squelette style={{ width: `${l * 100}%`, height: 16 }} />
+          <Squelette style={{ width: `${l * 62}%`, height: 12 }} />
+        </View>
+      </View>
+    ))}
+  </View>
 );
 
 /** Attente ou panne, à la place du contenu ; l'erreur seule s'il y en a déjà. */
 export function Etat({ erreur, vide, reessayer }: { erreur: string | null; vide: boolean; reessayer: () => void }) {
-  const { c } = useHabillage();
   if (erreur)
     return (
       <Carte style={{ gap: 12 }}>
@@ -329,24 +465,22 @@ export function Etat({ erreur, vide, reessayer }: { erreur: string | null; vide:
         <Bouton genre="pale" onPress={reessayer}>Réessayer</Bouton>
       </Carte>
     );
-  return vide ? <ActivityIndicator color={c.violet} style={{ marginTop: 48 }} /> : null;
+  return vide ? <Attendre /> : null;
 }
 
 const s = StyleSheet.create({
-  pied: { backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 14, gap: 10, borderTopWidth: 1, borderColor: ce.trait },
+  haut: { backgroundColor: c.fond, borderBottomWidth: 1, borderColor: c.fond, zIndex: 1 },
+  pied: { backgroundColor: c.fond, paddingHorizontal: 20, paddingTop: 12, gap: 8, borderTopWidth: 1, borderColor: c.trait },
   barre: { flexDirection: "row", alignItems: "center", minHeight: 44 },
   rond: { width: 44, height: 44, justifyContent: "center" },
   rangee: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  carte: { backgroundColor: ce.carte, borderRadius: 20, padding: 16, shadowColor: "#0F172A", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  carteClient: { backgroundColor: cc.carte, borderWidth: 1, borderColor: cc.trait, borderRadius: 18, shadowOpacity: 0, elevation: 0 },
-  rondClient: { width: 43, height: 43, borderRadius: 22, backgroundColor: cc.carte, borderWidth: 1, borderColor: cc.trait, alignItems: "center" },
-  boutonClient: { minHeight: 56, borderRadius: 15 },
-  lueur: { borderWidth: 0, shadowColor: cc.violetVif, shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
-  bouton: { minHeight: 54, borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 10 },
-  icone: { width: 44, height: 44, borderRadius: 14, backgroundColor: ce.violetPale, alignItems: "center", justifyContent: "center" },
-  champ: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontFamily: policeEquipe.normal, fontSize: 16, color: ce.encre },
-  segments: { flexDirection: "row", backgroundColor: "#DFE5EC", borderRadius: 15, padding: 4 },
-  segment: { flex: 1, minHeight: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  segmentActif: { backgroundColor: "#fff" },
-  puce: { minHeight: 42, borderRadius: 21, borderWidth: 1, borderColor: "#D5DCE5", backgroundColor: "#fff", paddingHorizontal: 15, justifyContent: "center" },
+  carte: { backgroundColor: c.fond, borderRadius: rayon.surface, borderWidth: 1, borderColor: c.trait, padding: 16 },
+  bouton: { minHeight: 56, borderRadius: rayon.surface, flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 10 },
+  icone: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" },
+  champ: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: c.surface, borderWidth: 2, borderColor: c.surface, borderRadius: rayon.surface, paddingHorizontal: 14 },
+  saisie: { flex: 1, minWidth: 0, minHeight: 52, paddingVertical: 12, fontSize: 17, color: c.encre, outlineWidth: 0 },
+  segments: { flexDirection: "row", backgroundColor: c.surface, borderRadius: rayon.pilule, padding: 4 },
+  segment: { flex: 1, minHeight: 40, borderRadius: rayon.pilule, alignItems: "center", justifyContent: "center", paddingHorizontal: 2 },
+  segmentActif: { backgroundColor: c.encre },
+  puce: { minHeight: 44, borderRadius: rayon.pilule, backgroundColor: c.surface, paddingHorizontal: 16, justifyContent: "center" },
 });

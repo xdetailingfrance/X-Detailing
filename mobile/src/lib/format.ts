@@ -49,3 +49,11 @@ export const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 export const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 export const initiales = (nom: string) =>
   nom.split(/\s+/).filter(Boolean).slice(0, 2).map((m) => m[0]!.toUpperCase()).join("");
+
+/** « il y a 6 semaines » : assez précis pour se décider, pas plus. */
+export function ilYa(date: string) {
+  const jours = Math.max(0, Math.round((Date.now() - new Date(date).getTime()) / 86400000));
+  if (jours === 0) return "aujourd'hui";
+  if (jours < 14) return jours === 1 ? "hier" : `il y a ${jours} jours`;
+  return jours < 60 ? `il y a ${Math.round(jours / 7)} semaines` : `il y a ${Math.round(jours / 30)} mois`;
+}

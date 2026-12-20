@@ -10,6 +10,7 @@ import { c } from "@/lib/theme";
 import type { LigneRdv } from "@/lib/types";
 import { Bouton, Carte, Chiffre, EnTete, Etat, Ligne, Liste, Page, T, Titre, Vide } from "@/ui/base";
 import { LigneRendezVous } from "@/ui/rdv";
+import { Cloche, ProposerNotifications } from "@/ui/Notifications";
 
 type Accueil = {
   aConfirmer: number;
@@ -19,15 +20,16 @@ type Accueil = {
 
 export default function AccueilDirection() {
   const { compte } = useSession();
-  const { donnees, erreur, chargement, recharger } = useRequete<Accueil>("/api/direction/accueil");
+  const { donnees, erreur, chargement, recharger } = useRequete<Accueil>("/api/direction/accueil", true);
   const f = donnees?.finances;
   return (
     <Page
       rafraichir={() => void recharger()}
       enCours={chargement}
-      entete={<EnTete surtitre={jourLong(new Date().toISOString())} titre={`Bonjour ${compte?.nom ?? ""}`.trim()} />}
+      entete={<EnTete surtitre={jourLong(new Date().toISOString())} titre={`Bonjour ${compte?.nom ?? ""}`.trim()} droite={<Cloche />} />}
     >
       <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
+      <ProposerNotifications />
       {donnees && (
         <>
           {donnees.aConfirmer > 0 && (
@@ -38,15 +40,15 @@ export default function AccueilDirection() {
           {f && (
             <View style={{ flexDirection: "row", gap: 13 }}>
               <Chiffre icone={ChartColumn} titre="CA réalisé" valeur={euros(f.caRealise, 0)} detail={`${f.periode} · ${euros(f.caReserve, 0)} à venir`} onPress={() => router.push("/direction/statistiques")} />
-              <Chiffre icone={Euro} ton={f.resteARecevoir > 0 ? "rouge" : "vert"} titre="Reste à recevoir" valeur={euros(f.resteARecevoir)} detail="prestations terminées" onPress={() => router.push("/direction/factures")} />
+              <Chiffre icone={Euro} titre="Reste à recevoir" valeur={euros(f.resteARecevoir, 0)} detail="prestations terminées" onPress={() => router.push("/direction/factures")} />
             </View>
           )}
-          <Titre droite={<Pressable hitSlop={12} accessibilityRole="button" onPress={() => router.navigate("/direction/planning")}><T poids="demi" couleur={c.violet}>Planning</T></Pressable>}>
+          <Titre droite={<Pressable hitSlop={12} accessibilityRole="button" onPress={() => router.navigate("/direction/planning")}><T poids="demi" couleur={c.gris}>Voir le planning</T></Pressable>}>
             Aujourd&apos;hui
           </Titre>
           {donnees.duJour.length === 0 ? <Vide>Aucun rendez-vous aujourd&apos;hui.</Vide> : (
             <Liste>
-              {donnees.duJour.map((r) => <LigneRendezVous key={r.id} rdv={r} couleur={r.pro ? c.orange : c.violet} onPress={() => router.push(`/direction/rdv/${r.id}`)} />)}
+              {donnees.duJour.map((r) => <LigneRendezVous key={r.id} rdv={r} couleur={r.pro ? c.orange : c.encre} onPress={() => router.push(`/direction/rdv/${r.id}`)} />)}
             </Liste>
           )}
           <Bouton genre="pale" onPress={() => router.push("/direction/nouveau")}>Nouveau rendez-vous</Bouton>

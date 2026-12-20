@@ -144,6 +144,7 @@ model Utilisateur {
   createdAt    DateTime        @default(now())
   devis        Devis[]
   notifications      NotificationPro[]
+  appareils          AppareilMobile[]
   rendezVousReserves RendezVous[] @relation("RdvReservePar")
 
   @@index([entrepriseId])
@@ -958,6 +959,24 @@ model PaiementFacture {
 }
 
 /// Entrée du centre de notifications d'un utilisateur.
+/// Téléphone sur lequel un compte reçoit ses notifications. Le jeton vient
+/// d'Expo, qui relaie vers Apple et Google ; il change de compte avec le
+/// téléphone, et disparaît à la déconnexion.
+model AppareilMobile {
+  id            String      @id @default(cuid())
+  jeton         String      @unique
+  plateforme    String
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  /// Reçu du dernier envoi : relu chaque jour, il dit si l'application a
+  /// été désinstallée.
+  dernierRecu   String?
+  vuAt          DateTime    @default(now())
+  createdAt     DateTime    @default(now())
+
+  @@index([utilisateurId])
+}
+
 model NotificationPro {
   id            String      @id @default(cuid())
   utilisateurId String

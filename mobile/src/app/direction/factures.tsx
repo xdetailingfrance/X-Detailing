@@ -30,7 +30,7 @@ export default function Factures() {
     }
   };
   return (
-    <Page rafraichir={() => void recharger()} enCours={chargement} entete={<Barre titre="Factures" />}>
+    <Page rafraichir={() => void recharger()} enCours={chargement} barre={<Barre titre="Factures" />}>
       <Champ placeholder="Rechercher un numéro, un client…" value={q} onChangeText={setQ} autoCorrect={false} />
       <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
       {donnees && liste.length === 0 && <Vide>Aucune facture.</Vide>}
@@ -48,7 +48,7 @@ export default function Factures() {
           ))}
         </Liste>
       )}
-      {donnees && donnees.total > donnees.factures.length && <T taille={13.5} couleur={c.gris} style={{ textAlign: "center" }}>{`Les ${donnees.factures.length} dernières sur ${donnees.total}.`}</T>}
+      {donnees && donnees.total > donnees.factures.length && <T taille={14} couleur={c.gris} style={{ textAlign: "center" }}>{`Les ${donnees.factures.length} dernières sur ${donnees.total}.`}</T>}
     </Page>
   );
 }

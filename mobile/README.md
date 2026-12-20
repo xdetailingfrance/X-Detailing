@@ -30,12 +30,19 @@ une version de développement (`eas build --profile development`).
 `npx expo export --platform web` sert seulement à contrôler les écrans :
 photos, position et stockage sécurisé n'existent que sur téléphone.
 
+Les notifications envoyées par le serveur n'arrivent ni dans Expo Go ni dans le
+navigateur : il faut une version fabriquée par EAS.
+
 ## Publier
 
 1. Mettre le site en ligne d'abord : l'application a besoin de ses nouvelles
-   routes et des migrations `degats_constates`, `comptes_clients` et `direct_client`.
+   routes et des migrations `degats_constates`, `comptes_clients`,
+   `direct_client` et `appareils_mobiles`.
 2. `npx eas-cli build --profile preview` pour un essai interne.
 3. `npx eas-cli build --profile production`, puis `npx eas-cli submit`.
+
+Notifications : au premier `eas build` iOS, accepter la création de la clé
+« Push Notifications ». Sur Android, il faudra une clé Firebase (FCM).
 
 Il faut un compte Expo, un compte Apple Developer et un compte Google Play
 au nom de X Detailing. L'identifiant `fr.xdetailing.app` (`app.json`) devient

@@ -10,8 +10,8 @@ import { c } from "@/lib/theme";
 
 type StatutDevis = "BROUILLON" | "ENVOYE" | "CONSULTE" | "ACCEPTE" | "ACOMPTE_PAYE" | "RDV_CREE" | "REFUSE";
 type Devis = { id: string; numeroDevis: string | null; nomClient: string; raisonSociale: string | null; prixTotal: number; statut: StatutDevis; createdAt: string; vehiculeDescription: string; telephoneClient: string; ville: string; pack: { nom: string } };
-const LIBELLES: Record<StatutDevis, [string, "gris" | "violet" | "jaune" | "vert" | "rouge"]> = {
-  BROUILLON: ["Brouillon", "gris"], ENVOYE: ["Envoyé", "violet"], CONSULTE: ["Consulté", "jaune"], ACCEPTE: ["Accepté", "vert"],
+const LIBELLES: Record<StatutDevis, [string, "gris" | "accent" | "jaune" | "vert" | "rouge"]> = {
+  BROUILLON: ["Brouillon", "gris"], ENVOYE: ["Envoyé", "accent"], CONSULTE: ["Consulté", "jaune"], ACCEPTE: ["Accepté", "vert"],
   ACOMPTE_PAYE: ["Acompte payé", "vert"], RDV_CREE: ["RDV créé", "gris"], REFUSE: ["Refusé", "rouge"],
 };
 const EN_COURS: StatutDevis[] = ["BROUILLON", "ENVOYE", "CONSULTE", "ACCEPTE", "ACOMPTE_PAYE"];
@@ -33,7 +33,7 @@ export default function ListeDevis() {
     setEnvoi(null);
   };
   return (
-    <Page rafraichir={() => void recharger()} enCours={chargement} entete={<Barre titre="Devis" />}>
+    <Page rafraichir={() => void recharger()} enCours={chargement} barre={<Barre titre="Devis" />}>
       <Choix valeur={vue} onChange={setVue} options={[{ valeur: "cours", libelle: "En cours" }, { valeur: "tous", libelle: "Tous" }]} />
       <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
       {donnees && liste.length === 0 && <Vide>Aucun devis.</Vide>}
@@ -43,7 +43,7 @@ export default function ListeDevis() {
             <Tuile icone={FileText} />
             <View style={{ flex: 1 }}>
               <T poids="gras" taille={16}>{d.raisonSociale ?? d.nomClient}</T>
-              <T taille={13.5} couleur={c.gris}>{[d.numeroDevis, dateCourte(d.createdAt)].filter(Boolean).join(" · ")}</T>
+              <T taille={14} couleur={c.gris}>{[d.numeroDevis, dateCourte(d.createdAt)].filter(Boolean).join(" · ")}</T>
             </View>
             <Pastille ton={LIBELLES[d.statut][1]}>{LIBELLES[d.statut][0]}</Pastille>
           </View>

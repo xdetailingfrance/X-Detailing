@@ -84,7 +84,7 @@ export default function Reserver() {
           </Puce>
         ))}
       </Puces>
-      <Champ placeholder="Autre immatriculation (AB-123-CD)" value={plaque} onChangeText={setPlaque} autoCapitalize="characters" autoCorrect={false} returnKeyType="done" onSubmitEditing={ajouter} onBlur={ajouter} />
+      <Champ placeholder="Autre plaque : AB-123-CD" value={plaque} onChangeText={setPlaque} autoCapitalize="characters" autoCorrect={false} returnKeyType="done" onSubmitEditing={ajouter} onBlur={ajouter} />
       <Rubrique>Prestation</Rubrique>
       {formules.length === 0 ? <Vide>Aucune prestation prévue au contrat pour ce type de véhicule.</Vide> : (
         <View style={{ gap: 9 }}>{formules.map((p) => <Puce key={p.packId} actif={p.packId === packId} onPress={() => { setPackId(p.packId); setHeure(""); }}>{`${p.nom} · ${euros(p.ht)} HT · ${duree(p.dureeMinutes)}`}</Puce>)}</View>

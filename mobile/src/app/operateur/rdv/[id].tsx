@@ -30,8 +30,8 @@ function Progression({ rang, pro }: { rang: number; pro: boolean }) {
     <View style={{ flexDirection: "row", gap: 6 }} accessibilityLabel={`Étape ${rang + 1} sur ${etapes.length} : ${etapes[rang]}`}>
       {etapes.map((e, i) => (
         <View key={e} style={{ flex: 1, gap: 5 }}>
-          <View style={{ height: 4, borderRadius: 2, backgroundColor: i <= rang ? c.violet : "#D3DAE4" }} />
-          <T taille={12} poids={i <= rang ? "demi" : "normal"} couleur={i <= rang ? c.violet : c.gris}>{e}</T>
+          <View style={{ height: 4, borderRadius: 2, backgroundColor: i <= rang ? c.encre : c.trait }} />
+          <T taille={12} poids={i <= rang ? "demi" : "normal"} couleur={i <= rang ? c.encre : c.gris}>{e}</T>
         </View>
       ))}
     </View>
@@ -126,7 +126,7 @@ export default function DossierOperateur() {
 
   if (!rdv || !statut) {
     return (
-      <Page entete={<Barre titre="Rendez-vous" />}>
+      <Page barre={<Barre titre="Rendez-vous" />}>
         <Etat erreur={erreur} vide reessayer={() => void recharger()} />
       </Page>
     );
@@ -221,7 +221,7 @@ export default function DossierOperateur() {
     : undefined;
 
   return (
-    <Page defile={!dessin} pied={pied} entete={<Barre titre={TITRES[statut] ?? "Rendez-vous"} />}>
+    <Page defile={!dessin} pied={pied} barre={<Barre titre={TITRES[statut] ?? "Rendez-vous"} />}>
       {erreur && <Etat erreur={erreur} vide={false} reessayer={() => void recharger()} />}
       {rang >= 0 && <Progression rang={rang} pro={rdv.pro} />}
 
@@ -235,8 +235,8 @@ export default function DossierOperateur() {
       {statut === "EN_ROUTE" && (
         <>
           <Carte style={{ gap: 4 }}>
-            <T poids="gras" taille={13} couleur={c.violet} style={{ letterSpacing: 1 }}>{`RENDEZ-VOUS À ${heure(rdv.dateHeure)}`}</T>
-            <T poids="tresGras" taille={25}>{rdv.client}</T>
+            <T poids="demi" taille={14} couleur={c.gris}>{`Rendez-vous à ${heure(rdv.dateHeure)}`}</T>
+            <T poids="gras" taille={28}>{rdv.client}</T>
             <T couleur={c.gris}>{rdv.adresse.adresse}</T>
             <T couleur={c.gris}>{[rdv.adresse.codePostal, rdv.adresse.ville].filter(Boolean).join(" ")}</T>
             {rdv.adresse.instructions && <T>{rdv.adresse.instructions}</T>}
@@ -246,8 +246,8 @@ export default function DossierOperateur() {
           ) : (
             <Encart ton="jaune">
               <View style={{ gap: 10 }}>
-                <T couleur={c.jaune} taille={14.5}>{partage.message ?? "Votre position n'est pas partagée."}</T>
-                <Bouton genre="contour" onPress={() => void demarrerPartage(id).then((message) => setPartage({ actif: !message, message }))}>Partager ma position</Bouton>
+                <T couleur={c.jaune} taille={15}>{partage.message ?? "Votre position n'est pas partagée."}</T>
+                <Bouton genre="pale" onPress={() => void demarrerPartage(id).then((message) => setPartage({ actif: !message, message }))}>Partager ma position</Bouton>
               </View>
             </Encart>
           )}
@@ -278,7 +278,7 @@ export default function DossierOperateur() {
             <>
               <Degats valeur={brouillon.degats} onChange={(degats) => void modifier(() => ({ degats }))} />
               <Signature titre={rdv.pro ? "Signature du responsable" : "Signature du client"} trace={trace} onChange={setTrace} onDessin={setDessin} />
-              <T taille={13.5} couleur={c.gris}>
+              <T taille={14} couleur={c.gris}>
                 {brouillon.degats === null
                   ? "Cochez les dégâts constatés, ou « Aucun », puis faites signer."
                   : "La signature vaut accord sur le véhicule, son état et le prix."}
@@ -295,7 +295,7 @@ export default function DossierOperateur() {
           <Chrono rdv={rdv} />
           {rdv.etapes.length > 0 && (
             <>
-              <Titre droite={<T poids="demi" taille={14} couleur={c.violet}>{`${rdv.etapes.filter((e) => faites.includes(e)).length} / ${rdv.etapes.length} fait`}</T>}>À faire</Titre>
+              <Titre droite={<T poids="demi" taille={14} couleur={c.encre}>{`${rdv.etapes.filter((e) => faites.includes(e)).length} / ${rdv.etapes.length} fait`}</T>}>À faire</Titre>
               <Liste>
                 {rdv.etapes.map((e) => {
                   const faite = faites.includes(e);
@@ -305,12 +305,12 @@ export default function DossierOperateur() {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: faite }}
                       onPress={() => void cocher(e)}
-                      style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 15 }}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 16 }}
                     >
-                      <View style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 2, borderColor: faite ? c.violet : "#CBD5E1", backgroundColor: faite ? c.violet : "#fff", alignItems: "center", justifyContent: "center" }}>
+                      <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: faite ? c.encre : c.inactif, backgroundColor: faite ? c.encre : "#fff", alignItems: "center", justifyContent: "center" }}>
                         {faite && <Check color="#fff" size={17} strokeWidth={3} />}
                       </View>
-                      <T style={[{ flex: 1 }, faite && { textDecorationLine: "line-through", color: c.gris }]}>{e}</T>
+                      <T style={[{ flex: 1 }, faite && { color: c.gris }]}>{e}</T>
                     </Pressable>
                   );
                 })}
@@ -350,7 +350,7 @@ export default function DossierOperateur() {
         <>
           <View style={{ alignItems: "center", paddingVertical: 14, gap: 2 }}>
             <T couleur={c.gris} taille={16}>{`Reste à payer · ${rdv.client}`}</T>
-            <T poids="tresGras" taille={46}>{euros(rdv.aEncaisser)}</T>
+            <T poids="gras" taille={48}>{euros(rdv.aEncaisser)}</T>
             {rdv.acompteRegle > 0 && <T couleur={c.gris} taille={14}>{`Acompte de ${euros(rdv.acompteRegle)} déjà réglé en ligne`}</T>}
           </View>
           {attendLien && <Encart>Lien de paiement envoyé au client. Cet écran se met à jour dès que le paiement est validé.</Encart>}
@@ -379,11 +379,11 @@ function Fiche({ rdv, court = false }: { rdv: Dossier; court?: boolean }) {
   return (
     <>
       {!court && (
-        <Carte style={{ gap: 4 }}>
-          <View style={{ alignSelf: "flex-start", marginBottom: 4 }}><Pastille ton={rdv.pro ? "orange" : "violet"}>{rdv.pro ? "Pro" : "Particulier"}</Pastille></View>
-          <T poids="tresGras" taille={25}>{rdv.client}</T>
+        <View style={{ gap: 4 }}>
+          <View style={{ alignSelf: "flex-start", marginBottom: 4 }}><Pastille ton={rdv.pro ? "orange" : "gris"}>{rdv.pro ? "Pro" : "Particulier"}</Pastille></View>
+          <T poids="gras" taille={28}>{rdv.client}</T>
           <T couleur={c.gris}>{`${jourLong(rdv.dateHeure)}, ${heure(rdv.dateHeure)} à ${finDe(rdv.dateHeure, rdv.dureeMinutes)}`}</T>
-        </Carte>
+        </View>
       )}
       <Rubrique>Prestation</Rubrique>
       <Carte style={{ gap: 10 }}>
@@ -447,7 +447,7 @@ function Chrono({ rdv }: { rdv: Dossier }) {
         <T taille={14} couleur={c.gris}>{[rdv.client, rdv.vehicule].filter(Boolean).join(" · ")}</T>
       </View>
       <View style={{ alignItems: "flex-end" }}>
-        <T poids="tresGras" taille={22} couleur={ecoule > rdv.dureeMinutes ? c.rouge : c.violet}>{duree(ecoule)}</T>
+        <T poids="gras" taille={24} couleur={ecoule > rdv.dureeMinutes ? c.rouge : c.encre}>{duree(ecoule)}</T>
         <T taille={13} couleur={c.gris}>{`sur ${duree(rdv.dureeMinutes)} prévues`}</T>
       </View>
     </Carte>
@@ -487,7 +487,7 @@ function Supplement({ rdv, enCours, poser }: { rdv: Dossier; enCours: boolean; p
       {rdv.ajustements.length > 0 && (
         <Carte style={{ gap: 8 }}>{rdv.ajustements.map((a, i) => <Info key={i} nom={a.motif} valeur={`${a.montant > 0 ? "+" : ""}${euros(a.montant)}`} />)}</Carte>
       )}
-      {!ouvert ? <Bouton genre="contour" onPress={() => setOuvert(true)}>Ajouter un supplément (poils, sable…)</Bouton> : (
+      {!ouvert ? <Bouton genre="pale" onPress={() => setOuvert(true)}>Ajouter un supplément (poils, sable…)</Bouton> : (
         <Carte style={{ gap: 14 }}>
           <Champ nom="Motif, imprimé sur la facture" placeholder="Ex. Poils d'animaux" value={motif} onChangeText={setMotif} maxLength={80} />
           <Champ nom={`Montant (${unite})`} placeholder="20" keyboardType="decimal-pad" value={montant} onChangeText={setMontant} />
@@ -504,7 +504,7 @@ function Supplement({ rdv, enCours, poser }: { rdv: Dossier; enCours: boolean; p
           >
             Ajouter
           </Bouton>
-          <Bouton genre="contour" onPress={() => setOuvert(false)}>Annuler</Bouton>
+          <Bouton genre="pale" onPress={() => setOuvert(false)}>Annuler</Bouton>
         </Carte>
       )}
     </>
@@ -518,11 +518,9 @@ function Termine({ rdv }: { rdv: Dossier }) {
   return (
     <>
       <View style={{ alignItems: "center", gap: 6, paddingVertical: 20 }}>
-        <View style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: c.vertPale, alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: "#16A34A", alignItems: "center", justifyContent: "center" }}><Check color="#fff" size={34} strokeWidth={3} /></View>
-        </View>
-        <T poids="tresGras" taille={26}>{paye ? "Paiement enregistré" : "Prestation terminée"}</T>
-        {paye && <T poids="tresGras" taille={32}>{euros(rdv.prixTotal - rdv.acompteRegle)}</T>}
+        <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.vert, alignItems: "center", justifyContent: "center", marginBottom: 12 }}><Check color="#fff" size={36} strokeWidth={3} /></View>
+        <T poids="gras" taille={28}>{paye ? "Paiement enregistré" : "Prestation terminée"}</T>
+        {paye && <T poids="gras" taille={32}>{euros(rdv.prixTotal - rdv.acompteRegle)}</T>}
         <T couleur={c.gris}>{[rdv.client, paye && (rdv.modePaiement === "ESPECES" ? "espèces" : "carte")].filter(Boolean).join(" · ")}</T>
       </View>
       <Carte style={{ gap: 10 }}>
@@ -531,7 +529,7 @@ function Termine({ rdv }: { rdv: Dossier }) {
       </Carte>
       {suivant && (
         <Liste>
-          {[<Ligne key="s" icone={Navigation} ton={suivant.pro ? "orange" : "violet"} titre={`${suivant.client} · ${suivant.ville}`} detail={`RDV suivant · ${jourLong(suivant.dateHeure)}, ${heure(suivant.dateHeure)}`} onPress={() => router.replace(`/operateur/rdv/${suivant.id}`)} />]}
+          {[<Ligne key="s" icone={Navigation} ton={suivant.pro ? "orange" : "gris"} titre={`${suivant.client} · ${suivant.ville}`} detail={`RDV suivant · ${jourLong(suivant.dateHeure)}, ${heure(suivant.dateHeure)}`} onPress={() => router.replace(`/operateur/rdv/${suivant.id}`)} />]}
         </Liste>
       )}
       <Bouton genre="pale" onPress={() => router.dismissTo("/operateur")}>Retour à ma tournée</Bouton>

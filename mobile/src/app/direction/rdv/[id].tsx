@@ -14,7 +14,7 @@ import { cleJour, dateCourte, duree, euros, finDe, heure, jourLong, pluriel } fr
 import { useRequete } from "@/lib/requete";
 import { usePermission } from "@/lib/session";
 import { c } from "@/lib/theme";
-import type { Dossier, Photo } from "@/lib/types";
+import { CATEGORIES, type Dossier, type Photo } from "@/lib/types";
 import { Barre, Bouton, Carte, Champ, Encart, Etat, Info, Ligne, Liste, Page, Pastille, Rubrique, T } from "@/ui/base";
 import { ChoixCreneau } from "@/ui/ChoixCreneau";
 import { PastilleStatut } from "@/ui/rdv";
@@ -77,37 +77,37 @@ export default function DetailRdv() {
     }
   };
 
-  if (!rdv) return <Page entete={<Barre titre="Rendez-vous" />}><Etat erreur={erreur} vide reessayer={() => void recharger()} /></Page>;
+  if (!rdv) return <Page barre={<Barre titre="Rendez-vous" />}><Etat erreur={erreur} vide reessayer={() => void recharger()} /></Page>;
 
   const modifiable = rdv.statut === "EN_ATTENTE" || rdv.statut === "CONFIRME";
   const commence = !modifiable && rdv.statut !== "ANNULE" && rdv.statut !== "TERMINE";
   const pied =
     mode === "reporter" ? (
       <View style={{ flexDirection: "row", gap: 12 }}>
-        <Bouton genre="contour" style={{ flex: 1 }} onPress={() => setMode("lecture")}>Retour</Bouton>
+        <Bouton genre="pale" style={{ flex: 1 }} onPress={() => setMode("lecture")}>Retour</Bouton>
         <Bouton style={{ flex: 1 }} enCours={enCours} inactif={!creneau.heure} onPress={() => void reporter()}>Reporter</Bouton>
       </View>
     ) : mode === "annuler" ? (
       <View style={{ flexDirection: "row", gap: 12 }}>
-        <Bouton genre="contour" style={{ flex: 1 }} onPress={() => setMode("lecture")}>Retour</Bouton>
+        <Bouton genre="pale" style={{ flex: 1 }} onPress={() => setMode("lecture")}>Retour</Bouton>
         <Bouton genre="danger" style={{ flex: 1 }} enCours={enCours} onPress={() => void annuler()}>Annuler le RDV</Bouton>
       </View>
     ) : mode === "affecter" ? (
-      <Bouton genre="contour" onPress={() => setMode("lecture")}>Retour</Bouton>
+      <Bouton genre="pale" onPress={() => setMode("lecture")}>Retour</Bouton>
     ) : modifiable ? (
       <>
         {rdv.statut === "EN_ATTENTE" && rdv.operateur && <Bouton enCours={enCours} onPress={() => void executer(() => modifier({ statut: "CONFIRME" }))}>Confirmer</Bouton>}
         {!rdv.operateur && <Bouton enCours={enCours} onPress={() => void chercher()}>Choisir un opérateur</Bouton>}
         <View style={{ flexDirection: "row", gap: 12 }}>
           <Bouton genre="pale" style={{ flex: 1 }} onPress={() => { setCreneau({ jour: cleJour(rdv.dateHeure), heure: "" }); setMode("reporter"); }}>Reporter</Bouton>
-          <Bouton genre="contour" style={{ flex: 1 }} onPress={() => setMode("annuler")}>Annuler</Bouton>
+          <Bouton genre="pale" style={{ flex: 1 }} onPress={() => setMode("annuler")}>Annuler</Bouton>
         </View>
       </>
     ) : undefined;
 
   const resume = (
-    <View style={{ gap: 5, paddingHorizontal: 4 }}>
-      <T poids="tresGras" taille={28}>{rdv.client}</T>
+    <View style={{ gap: 4 }}>
+      <T poids="gras" taille={28}>{rdv.client}</T>
       <T couleur={c.gris} taille={16}>{rdv.prestation}</T>
       <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
         <PastilleStatut statut={rdv.statut} />
@@ -118,7 +118,7 @@ export default function DetailRdv() {
 
   if (mode === "reporter")
     return (
-      <Page pied={pied} entete={<Barre titre="Reporter" />}>
+      <Page pied={pied} barre={<Barre titre="Reporter" />}>
         {resume}
         <Encart>{`Actuellement ${jourLong(rdv.dateHeure).toLowerCase()} à ${heure(rdv.dateHeure)}. Le client sera prévenu par SMS et e-mail.`}</Encart>
         <ChoixCreneau valeur={creneau} onChange={setCreneau} />
@@ -126,7 +126,7 @@ export default function DetailRdv() {
     );
   if (mode === "annuler")
     return (
-      <Page pied={pied} entete={<Barre titre="Annuler" />}>
+      <Page pied={pied} barre={<Barre titre="Annuler" />}>
         {resume}
         <Champ nom="Motif (repris dans l'e-mail au client)" value={motif} onChangeText={setMotif} multiline maxLength={300} />
       </Page>
@@ -136,7 +136,7 @@ export default function DetailRdv() {
     const autres = equipe?.operateurs.filter((o) => !classes.some((k) => k.operateurId === o.id)) ?? [];
     const choisir = (operateurId: string) => void executer(() => modifier({ operateurId }));
     return (
-      <Page pied={pied} entete={<Barre titre="Choisir un opérateur" />}>
+      <Page pied={pied} barre={<Barre titre="Choisir un opérateur" />}>
         {resume}
         {!candidats ? <Etat erreur={null} vide reessayer={() => {}} /> : (
           <>
@@ -151,7 +151,7 @@ export default function DetailRdv() {
   }
 
   return (
-    <Page pied={pied} rafraichir={() => void recharger()} enCours={chargement} entete={<Barre titre={rdv.numeroFacture ?? "Rendez-vous"} />}>
+    <Page pied={pied} rafraichir={() => void recharger()} enCours={chargement} barre={<Barre titre={rdv.numeroFacture ?? "Rendez-vous"} />}>
       {erreur && <Etat erreur={erreur} vide={false} reessayer={() => void recharger()} />}
       {resume}
       {commence && <Encart>La prestation est commencée : elle se pilote depuis l&apos;espace opérateur.</Encart>}
@@ -160,14 +160,14 @@ export default function DetailRdv() {
         {[
           <Ligne key="d" icone={CalendarDays} titre={jourLong(rdv.dateHeure)} detail={`${heure(rdv.dateHeure)} à ${finDe(rdv.dateHeure, rdv.dureeMinutes)} · ${duree(rdv.dureeMinutes)}`} />,
           <View key="v" style={{ padding: 16, gap: 10 }}>
-            <Info nom="Véhicule" valeur={[rdv.vehicule, rdv.immatriculation].filter(Boolean).join(" · ") || rdv.categorie.toLowerCase()} />
+            <Info nom="Véhicule" valeur={[rdv.vehicule, rdv.immatriculation].filter(Boolean).join(" · ") || CATEGORIES.find((k) => k.valeur === rdv.categorie)?.libelle || "Non précisé"} />
             <Info nom="Opérateur" valeur={rdv.operateur?.prenom ?? "À affecter"} />
             {rdv.notes && <T>{rdv.notes}</T>}
           </View>,
           <Ligne key="a" icone={MapPin} titre={rdv.adresse.adresse} detail={[rdv.adresse.codePostal, rdv.adresse.ville].filter(Boolean).join(" ")} onPress={() => void itineraire(rdv.adresse)} />,
         ]}
       </Liste>
-      {modifiable && rdv.operateur && <Bouton genre="contour" onPress={() => void chercher()}>Changer d&apos;opérateur</Bouton>}
+      {modifiable && rdv.operateur && <Bouton genre="pale" onPress={() => void chercher()}>Changer d&apos;opérateur</Bouton>}
       <Rubrique>Client</Rubrique>
       <Liste>
         {[
@@ -201,7 +201,7 @@ export default function DetailRdv() {
             {rdv.historique.slice(-12).reverse().map((h, i) => (
               <View key={i}>
                 <T taille={14}>{h.libelle}</T>
-                <T taille={12.5} couleur={c.gris}>{`${dateCourte(h.horodatage)} à ${heure(h.horodatage)}`}</T>
+                <T taille={13} couleur={c.gris}>{`${dateCourte(h.horodatage)} à ${heure(h.horodatage)}`}</T>
               </View>
             ))}
           </Carte>
@@ -223,7 +223,7 @@ function Bande({ titre, rdvId, etape, photos, visibles }: { titre: string; rdvId
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {lisibles.map((p) => (
             <View key={p.cle} style={{ gap: 3, width: 130 }}>
-              <Image accessibilityLabel={`${titre}, ${p.libelle}`} source={{ uri: `${BASE}/api/photos/${rdvId}/${etape}/${p.cle}`, headers: enTetes }} style={{ width: 130, height: 98, borderRadius: 10, backgroundColor: c.bleuGris }} />
+              <Image accessibilityLabel={`${titre}, ${p.libelle}`} source={{ uri: `${BASE}/api/photos/${rdvId}/${etape}/${p.cle}`, headers: enTetes }} style={{ width: 130, height: 98, borderRadius: 8, backgroundColor: c.surface }} />
               <T taille={12} couleur={c.gris} numberOfLines={1}>{p.libelle}</T>
             </View>
           ))}

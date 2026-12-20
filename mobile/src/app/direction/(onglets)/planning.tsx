@@ -9,7 +9,7 @@ import { cleJour, decalerJour, heure, minutesDuJour, moisAnnee, morceauxJour } f
 import { useRequete } from "@/lib/requete";
 import { c, couleurOperateur } from "@/lib/theme";
 import type { LigneRdv } from "@/lib/types";
-import { BoutonIcone, Etat, T } from "@/ui/base";
+import { BoutonIcone, Etat, Puce, T, Touche } from "@/ui/base";
 
 type Planning = { aujourdhui: string; jours: string[]; operateurs: { id: string; prenom: string }[]; rendezVous: LigneRdv[] };
 const HEURE = 62; // points par heure
@@ -41,7 +41,7 @@ function colonnes(rdvs: LigneRdv[]) {
 export default function PlanningDirection() {
   const marges = useSafeAreaInsets();
   const [du, setDu] = useState(cleJour());
-  const { donnees, erreur, recharger } = useRequete<Planning>(`/api/direction/planning?du=${du}&jours=3`);
+  const { donnees, erreur, recharger } = useRequete<Planning>(`/api/direction/planning?du=${du}&jours=3`, true);
   const rdvs = donnees?.rendezVous ?? [];
   const ordre = donnees?.operateurs.map((o) => o.id) ?? [];
   const sansOperateur = rdvs.some((r) => !r.operateur);
@@ -52,18 +52,19 @@ export default function PlanningDirection() {
 
   return (
     <View style={{ flex: 1, backgroundColor: "#fff" }}>
-      <View style={{ backgroundColor: c.fond, paddingTop: marges.top + 12, paddingHorizontal: 16, paddingBottom: 12, gap: 10 }}>
+      <View style={{ backgroundColor: c.fond, paddingTop: marges.top + 8, paddingHorizontal: 16, paddingBottom: 12, gap: 10 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <BoutonIcone icone={ChevronLeft} label="Jours précédents" onPress={() => setDu(decalerJour(du, -3))} />
           <Pressable style={{ flex: 1 }} onPress={() => setDu(cleJour())} accessibilityRole="button" accessibilityLabel="Revenir à aujourd'hui">
-            <T poids="tresGras" taille={21} style={{ textAlign: "center" }}>{moisAnnee(du)}</T>
+            <T poids="gras" taille={20} style={{ textAlign: "center" }}>{moisAnnee(du)}</T>
           </Pressable>
+          {du !== cleJour() && <Puce actif={false} onPress={() => setDu(cleJour())}>Auj.</Puce>}
           <BoutonIcone icone={ChevronRight} label="Jours suivants" onPress={() => setDu(decalerJour(du, 3))} />
         </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 16 }}>
           {donnees?.operateurs.map((o) => <Legende key={o.id} nom={o.prenom} couleur={couleurOperateur(o.id, ordre)} />)}
           {sansOperateur && <Legende nom="Sans opérateur" couleur={c.grisClair} />}
-        </View>
+        </ScrollView>
       </View>
       {!donnees || erreur ? (
         <View style={{ padding: 20 }}><Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} /></View>
@@ -75,8 +76,8 @@ export default function PlanningDirection() {
               const actuel = j === donnees.aujourdhui;
               return (
                 <View key={j} style={{ flex: 1, alignItems: "center", gap: 3 }}>
-                  <T poids="demi" taille={12.5} couleur={actuel ? c.violet : c.gris}>{nom.toUpperCase()}</T>
-                  <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: actuel ? c.violet : "transparent" }}>
+                  <T poids="demi" taille={13} couleur={actuel ? c.encre : c.gris}>{nom}</T>
+                  <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: actuel ? c.encre : "transparent" }}>
                     <T poids="gras" taille={17} couleur={actuel ? "#fff" : c.encre}>{numero}</T>
                   </View>
                 </View>
@@ -86,11 +87,11 @@ export default function PlanningDirection() {
           <ScrollView contentContainerStyle={{ paddingTop: 10, paddingBottom: 90 }}>
             <View style={{ flexDirection: "row", height: (derniere - premiere) * HEURE + 10 }}>
               <View style={{ width: 50 }}>
-                {heures.map((h, i) => <T key={h} taille={11.5} couleur={c.gris} style={{ position: "absolute", top: i * HEURE - 8, right: 8 }}>{`${String(h).padStart(2, "0")}:00`}</T>)}
+                {heures.map((h, i) => <T key={h} taille={12} couleur={c.gris} style={{ position: "absolute", top: i * HEURE - 8, right: 8 }}>{`${String(h).padStart(2, "0")}:00`}</T>)}
               </View>
               {donnees.jours.map((j) => (
                 <View key={j} style={{ flex: 1, borderLeftWidth: 1, borderColor: c.trait }}>
-                  {heures.map((h, i) => <View key={h} style={{ position: "absolute", top: i * HEURE, left: 0, right: 0, height: 1, backgroundColor: "#EDF1F6" }} />)}
+                  {heures.map((h, i) => <View key={h} style={{ position: "absolute", top: i * HEURE, left: 0, right: 0, height: 1, backgroundColor: c.trait }} />)}
                   {colonnes(rdvs.filter((r) => cleJour(r.dateHeure) === j)).map(({ rdv, debut, fin, colonne, sur }) => (
                     <Pressable
                       key={rdv.id}
@@ -106,10 +107,10 @@ export default function PlanningDirection() {
                         paddingHorizontal: 1,
                       }}
                     >
-                      <View style={{ flex: 1, borderRadius: 8, padding: 6, overflow: "hidden", backgroundColor: couleurOperateur(rdv.operateur?.id, ordre), opacity: rdv.statut === "TERMINE" ? 0.55 : 1 }}>
-                        <T poids="gras" taille={12} couleur="#fff" numberOfLines={2}>{rdv.client}</T>
-                        <T taille={11.5} couleur="#fff">{heure(rdv.dateHeure)}</T>
-                        <T taille={11.5} couleur="#fff" numberOfLines={2}>{rdv.pro ? "Pro" : rdv.prestation}</T>
+                      <View style={{ flex: 1, borderRadius: 8, padding: sur > 1 ? 5 : 7, overflow: "hidden", backgroundColor: couleurOperateur(rdv.operateur?.id, ordre), opacity: rdv.statut === "TERMINE" ? 0.55 : 1 }}>
+                        <T poids="demi" taille={sur > 1 ? 11 : 13} couleur="#fff" numberOfLines={sur > 1 ? 1 : 2} ellipsizeMode={sur > 1 ? "clip" : "tail"} maxFontSizeMultiplier={1}>{rdv.client}</T>
+                        <T taille={sur > 1 ? 11 : 12} couleur="#fff" numberOfLines={1} maxFontSizeMultiplier={1}>{heure(rdv.dateHeure)}</T>
+                        {sur === 1 && <T taille={12} couleur="#fff" numberOfLines={2} maxFontSizeMultiplier={1}>{rdv.pro ? "Pro" : rdv.prestation}</T>}
                       </View>
                     </Pressable>
                   ))}
@@ -117,14 +118,14 @@ export default function PlanningDirection() {
               ))}
             </View>
           </ScrollView>
-          <Pressable
+          <Touche
+            vibre
             onPress={() => router.push(`/direction/nouveau?jour=${du}`)}
-            accessibilityRole="button"
             accessibilityLabel="Nouveau rendez-vous"
-            style={{ position: "absolute", right: 20, bottom: 20, width: 60, height: 60, borderRadius: 18, backgroundColor: c.violet, alignItems: "center", justifyContent: "center", elevation: 4 }}
+            style={{ position: "absolute", right: 20, bottom: 20, width: 60, height: 60, borderRadius: 30, backgroundColor: c.encre, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
           >
             <Plus color="#fff" size={28} />
-          </Pressable>
+          </Touche>
         </>
       )}
     </View>
@@ -134,6 +135,6 @@ export default function PlanningDirection() {
 const Legende = ({ nom, couleur }: { nom: string; couleur: string }) => (
   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
     <View style={{ width: 11, height: 11, borderRadius: 3, backgroundColor: couleur }} />
-    <T poids="demi" taille={13.5}>{nom}</T>
+    <T poids="demi" taille={14}>{nom}</T>
   </View>
 );

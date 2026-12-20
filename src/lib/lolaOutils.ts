@@ -3,6 +3,7 @@
 // que le back-office (src/lib/rendezVous.ts, src/lib/clients.ts,
 // src/lib/sms.ts) et les mêmes droits par rôle : un COMMERCIAL n'a ni les
 // finances ni le CA des opérateurs.
+import { prevenirClientRdv, prevenirOperateurRdv } from "@/lib/notificationsRdv";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { StatutRendezVous } from "@/lib/types";
 import { db, historiserRdv, sansDecimal, versRdv } from "@/lib/db";
@@ -536,11 +537,13 @@ async function executer(nom: string, entree: Entree, ctx: ContexteOutils): Promi
           if (conflits.length) avertissements.push(`chevauche ${conflits.length} autre(s) RDV de cet opérateur`);
           await appliquerAffectation(rdv, operateurId);
           await changerStatut(rdv, "CONFIRME");
+          await prevenirOperateurRdv(rdv, "ATTRIBUE", { sauf: session.sub });
         }
         const envoyes: string[] = [];
         if (entree.envoyerSms === true) {
           const sms = await smsAuClient(rdv, await MODELES_SMS.confirmationClient(rdv), "CONFIRMATION_RDV", auteur);
           await emailConfirmationReservation(rdv);
+          await prevenirClientRdv(rdv, "CONFIRME");
         if (sms) envoyes.push(sms.id);
         // L'opérateur est prévenu par e-mail au moment de l'affectation ; il
         // ne reçoit aucun SMS.
@@ -561,12 +564,18 @@ async function executer(nom: string, entree: Entree, ctx: ContexteOutils): Promi
       if (conflits.length) {
         avertissements.push(`chevauche : ${conflits.map((c) => libelleDate(c.dateHeure)).join(", ")}`);
       }
+      const ancienOperateur = rdv.operateurId;
       const change = await appliquerAffectation(rdv, operateurId);
       if (rdv.statut === "EN_ATTENTE") await changerStatut(rdv, "CONFIRME");
       if (change) await journaliser({ acteur: session, action: "AFFECTATION_PAR_LOLA", entite: "RendezVous", entiteId: rdv.id, details: { operateurId } });
       ctx.modifie = true;
       ctx.rdvTouches.add(rdv.id);
       const sms = change && entree.envoyerSms === true ? await notifierAffectation(rdv, auteur) : [];
+      if (change) {
+        await prevenirOperateurRdv(rdv, "ATTRIBUE", { sauf: session.sub });
+        await prevenirOperateurRdv(rdv, "RETIRE", { operateurId: ancienOperateur, sauf: session.sub });
+        if (entree.envoyerSms === true) await prevenirClientRdv(rdv, "ATTRIBUE");
+      }
       ctx.smsEnvoyes.push(...sms.map((s) => s.id));
       return {
         rendezVous: await resumeRdv(rdv.id),
@@ -598,6 +607,9 @@ async function executer(nom: string, entree: Entree, ctx: ContexteOutils): Promi
       }
       ctx.modifie = true;
       ctx.rdvTouches.add(rdv.id);
+      const moment = entree.annuler === true ? "ANNULE" : "DEPLACE";
+      await prevenirOperateurRdv(rdv, moment, { sauf: session.sub });
+      if (entree.envoyerSms === true) await prevenirClientRdv(rdv, moment);
       const sms =
         entree.envoyerSms === true
           ? await smsAuClient(rdv, message, entree.annuler === true ? "ANNULATION_RDV" : "MODIFICATION_RDV", auteur)

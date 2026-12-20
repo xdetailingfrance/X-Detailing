@@ -3,10 +3,11 @@ import { View } from "react-native";
 import { dateCourte, euros, heure, jourLong, majuscule, morceauxJour, cleJour, pluriel } from "@/lib/format";
 import { useRequete } from "@/lib/requete";
 import { usePermission, useSession } from "@/lib/session";
-import { c } from "@/lib/theme";
+import { c, rayon } from "@/lib/theme";
 import type { Statut } from "@/lib/types";
 import { EnTete, Etat, Ligne, Liste, Page, T, Titre, Vide } from "@/ui/base";
 import { PastilleStatut } from "@/ui/rdv";
+import { Cloche, ProposerNotifications } from "@/ui/Notifications";
 
 type Releve = {
   raisonSociale: string;
@@ -26,18 +27,19 @@ export default function AccueilPro() {
 
 function ReleveDuMois() {
   const { compte } = useSession();
-  const { donnees: d, erreur, chargement, recharger } = useRequete<Releve>("/api/pro/mobile/releve");
+  const { donnees: d, erreur, chargement, recharger } = useRequete<Releve>("/api/pro/mobile/releve", true);
   const r = d?.releve;
   return (
-    <Page rafraichir={() => void recharger()} enCours={chargement} entete={<EnTete surtitre="Espace Pro" titre={compte?.entreprise?.raisonSociale ?? ""} />}>
+    <Page rafraichir={() => void recharger()} enCours={chargement} entete={<EnTete surtitre="Espace Pro" titre={compte?.entreprise?.raisonSociale ?? ""} droite={<Cloche />} />}>
       <Etat erreur={erreur} vide={!d} reessayer={() => void recharger()} />
+      <ProposerNotifications />
       {d && r && (
         <>
-          <View style={{ backgroundColor: c.violet, borderRadius: 24, padding: 20, gap: 4 }}>
-            <T couleur="#E9DDFD">{`Relevé de ${r.libelle.toLowerCase()} · en cours`}</T>
-            <T poids="tresGras" taille={34} couleur="#fff">{`${euros(r.totalHt)} HT`}</T>
-            <T couleur="#E9DDFD">{`${euros(r.totalTtc)} TTC · ${pluriel(r.lignes.length, "véhicule")}`}</T>
-            <View style={{ height: 1, backgroundColor: "#8B5CF6", marginVertical: 10 }} />
+          <View style={{ backgroundColor: c.encre, borderRadius: rayon.photo, padding: 20, gap: 4 }}>
+            <T couleur={c.grisNuit}>{`Relevé de ${r.libelle.toLowerCase()} · en cours`}</T>
+            <T poids="gras" taille={32} couleur="#fff">{`${euros(r.totalHt)} HT`}</T>
+            <T couleur={c.grisNuit}>{`${euros(r.totalTtc)} TTC · ${pluriel(r.lignes.length, "véhicule")}`}</T>
+            <View style={{ height: 1, backgroundColor: c.traitNuit, marginVertical: 10 }} />
             <T couleur="#fff">{`Chaque prestation est facturée une fois terminée${d.echeanceJours ? `, à régler sous ${d.echeanceJours} jours` : ""}.`}</T>
           </View>
           <Titre>Passages du mois</Titre>
@@ -50,8 +52,8 @@ function ReleveDuMois() {
                     <View style={{ width: 38 }}><T taille={13} couleur={c.gris}>{nom}</T><T poids="gras" taille={18}>{numero}</T></View>
                     <View style={{ flex: 1 }}>
                       <T poids="demi">{[l.immatriculation, l.modele].filter(Boolean).join(" · ") || "Véhicule"}</T>
-                      <T taille={13.5} couleur={c.gris}>{l.prestation}</T>
-                      <T taille={13.5} poids="demi" couleur={c.violet}>{l.numeroFacture ? `${l.numeroFacture} · ${l.statut}` : l.statut}</T>
+                      <T taille={14} couleur={c.gris}>{l.prestation}</T>
+                      <T taille={14} poids="demi" couleur={c.encre}>{l.numeroFacture ? `${l.numeroFacture} · ${l.statut}` : l.statut}</T>
                     </View>
                     <T poids="gras">{euros(l.ht)}</T>
                   </View>
@@ -70,8 +72,9 @@ function Passages() {
   const { compte } = useSession();
   const { donnees, erreur, chargement, recharger } = useRequete<RdvPro[]>("/api/pro/reservations");
   return (
-    <Page rafraichir={() => void recharger()} enCours={chargement} entete={<EnTete surtitre="Espace Pro" titre={compte?.entreprise?.raisonSociale ?? ""} />}>
+    <Page rafraichir={() => void recharger()} enCours={chargement} entete={<EnTete surtitre="Espace Pro" titre={compte?.entreprise?.raisonSociale ?? ""} droite={<Cloche />} />}>
       <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
+      <ProposerNotifications />
       {donnees && <Titre>Passages</Titre>}
       {donnees?.length === 0 && <Vide>Aucun passage pour le moment.</Vide>}
       {!!donnees?.length && (

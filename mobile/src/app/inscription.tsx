@@ -43,7 +43,7 @@ export default function Inscription() {
 
   if (envoye) {
     return (
-      <Porte key="code" titre="Vérifiez vos e-mails" detail={`Un code à 6 chiffres vient de partir vers ${f.email.trim()}. Pensez aux indésirables.`} bas={<Lien clair onPress={() => setEnvoye(false)}>Modifier mes informations</Lien>}>
+      <Porte key="code" titre="Vérifiez vos e-mails" detail={`Un code à 6 chiffres vient de partir vers ${f.email.trim()}. Pensez aux indésirables.`} bas={<Lien onPress={() => setEnvoye(false)}>Modifier mes informations</Lien>}>
         <Champ nom="Code reçu" value={code} onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" autoFocus style={{ fontSize: 24, letterSpacing: 8, textAlign: "center" }} />
         {erreur && <T couleur={c.rouge} accessibilityLiveRegion="polite">{erreur}</T>}
         <Bouton enCours={enCours} inactif={code.length !== 6} onPress={() => void confirmer()}>Confirmer</Bouton>
@@ -52,7 +52,7 @@ export default function Inscription() {
     );
   }
   return (
-    <Porte titre="Créer mon compte" detail="Pour réserver et retrouver tous vos lavages" bas={<Lien clair onPress={() => router.replace("/connexion")}>Déjà un compte ? Se connecter</Lien>}>
+    <Porte titre="Créer mon compte" detail="Pour réserver et retrouver tous vos lavages" bas={<Lien onPress={() => router.replace("/connexion")}>Déjà un compte ? Se connecter</Lien>}>
       <Champ nom="Prénom" autoCapitalize="words" autoComplete="given-name" textContentType="givenName" maxLength={60} {...champ("prenom")} />
       <Champ nom="Nom" autoCapitalize="words" autoComplete="family-name" textContentType="familyName" maxLength={60} {...champ("nom")} />
       <Champ nom="Téléphone" keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={20} {...champ("telephone")} />
@@ -62,7 +62,7 @@ export default function Inscription() {
       <Bouton enCours={enCours} inactif={!complet} onPress={() => void demander()}>Continuer</Bouton>
       <T taille={13} couleur={c.gris} style={{ textAlign: "center" }}>
         En continuant, vous acceptez les{" "}
-        <T taille={13} poids="demi" couleur={c.violet} accessibilityRole="link" onPress={() => void Linking.openURL(`${BASE}/conditions-generales`)}>conditions générales</T>.
+        <T taille={13} poids="demi" couleur={c.encre} accessibilityRole="link" onPress={() => void Linking.openURL(`${BASE}/conditions-generales`)}>conditions générales</T>.
       </T>
     </Porte>
   );
