@@ -39,6 +39,8 @@ function estCheminPublic(pathname: string) {
     // vérifient elles-mêmes ce qu'elles reçoivent (SIRET, jeton à usage
     // unique et daté).
     pathname.startsWith("/api/pro-public/") ||
+    // Candidature et accès d'un licencié : dossier validé, jeton vérifié dans la route.
+    pathname.startsWith("/api/licence") ||
     // Formulaire de la page contact : un visiteur, sans compte. La route
     // valide ce qu'elle reçoit et plafonne le nombre de demandes.
     pathname === "/api/contact"

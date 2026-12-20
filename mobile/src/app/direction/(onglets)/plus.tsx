@@ -3,6 +3,7 @@ import Briefcase from "lucide-react-native/icons/briefcase";
 import ChartColumn from "lucide-react-native/icons/chart-column";
 import Euro from "lucide-react-native/icons/euro";
 import FileText from "lucide-react-native/icons/file-text";
+import Network from "lucide-react-native/icons/network";
 import Tag from "lucide-react-native/icons/tag";
 import Truck from "lucide-react-native/icons/truck";
 import { useSession } from "@/lib/session";
@@ -23,6 +24,7 @@ export default function Plus() {
     peut("finances") && <Ligne key="s" icone={ChartColumn} titre="Statistiques" detail="CA, encaissements, panier moyen" onPress={() => router.push("/direction/statistiques")} />,
     peut("pro") && <Ligne key="c" icone={Briefcase} titre="Contrats pro" detail="Nouvelle société, contrat et prix" onPress={() => router.push("/direction/contrats")} />,
     peut("tarifs") && <Ligne key="p" icone={Tag} titre="Promotions" detail="Lancer ou suspendre une opération" onPress={() => router.push("/direction/promotions")} />,
+    peut("reseau") && <Ligne key="r" icone={Network} titre="Réseau" detail="Secteurs et licenciés" onPress={() => router.push("/direction/reseau")} />,
   ];
   return (
     <Page entete={<Identite nom={[compte.operateur?.prenom, compte.operateur?.nom].filter(Boolean).join(" ") || compte.nom || compte.email} detail={ROLES[compte.role]} />}>

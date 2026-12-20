@@ -3,11 +3,14 @@
 import { useMemo, useState } from "react";
 import ChoixCreneau, { type Creneau } from "./ChoixCreneau";
 import { useRouter } from "next/navigation";
+import LignesSociete, { ligneVide, versLignes, versSaisie } from "./LignesSociete";
+import type { LigneDevis } from "@/lib/devisSociete";
+import { euros } from "@/lib/pro";
 
 type Pack = {
   id: string;
   nom: string;
-  tarifs: { categorie: string; prix: string }[];
+  tarifs: { categorie: string; prix: number; prixPromo: number | null; promotion: string | null }[];
 };
 
 type Option = {
@@ -30,12 +33,16 @@ export type DevisAReprendre = {
   ville: string;
   codePostal: string | null;
   vehiculeDescription: string;
-  categorieVehicule: string;
-  packId: string;
+  categorieVehicule: string | null;
+  packId: string | null;
   optionIds: string[];
   remisePourcent: number;
   fraisDeplacement: number;
   avecAcompte: boolean;
+  prixNegocie: number | null;
+  dureeMois: number | null;
+  lignes: LigneDevis[] | null;
+  precisions: string | null;
   numeroDevis: string | null;
   statut: string;
 };
@@ -61,6 +68,13 @@ export default function NouveauDevisForm({
   const [packId, setPackId] = useState(devis?.packId ?? packs[0]?.id ?? "");
   const [categorie, setCategorie] = useState(devis?.categorieVehicule ?? "BERLINE");
   const [optionIds, setOptionIds] = useState<string[]>(devis?.optionIds ?? []);
+  // Une société peut recevoir un devis de plusieurs passages, chiffré à la
+  // main, sans formule du catalogue ni véhicule précis.
+  const [parPassages, setParPassages] = useState(!!devis?.lignes);
+  const [lignes, setLignes] = useState(() => devis?.lignes?.map(versSaisie) ?? [ligneVide()]);
+  const [dureeMois, setDureeMois] = useState<number | null>(devis?.lignes ? devis.dureeMois : 6);
+  const plusieurs = typeClient === "PRO" && parPassages;
+  const [prixExact, setPrixExact] = useState(devis?.prixNegocie != null ? String(devis.prixNegocie).replace(".", ",") : "");
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [echecEnvoi, setEchecEnvoi] = useState<{ id: string; erreur: string } | null>(null);
@@ -80,11 +94,16 @@ export default function NouveauDevisForm({
   const tarif = useMemo(() => pack?.tarifs.find((t) => t.categorie === categorie), [pack, categorie]);
   const prixOptions = options.filter((o) => optionIds.includes(o.id)).reduce((total, o) => total + Number(o.prix), 0);
   const arrondi = (v: number) => Math.round(v * 100) / 100;
-  const base = tarif ? Number(tarif.prix) + prixOptions : null;
+  const negocie = prixExact.trim() === "" ? null : Math.max(0, Number(prixExact.replace(/\s/g, "").replace(",", ".")) || 0);
+  const base = tarif ? arrondi(tarif.prix + prixOptions) : null;
   const montantRemise = base != null ? arrondi((base * remise) / 100) : null;
   const frais = route?.frais ?? 0;
   // Affichage seulement : le serveur recalcule tout, le navigateur n'engage rien.
-  const prixTotal = base != null ? arrondi(base - (montantRemise ?? 0) + frais) : null;
+  const prixTotal = base != null ? arrondi(negocie ?? base - (montantRemise ?? 0) + frais) : null;
+  const plancher = arrondi(prixOptions + frais);
+  const tropBas = negocie != null && negocie < plancher;
+  // Le prix que la promotion en cours donnerait : montré, jamais imposé.
+  const prixPromo = tarif?.prixPromo != null ? arrondi(tarif.prixPromo + prixOptions + frais) : null;
   const acompte = prixTotal != null && avecAcompte ? arrondi(prixTotal * 0.1) : 0;
 
   /** Frais de route, dès que l'adresse est renseignée. */
@@ -124,16 +143,22 @@ export default function NouveauDevisForm({
          ville: donnees.get("ville"),
          vehiculeDescription: donnees.get("vehiculeDescription") || undefined,
          codePostal: donnees.get("codePostal") || undefined,
-         categorieVehicule: categorie,
-         packId,
-         optionIds,
-         remisePourcent: remise,
-         fraisDeplacement: frais,
-         avecAcompte,
+         precisions: donnees.get("precisions") || undefined,
+         ...(plusieurs
+           ? { lignes: versLignes(lignes), dureeMois }
+           : {
+               categorieVehicule: categorie,
+               packId,
+               optionIds,
+               remisePourcent: remise,
+               prixNegocie: negocie,
+               fraisDeplacement: frais,
+               avecAcompte,
+             }),
          // Transmis séparément : le serveur revalide le créneau contre les
          // disponibilités réelles avant de l'inscrire au devis.
-         jour: creneau?.jour,
-         heure: creneau?.heure,
+         jour: plusieurs ? undefined : creneau?.jour,
+         heure: plusieurs ? undefined : creneau?.heure,
          envoyer,
        };
 
@@ -185,6 +210,20 @@ export default function NouveauDevisForm({
         </button>
       </div>
 
+      {typeClient === "PRO" && (
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-[var(--muted)]">Ce devis porte sur</span>
+          <select
+            value={parPassages ? "PLUSIEURS" : "UNE"}
+            onChange={(e) => setParPassages(e.target.value === "PLUSIEURS")}
+            className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm"
+          >
+            <option value="UNE">Une prestation sur un véhicule</option>
+            <option value="PLUSIEURS">Plusieurs passages, sur 3 mois, 6 mois, 1 an…</option>
+          </select>
+        </label>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-[var(--muted)]">Prénom et nom</span>
@@ -223,6 +262,10 @@ export default function NouveauDevisForm({
         </label>
       </div>
 
+      {plusieurs && <LignesSociete lignes={lignes} dureeMois={dureeMois} onLignes={setLignes} onDuree={setDureeMois} />}
+
+      {!plusieurs && (
+      <>
       {/*
         Le calcul est déclenché à la demande, pas à chaque frappe : il appelle
         un géocodeur et un calculateur d'itinéraires, et une requête par
@@ -285,7 +328,11 @@ export default function NouveauDevisForm({
             >
               {packs.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.nom}
+                  {p.nom.trim()}
+                  {(() => {
+                    const t = p.tarifs.find((x) => x.categorie === categorie);
+                    return t ? ` — ${euros(t.prix)}${t.prixPromo != null ? ` (promo ${euros(t.prixPromo)})` : ""}` : "";
+                  })()}
                 </option>
               ))}
             </select>
@@ -319,6 +366,7 @@ export default function NouveauDevisForm({
               max={100}
               step={1}
               value={remise}
+              disabled={negocie != null}
               onChange={(e) => setRemise(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
               className="w-24 rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm"
             />
@@ -334,12 +382,40 @@ export default function NouveauDevisForm({
         </div>
       </div>
 
+      <div className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1">
+          <span className="text-[var(--muted)]">Prix exact (facultatif)</span>
+          <span className="flex items-center gap-2">
+            <input
+              value={prixExact}
+              onChange={(e) => setPrixExact(e.target.value)}
+              inputMode="decimal"
+              placeholder={prixTotal != null ? String(prixTotal).replace(".", ",") : "—"}
+              className="w-28 rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm"
+            />
+            <span className="text-[var(--muted)]">€ au total, déplacement compris</span>
+          </span>
+        </label>
+        {prixPromo != null && negocie !== prixPromo && (
+          <button
+            type="button"
+            onClick={() => setPrixExact(String(prixPromo).replace(".", ","))}
+            className="self-start py-1 underline underline-offset-4"
+          >
+            Appliquer {tarif?.promotion} : {euros(prixPromo)}
+          </button>
+        )}
+        {tropBas && (
+          <span className="text-xs text-[var(--danger)]">Au moins {euros(plancher)} : les options et le déplacement doivent être couverts.</span>
+        )}
+      </div>
+
       <div className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-3 text-sm flex flex-col gap-1">
         {tarif ? (
           <>
-            <Ligne libelle="Prestation et options" valeur={`${base} €`} />
-            {remise > 0 && <Ligne libelle={`Remise ${remise} %`} valeur={`− ${montantRemise} €`} />}
-            {route && (
+            {negocie == null && <Ligne libelle="Prestation et options" valeur={euros(base!)} />}
+            {negocie == null && remise > 0 && <Ligne libelle={`Remise ${remise} %`} valeur={`− ${euros(montantRemise!)}`} />}
+            {negocie == null && route && (
               <Ligne
                 libelle={`Déplacement ${route.distanceKm.toLocaleString("fr-FR")} km`}
                 valeur={route.horsBareme ? "hors barème" : frais === 0 ? "offert" : `+ ${frais} €`}
@@ -347,10 +423,10 @@ export default function NouveauDevisForm({
             )}
             <div className="mt-1 flex justify-between border-t border-[var(--border)] pt-2">
               <span>Total</span>
-              <strong>{prixTotal} €</strong>
+              <strong>{euros(prixTotal!)}</strong>
             </div>
             <span className="text-[var(--muted)]">
-              {avecAcompte ? `Acompte (10 %) : ${acompte} €` : "Sans acompte — le solde est réglé après la prestation."}
+              {avecAcompte ? `Acompte (10 %) : ${euros(acompte)}` : "Sans acompte — le solde est réglé après la prestation."}
             </span>
             {route?.horsBareme && (
               <span className="text-[var(--warning)]">
@@ -362,6 +438,13 @@ export default function NouveauDevisForm({
             <span className="text-[var(--warning)]">Tarif non paramétré pour ce pack et cette catégorie.</span>
           )}
         </div>
+      </>
+      )}
+
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="text-[var(--muted)]">Précisions pour le client (facultatif)</span>
+        <textarea name="precisions" rows={2} maxLength={1000} defaultValue={devis?.precisions ?? ""} className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm" />
+      </label>
 
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={envoyer} onChange={(e) => setEnvoyer(e.target.checked)} />
@@ -402,7 +485,7 @@ export default function NouveauDevisForm({
 
       <button
         type="submit"
-        disabled={enCours || !tarif}
+        disabled={enCours || (!plusieurs && (!tarif || tropBas))}
         className="self-start rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium hover:bg-[var(--accent-2)] transition disabled:opacity-50"
       >
         {enCours ? (devis ? "Enregistrement…" : "Création…") : devis ? "Enregistrer les modifications" : "Créer le devis"}

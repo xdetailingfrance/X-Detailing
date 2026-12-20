@@ -6,14 +6,16 @@ import { View } from "react-native";
 import { avertir, confirmer } from "@/lib/actions";
 import { api } from "@/lib/api";
 import { useDiffere } from "@/lib/differe";
-import { duree, euros, jourLong, midi } from "@/lib/format";
+import { euros, jourLong, midi } from "@/lib/format";
+import { arrondi, enTexte, formulesPour, nombre, type Formules } from "@/lib/prix";
 import { useRequete } from "@/lib/requete";
+import { c } from "@/lib/theme";
 import { CATEGORIES, type Categorie } from "@/lib/types";
-import { Barre, Bouton, Carte, Champ, Encart, Etat, Ligne, Liste, Page, Puce, Puces, Rubrique, T, Vide } from "@/ui/base";
+import { Barre, Bouton, Carte, Champ, Encart, Etat, Info, Ligne, Liste, Page, Puce, Puces, Rubrique, T, Vide } from "@/ui/base";
 import { ChoixCreneau } from "@/ui/ChoixCreneau";
+import { Bascule, Bloc } from "@/ui/formulaire";
+import { ChoixFormule, ChoixOptions, optionIds, totalOptions } from "@/ui/Tarification";
 import type { FicheClient } from "./client/[id]";
-
-type Formules = { formules: { id: string; nom: string; dureeMinutes: number; tarifs: { categorie: Categorie; prix: number }[] }[] };
 
 export default function NouveauRdv() {
   const params = useLocalSearchParams<{ client?: string; jour?: string }>();
@@ -91,24 +93,30 @@ function Rdv({ clientId, jour }: { clientId: string; jour: string }) {
   const [choix, setChoix] = useState<{ vehicule?: string; adresse?: string; pack?: string }>({});
   const [creneau, setCreneau] = useState({ jour, heure: "" });
   const [notes, setNotes] = useState("");
+  const [options, setOptions] = useState<Record<string, number>>({});
+  const [prix, setPrix] = useState("");
+  const [acompte, setAcompte] = useState(true);
   const [enCours, setEnCours] = useState(false);
   if (!client || !catalogue) return <Page barre={<Barre titre="Nouveau rendez-vous" />}><Etat erreur={erreur ?? erreurCatalogue} vide reessayer={() => void recharger()} /></Page>;
 
   const vehicule = client.vehicules.find((v) => v.id === choix.vehicule) ?? client.vehicules[0];
   const adresse = client.adresses.find((a) => a.id === choix.adresse) ?? client.adresses[0];
-  // Seules les formules tarifées pour ce véhicule : les autres seraient refusées.
-  const formules = catalogue.formules
-    .map((p) => ({ ...p, prix: p.tarifs.find((t) => t.categorie === vehicule?.categorie)?.prix }))
-    .filter((p) => p.prix != null);
+  const formules = formulesPour(catalogue, vehicule?.categorie);
   const pack = formules.find((p) => p.id === choix.pack);
+  const prixOptions = arrondi(totalOptions(catalogue.options, options));
+  // Ce que le client paiera, promotion en cours comprise.
+  const calcule = pack ? arrondi((pack.tarif.prixPromo ?? pack.tarif.prix) + prixOptions) : 0;
+  const exact = prix.trim() ? nombre(prix) : null;
+  const erreurPrix = prix.trim() && (exact == null || exact < 0) ? "Ce prix n'est pas valable." : exact != null && exact < prixOptions ? `Au moins ${euros(prixOptions)}, pour couvrir les options.` : null;
+  const total = exact == null ? calcule : arrondi(exact);
 
   const creer = async () => {
-    if (!pack || !vehicule || !adresse) return;
-    if (!(await confirmer("Créer le rendez-vous ?", `${client.nom}, ${jourLong(midi(creneau.jour)).toLowerCase()} à ${creneau.heure}. Le client reçoit une confirmation par SMS et e-mail.`, "Créer"))) return;
+    if (!pack || !vehicule || !adresse || erreurPrix) return;
+    if (!(await confirmer("Créer le rendez-vous ?", `${client.nom}, ${jourLong(midi(creneau.jour)).toLowerCase()} à ${creneau.heure}, pour ${euros(total)}. Le client reçoit une confirmation par SMS et e-mail.`, "Créer"))) return;
     setEnCours(true);
     try {
       const rdv = await api<{ id: string }>("/api/rendez-vous", {
-        corps: { clientId, vehiculeId: vehicule.id, adresseId: adresse.id, packId: pack.id, dateHeure: `${creneau.jour}T${creneau.heure}`, notes: notes.trim() || null, source: "TELEPHONE" },
+        corps: { clientId, vehiculeId: vehicule.id, adresseId: adresse.id, packId: pack.id, dateHeure: `${creneau.jour}T${creneau.heure}`, notes: notes.trim() || null, source: "TELEPHONE", optionIds: optionIds(options), prixNegocie: exact, prixAttendu: total, acompte: acompte ? null : 0 },
       });
       router.replace(`/direction/rdv/${rdv.id}`);
     } catch (e) {
@@ -118,7 +126,7 @@ function Rdv({ clientId, jour }: { clientId: string; jour: string }) {
   };
 
   return (
-    <Page barre={<Barre titre="Nouveau rendez-vous" />} pied={<Bouton enCours={enCours} inactif={!pack || !creneau.heure || !adresse} onPress={() => void creer()}>Créer le rendez-vous</Bouton>}>
+    <Page barre={<Barre titre="Nouveau rendez-vous" />} pied={<>{pack && <Info nom="Le client paie" valeur={euros(total)} />}<Bouton enCours={enCours} inactif={!pack || !creneau.heure || !adresse || !!erreurPrix} onPress={() => void creer()}>Créer le rendez-vous</Bouton></>}>
       <View style={{ paddingHorizontal: 4 }}><T poids="gras" taille={28}>{client.nom}</T></View>
       {(!vehicule || !adresse) && <Encart ton="jaune">{`Il manque ${!vehicule ? "un véhicule" : "une adresse"} sur la fiche de ce client : complétez-la dans le back-office.`}</Encart>}
       {client.vehicules.length > 0 && <Rubrique>Véhicule</Rubrique>}
@@ -126,13 +134,21 @@ function Rdv({ clientId, jour }: { clientId: string; jour: string }) {
       {client.adresses.length > 0 && <Rubrique>Adresse</Rubrique>}
       <Puces>{client.adresses.map((a) => <Puce key={a.id} actif={a.id === adresse?.id} onPress={() => setChoix((p) => ({ ...p, adresse: a.id }))}>{`${a.adresse}, ${a.ville}`}</Puce>)}</Puces>
       <Rubrique>Formule</Rubrique>
-      {formules.length === 0 ? <Vide>Aucune formule tarifée pour ce véhicule.</Vide> : (
-        <View style={{ gap: 9 }}>{formules.map((p) => <Puce key={p.id} actif={p.id === pack?.id} onPress={() => setChoix((x) => ({ ...x, pack: p.id }))}>{`${p.nom} · ${euros(p.prix!, 0)} · ${duree(p.dureeMinutes)}`}</Puce>)}</View>
+      {formules.length === 0 ? <Vide>Aucune formule tarifée pour ce véhicule.</Vide> : <ChoixFormule formules={formules} valeur={choix.pack ?? ""} onChange={(id) => setChoix((x) => ({ ...x, pack: id }))} />}
+      {pack && (
+        <>
+          <ChoixOptions options={catalogue.options} valeur={options} onChange={setOptions} />
+          <Bloc titre="Prix">
+            {pack.tarif.prixPromo != null && exact == null && <Info nom={pack.tarif.promotion ?? "Promotion"} valeur={`− ${euros(arrondi(pack.tarif.prix - pack.tarif.prixPromo))}`} />}
+            <Champ nom="Prix exact, en euros (facultatif)" placeholder={enTexte(calcule)} keyboardType="decimal-pad" value={prix} onChangeText={setPrix} />
+            <T taille={14} couleur={erreurPrix ? c.rouge : c.gris}>{erreurPrix ?? (exact != null ? "C'est ce prix que le client paiera." : "Vide : le prix affiché s'applique. Le déplacement n'est pas compté, ajoutez-le ici si besoin.")}</T>
+            <Bascule titre="Acompte de 10 %" detail={acompte ? `${euros(arrondi(total * 0.1))}, le reste à l'intervention.` : "Tout se règle à l'intervention."} valeur={acompte} onChange={setAcompte} />
+          </Bloc>
+        </>
       )}
       <Rubrique>Date et heure</Rubrique>
       <ChoixCreneau valeur={creneau} onChange={setCreneau} />
       <Champ nom="Notes (facultatif)" value={notes} onChangeText={setNotes} multiline maxLength={500} />
-      <T taille={14}>Le prix définitif, promotion et déplacement compris, est calculé à la création. Options et remises se règlent dans le back-office.</T>
     </Page>
   );
 }

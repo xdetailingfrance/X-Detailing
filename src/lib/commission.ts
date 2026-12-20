@@ -14,7 +14,8 @@ import type { RendezVous } from "@/lib/types";
  *   1. l'opérateur n'est pas sous licence  → 0 %
  *   2. l'opérateur a son propre taux        → ce taux
  *   3. sinon                                → le taux par défaut des réglages
- * et un interrupteur général qui met tout à zéro.
+ * et un interrupteur général qui met tout à zéro, sauf la part des licenciés
+ * du réseau, convenue avec chacun.
  */
 
 export type Reglages = {
@@ -36,6 +37,8 @@ export async function lireReglages(tx: Tx = db): Promise<Reglages> {
 export type OperateurCommission = {
   sousLicence: boolean;
   tauxCommission: number;
+  /** Licencié du réseau : son taux vient de son contrat. */
+  licencie?: boolean;
 };
 
 /** Taux applicable à une prestation, en tenant compte de tout. */
@@ -43,7 +46,7 @@ export function tauxApplicable(
   operateur: OperateurCommission | null,
   reglages: Reglages
 ): number {
-  if (!reglages.commissionActive) return 0;
+  if (!reglages.commissionActive && !operateur?.licencie) return 0;
   // Pas d'opérateur rattaché : la prestation est faite en interne.
   if (!operateur) return 0;
   if (!operateur.sousLicence) return 0;
@@ -63,13 +66,13 @@ export async function figerCommission(rdv: RendezVous, tx: Tx = db): Promise<voi
     rdv.operateurId
       ? tx.operateur.findUnique({
           where: { id: rdv.operateurId },
-          select: { sousLicence: true, tauxCommission: true },
+          select: { sousLicence: true, tauxCommission: true, licencie: { select: { id: true } } },
         })
       : Promise.resolve(null),
   ]);
 
   const taux = tauxApplicable(
-    operateur ? { sousLicence: operateur.sousLicence, tauxCommission: operateur.tauxCommission.toNumber() } : null,
+    operateur ? { sousLicence: operateur.sousLicence, tauxCommission: operateur.tauxCommission.toNumber(), licencie: Boolean(operateur.licencie) } : null,
     reglages
   );
   rdv.tauxCommission = taux;

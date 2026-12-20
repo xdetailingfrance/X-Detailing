@@ -8,6 +8,7 @@
 import type { ModePaiement, PhotoPrestation, RendezVous } from "@/lib/types";
 import { db, enregistrerRdv, historiserRdv, versRdv, type Tx } from "@/lib/db";
 import { figerCommission } from "@/lib/commission";
+import { emetteurLicencie } from "@/lib/emetteur";
 import { composantesParis, jourParis } from "@/lib/heure";
 import { dateEcheance } from "@/lib/pro";
 
@@ -59,6 +60,7 @@ export const SERIES = {
   FACTURE_PRO: { prefixe: "PRO", serie: "FACTURE_PRO" },
   AVOIR: { prefixe: "AV", serie: "AVOIR" },
   DEVIS: { prefixe: "DV", serie: "DEVIS" },
+  RESEAU: { prefixe: "RES", serie: "RESEAU" },
 } as const;
 
 export type Serie = keyof typeof SERIES;
@@ -84,8 +86,18 @@ export async function attribuerNumero(
   serie: Serie = "FACTURE",
   maintenant = new Date()
 ): Promise<string> {
-  const annee = composantesParis(maintenant).annee;
   const { prefixe, serie: cle } = SERIES[serie];
+  return suivant(tx, prefixe, cle, maintenant);
+}
+
+/** Chaque licencié est un vendeur à part : sa suite de numéros n'appartient qu'à lui. */
+export const attribuerNumeroLicencie = (tx: Tx, numero: number, avoir = false) => {
+  const prefixe = `L${String(numero).padStart(3, "0")}${avoir ? "-AV" : ""}`;
+  return suivant(tx, prefixe, `LICENCIE_${numero}${avoir ? "_AVOIR" : ""}`);
+};
+
+async function suivant(tx: Tx, prefixe: string, cle: string, maintenant = new Date()): Promise<string> {
+  const annee = composantesParis(maintenant).annee;
   const [ligne] = await tx.$queryRaw<{ dernier: number }[]>`
     INSERT INTO "Compteur" ("serie", "annee", "dernier") VALUES (${cle}, ${annee}, 1)
     ON CONFLICT ("serie", "annee") DO UPDATE SET "dernier" = "Compteur"."dernier" + 1
@@ -123,7 +135,9 @@ export async function appliquerActionWorkflow(rdv: RendezVous, action: ActionWor
   // séquence qui doit être continue.
   await db.$transaction(async (tx) => {
     if (resultat.facturer && !rdv.numeroFacture) {
-      rdv.numeroFacture = await attribuerNumeroFacture(tx, Boolean(rdv.entrepriseId));
+      const licencie = rdv.licencieId && !rdv.entrepriseId ? await tx.licencie.findUnique({ where: { id: rdv.licencieId } }) : null;
+      rdv.numeroFacture = licencie ? await attribuerNumeroLicencie(tx, licencie.numero) : await attribuerNumeroFacture(tx, Boolean(rdv.entrepriseId));
+      if (licencie) await tx.rendezVous.update({ where: { id: rdv.id }, data: { emetteur: emetteurLicencie(licencie) } });
       evenements.push(`Facture ${rdv.numeroFacture} émise.`);
       // Une facture professionnelle vit après son émission : elle a une
       // date limite de règlement, et un état qui en découle.

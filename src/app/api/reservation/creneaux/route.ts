@@ -11,6 +11,6 @@ export async function GET(request: Request) {
   const jour = searchParams.get("jour") ?? "";
   if (!pack || !pack.actif) return NextResponse.json({ error: "prestation inconnue" }, { status: 400 });
   await libererReservationsExpirees();
-  return NextResponse.json({ jour, creneaux: await creneauxDisponibles(jour, pack.dureeMinMinutes) });
+  return NextResponse.json({ jour, creneaux: await creneauxDisponibles(jour, pack.dureeMinMinutes, undefined, { secteurReseauId: searchParams.get("secteur") }) });
 }
 

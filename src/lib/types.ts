@@ -1,6 +1,7 @@
 // Types métier de l'application, dérivés du schéma Prisma
 // (prisma/schema.prisma) : mêmes champs que les tables, montants convertis
 // en nombres (euros) et champs JSON typés.
+import type { LigneDevis } from "@/lib/devisSociete";
 import type * as Db from "@/generated/prisma/client";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -119,7 +120,8 @@ export type RendezVous = Omit<
   photosApres: PhotoPrestation[];
 };
 
-export type Devis = Omit<SansDecimal<Db.Devis>, "historique"> & {
+export type Devis = Omit<SansDecimal<Db.Devis>, "historique" | "lignes"> & {
+  lignes: LigneDevis[] | null;
   historique: EvenementHistorique[];
 };
 

@@ -8,7 +8,8 @@
  * facture ne vaut rien.
  */
 import { db, lireAjustements, sansDecimal } from "@/lib/db";
-import { ENTREPRISE } from "@/lib/entreprise";
+import { emetteurDe } from "@/lib/emetteur";
+import { FACTURE_PAR_XD } from "@/lib/reseau";
 
 const INCLUDE_FACTURE = {
   client: true,
@@ -27,7 +28,7 @@ const INCLUDE_FACTURE = {
 export async function listerFactures(limite = 200) {
   return sansDecimal(
     await db.rendezVous.findMany({
-      where: { numeroFacture: { not: null } },
+      where: { numeroFacture: { not: null }, ...FACTURE_PAR_XD },
       include: INCLUDE_FACTURE,
       orderBy: { paiementConfirmeAt: "desc" },
       take: limite,
@@ -110,7 +111,7 @@ export function lignesFacture(facture: Facture): LigneFacture[] {
   if (facture.fraisDeplacement > 0) {
     const distance = facture.distanceKm != null ? ` (${Math.round(facture.distanceKm)} km)` : "";
     lignes.push({
-      libelle: `Déplacement depuis ${ENTREPRISE.adresse.ville}${distance}`,
+      libelle: `Déplacement depuis ${emetteurDe(facture).ville}${distance}`,
       quantite: 1,
       prixUnitaire: facture.fraisDeplacement,
       total: facture.fraisDeplacement,

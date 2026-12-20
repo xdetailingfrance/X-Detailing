@@ -26,7 +26,7 @@ type Pack = {
   nom: string;
   dureeMinMinutes: number;
   dureeMaxMinutes: number;
-  tarifs: { categorie: string; prix: string }[];
+  tarifs: { categorie: string; prix: number; prixPromo: number | null; promotion: string | null }[];
 };
 
 type Option = {
@@ -113,7 +113,9 @@ export default function NouveauRdvForm({
    // La remise porte sur les prestations ; le déplacement, calculé plus tard
    // depuis l'adresse, n'entre pas dans ce total et n'est donc pas remisé.
    const remisePourcent = Math.min(100, Math.max(0, Number(remise.replace(",", ".")) || 0));
-   const sousTotal = tarif ? Number(tarif.prix) + prixOptions : null;
+   // Le prix que le client paiera : promotion en cours comprise.
+   const prixFormule = tarif ? (tarif.prixPromo ?? tarif.prix) : null;
+   const sousTotal = prixFormule != null ? Math.round((prixFormule + prixOptions) * 100) / 100 : null;
    const remiseMontant = sousTotal != null ? Math.round(sousTotal * remisePourcent) / 100 : 0;
    // Un prix annoncé au client remplace le chiffrage : 160, 162, ce qu'on
    // veut. Le faire entrer de force dans une remise en pour-cent obligerait
@@ -193,6 +195,7 @@ export default function NouveauRdvForm({
          acompte: modeAcompte === "standard" ? undefined : acompte,
          remisePourcent: negocie != null ? 0 : remisePourcent,
          prixNegocie: negocie,
+         prixAttendu: prixTotal,
          source: donnees.get("source"),
          notes: donnees.get("notes") || undefined,
        };
@@ -357,7 +360,8 @@ export default function NouveauRdvForm({
           >
             {packs.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.nom} — {plageDureeLisible(p.dureeMinMinutes, p.dureeMaxMinutes)}
+                {p.nom.trim()} — {etiquettePrix(p.tarifs.find((t) => t.categorie === categorie))} —{" "}
+                {plageDureeLisible(p.dureeMinMinutes, p.dureeMaxMinutes)}
               </option>
             ))}
           </select>
@@ -443,13 +447,13 @@ export default function NouveauRdvForm({
         </label>
 
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-[var(--muted)]">Prix</span>
+          <span className="text-[var(--muted)]">Prix exact</span>
           <span className="flex items-center gap-2">
             <input
               value={prixNegocie}
               onChange={(e) => setPrixNegocie(e.target.value)}
               inputMode="decimal"
-              placeholder={sousTotal != null ? String(sousTotal) : "—"}
+              placeholder={sousTotal != null ? String(Math.round((sousTotal - remiseMontant) * 100) / 100).replace(".", ",") : "—"}
               aria-label="Prix total en euros"
               className="w-28 rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm"
             />
@@ -458,7 +462,7 @@ export default function NouveauRdvForm({
           <span className="text-xs text-[var(--muted)]">
             {negocie != null
               ? "C'est ce prix qui sera facturé."
-              : "Laissez vide pour appliquer la grille."}
+              : "Laissez vide pour garder le prix calculé, ou écrivez le montant exact que vous voulez."}
           </span>
           {negocieTropBas && (
             <span className="text-xs text-[var(--danger)]">
@@ -513,13 +517,18 @@ export default function NouveauRdvForm({
       <div className="rounded-md bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm flex flex-col gap-1">
         {tarif ? (
           <>
-            {remiseMontant > 0 && (
+            {negocie == null && tarif.prixPromo != null && (
+              <span className="text-[var(--muted)]">
+                Formule : <s>{euros(tarif.prix)}</s> {euros(tarif.prixPromo)} ({tarif.promotion})
+              </span>
+            )}
+            {negocie == null && remiseMontant > 0 && (
               <span className="text-[var(--muted)]">
                 Prestations : {euros(sousTotal!)} · remise {remisePourcent} % : − {euros(remiseMontant)}
               </span>
             )}
             <span>
-              Prix total : <strong>{euros(prixTotal!)}</strong>
+              Le client paie : <strong>{euros(prixTotal!)}</strong>
             </span>
             <span className="text-[var(--muted)]">
               {modeAcompte === "aucun"
@@ -546,6 +555,12 @@ export default function NouveauRdvForm({
       </button>
     </form>
   );
+}
+
+/** « 109 € → 98 € » quand une promotion court, « 109 € » sinon. */
+function etiquettePrix(tarif?: Pack["tarifs"][number]) {
+  if (!tarif) return "pas de tarif";
+  return tarif.prixPromo != null ? `${euros(tarif.prix)} → ${euros(tarif.prixPromo)}` : euros(tarif.prix);
 }
 
 function Champ({

@@ -1,6 +1,8 @@
 import { router } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import type { TextInput } from "react-native";
+import { ouvrir } from "@/lib/actions";
+import { BASE } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { c } from "@/lib/theme";
 import { Bouton, Champ, T } from "@/ui/base";
@@ -33,6 +35,7 @@ export default function Connexion() {
       {erreur && <T couleur={c.rouge} accessibilityLiveRegion="polite">{erreur}</T>}
       <Bouton onPress={() => void valider()} enCours={enCours} inactif={!email.trim() || !motDePasse}>Se connecter</Bouton>
       <Lien onPress={() => router.push("/mot-de-passe")}>Mot de passe oublié ?</Lien>
+      <Lien onPress={() => ouvrir(`${BASE}/licence`, "Aucun navigateur disponible.")}>Devenir licencié X Detailing</Lien>
     </Porte>
   );
 }

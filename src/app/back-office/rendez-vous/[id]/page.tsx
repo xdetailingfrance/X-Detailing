@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { dureeLisible, formatParis, heureParis, jourParis } from "@/lib/heure";
+import { dureeLisible, formatParis, heureParis, jourParis, libelleDateHeure } from "@/lib/heure";
 import { rendezVousAvecRelations } from "@/lib/queries";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
@@ -100,7 +100,11 @@ export default async function RendezVousPage({
                   ? "payé en ligne (Stripe)"
                   : rendezVous.acompteStatut === "EN_ATTENTE_PAIEMENT"
                     ? "paiement en ligne en cours"
-                    : "non payé en ligne"
+                    : rendezVous.acompteStatut === "AUTORISE"
+                      ? `bloqué sur la carte, débité à l'acceptation${rendezVous.reponseAvant ? ` (réponse avant le ${libelleDateHeure(rendezVous.reponseAvant)})` : ""}`
+                      : rendezVous.acompteStatut === "LIBERE"
+                        ? "débloqué, jamais débité"
+                        : "non payé en ligne"
                }`}
              />
              <Info
@@ -174,6 +178,7 @@ export default async function RendezVousPage({
         <GestionPanel
           rendezVousId={rendezVous.id}
           packId={rendezVous.packId}
+          secteur={rendezVous.secteur?.reseau ? rendezVous.secteurId : null}
           jourActuel={jourParis(rendezVous.dateHeure)}
           heureActuelle={heureParis(rendezVous.dateHeure)}
           statut={rendezVous.statut}

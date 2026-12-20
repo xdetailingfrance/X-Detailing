@@ -208,7 +208,7 @@ export function Liste({ children }: { children: ReactNode[] }) {
   );
 }
 
-type Ton = "accent" | "vert" | "jaune" | "rouge" | "gris" | "orange";
+export type Ton = "accent" | "vert" | "jaune" | "rouge" | "gris" | "orange";
 export const TONS: Record<Ton, { fond: string; texte: string }> = {
   accent: { fond: c.accentPale, texte: c.accent },
   vert: { fond: c.vertPale, texte: c.vert },
@@ -277,12 +277,13 @@ export function Chiffre({ icone: Ic, ton, titre, valeur, detail, tonDetail, onPr
 
 /** Noir pour l'action de l'écran, une seule ; gris pour les autres. */
 export function Bouton({ children, onPress, icone: Ic, genre = "plein", enCours = false, inactif = false, style }: {
-  children: string; onPress: () => void; icone?: Icone; genre?: "plein" | "pale" | "blanc" | "danger"; enCours?: boolean; inactif?: boolean; style?: StyleProp<ViewStyle>;
+  children: string; onPress: () => void; icone?: Icone; genre?: "plein" | "pale" | "accent" | "blanc" | "danger"; enCours?: boolean; inactif?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const g = inactif
     ? { fond: c.surface, texte: c.inactif, presse: c.surface }
     : {
-        plein: { fond: c.encre, texte: "#fff", presse: c.traitNuit },
+        plein: { fond: c.accent, texte: "#fff", presse: c.accentPresse },
+        accent: { fond: c.accentPale, texte: c.accent, presse: c.accentPalePresse },
         pale: { fond: c.surface, texte: c.encre, presse: c.surfaceForte },
         blanc: { fond: "#fff", texte: c.encre, presse: c.surfaceForte },
         danger: { fond: c.rougePale, texte: c.rouge, presse: "#FFE1DE" },
@@ -290,7 +291,7 @@ export function Bouton({ children, onPress, icone: Ic, genre = "plein", enCours 
   const bloque = inactif || enCours;
   return (
     <Touche
-      vibre={genre !== "pale"}
+      vibre={genre !== "pale" && genre !== "accent"}
       onPress={onPress}
       disabled={bloque}
       accessibilityState={{ disabled: bloque, busy: enCours }}

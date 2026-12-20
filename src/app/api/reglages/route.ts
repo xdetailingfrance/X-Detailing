@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { journaliser } from "@/lib/audit";
+import { DELAI_REGLABLE } from "@/lib/delaiReponse";
 
 /**
  * Réglages de commission.
@@ -19,7 +20,7 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json().catch(() => null);
-  const data: { commissionActive?: boolean; tauxCommissionDefaut?: number; tamponTrajetMinutes?: number } = {};
+  const data: { commissionActive?: boolean; tauxCommissionDefaut?: number; tamponTrajetMinutes?: number; delaiAcceptationMinutes?: number } = {};
 
   /*
    * Temps de route proposé par défaut aux nouveaux contrats professionnels.
@@ -34,6 +35,15 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Temps de route hors limites (0 à 240 minutes)." }, { status: 400 });
     }
     data.tamponTrajetMinutes = tampon;
+  }
+
+  // Vaut pour les demandes à venir : une demande partie garde son heure.
+  if (body?.delaiAcceptationMinutes != null) {
+    const delai = Number(body.delaiAcceptationMinutes);
+    if (!Number.isInteger(delai) || delai < DELAI_REGLABLE.min || delai > DELAI_REGLABLE.max) {
+      return NextResponse.json({ error: `Délai hors limites (${DELAI_REGLABLE.min} à ${DELAI_REGLABLE.max} minutes).` }, { status: 400 });
+    }
+    data.delaiAcceptationMinutes = delai;
   }
 
   if (typeof body?.commissionActive === "boolean") data.commissionActive = body.commissionActive;
@@ -61,6 +71,7 @@ export async function PATCH(request: Request) {
     entiteId: "1",
     details: {
       commissionActive: reglages.commissionActive,
+      delaiAcceptationMinutes: reglages.delaiAcceptationMinutes,
       tauxDefaut: reglages.tauxCommissionDefaut.toNumber(),
     },
   });

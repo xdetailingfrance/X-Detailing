@@ -279,3 +279,84 @@ Devis, promotions, sociétés et contrats pro se créent dans l'espace direction
 par les mêmes routes que le site. Une facture naît toujours d'une prestation
 clôturée, pour garder une numérotation sans trou : l'application l'ouvre et
 l'envoie, et mène sinon à la création du rendez-vous.
+
+### L'acompte est bloqué, puis débité à l'acceptation
+
+`src/lib/paiement.ts`, `src/lib/delaiReponse.ts`. Stripe bloque les 10 % sur la
+carte (`capture_method: manual`). `acompteStatut` passe alors à `AUTORISE` et la
+réservation reste `EN_ATTENTE`.
+
+- Un laveur accepte, ou la direction affecte quelqu'un : l'acompte est débité
+  (`PAYE`) et le rendez-vous confirmé. Même un laveur seul doit accepter : plus
+  d'attribution automatique quand le paiement en ligne est actif.
+- Personne avant `reponseAvant` : annulation, blocage levé (`LIBERE`), client et
+  direction prévenus. Délai réglable dans Paramètres, 2 h par défaut ; une
+  demande passée entre 20 h et 8 h attend au moins jusqu'à 10 h ; la réponse
+  tombe toujours avant le lavage. Un rappel part une heure avant.
+- Le client peut renoncer sans frais tant que personne n'a accepté.
+- Le minuteur : l'hébergement ne réveille le site que deux fois par jour. Une
+  page de paiement que personne ne reçoit est créée chez Stripe, et son
+  expiration appelle le webhook à l'heure dite. **L'événement
+  `checkout.session.expired` doit être coché** dans Stripe. `rattraperRetards`
+  (visites et cron du soir) sert de filet, et reprend un débit manqué.
+
+### Code promo, adresse d'abord, villes demandées
+
+- `src/lib/codePromo.ts` : XAPP15, −15 % sur la première réservation dans
+  l'application, jusqu'au 15 janvier 2027 inclus. Il s'applique sur le prix déjà
+  en promotion, options comprises, hors déplacement. Arrêt dans Promotions.
+- L'application demande l'adresse en premier. Hors zone, on laisse son e-mail et
+  sa commune (`InscriptionAttente`), lus dans Opérateurs ; rien n'est payé.
+- `/confidentialite` : à tenir à jour avec chaque donnée ou prestataire nouveau.
+
+### Prix libres et devis de société
+
+`src/lib/devisSociete.ts`. Le prix d'un rendez-vous ou d'un devis se saisit
+librement, options et déplacement compris ; sinon l'écran montre le prix remisé
+avant de créer. Un devis de société additionne des lignes (nombre de passages,
+prix HT de la ligne entière) sur une durée, sans acompte. Accepté, il se
+transforme en contrat dans Espaces Pro.
+
+### Le violet dans l'application
+
+`mobile/src/lib/theme.ts`. Violet : l'action principale de l'écran, la
+progression, les interrupteurs, les promotions. Un choix fait reste noir.
+
+## Réseau de licenciés (20 décembre 2026)
+
+Sans secteur du réseau, rien de ce qui suit n'agit : Bordeaux garde son
+fonctionnement, son équipe et ses factures.
+
+- **Secteurs** (`src/lib/reseau.ts`). Un secteur du réseau est un ensemble de
+  communes ; le code INSEE est la clé, une commune n'a donc qu'un secteur. Les
+  communes du terrain de X Detailing sont refusées (`terrainMaison`). Un secteur
+  n'ouvre que lorsque `obstacles()` est vide : licencié actif, prix au kilomètre
+  réglé, compte Stripe prêt. Avant, l'adresse mène à la liste d'attente.
+- **Demandes.** Elles ne vont qu'au licencié du secteur. Refus ou silence : la
+  direction est prévenue, l'équipe de Bordeaux n'est pas sollicitée.
+- **Argent** (`src/lib/connect.ts`). Encaissement direct : le client paie sur le
+  compte Stripe du licencié, et Stripe verse sa part à X Detailing
+  (`application_fee_amount`), seule somme qui entre chez elle. Frais Stripe,
+  remboursements et contestations sont au licencié. Tout appel à Stripe pour un
+  de ces paiements doit viser son compte (`surCompte`).
+  - Un remboursement ne rend pas la part tout seul : à décider au cas par cas.
+  - Le licencié est maître de son compte : un événement venu de là ne vaut que
+    pour un lavage dont l'argent va à ce compte (`webhook/licencies`).
+  - Fermé tant que `STRIPE_CONNECT` ne vaut pas 1 et que le second webhook
+    (`STRIPE_WEBHOOK_SECRET_CONNECT`) n'est pas déclaré.
+- **Part.** Taux par licencié, sur le prix TTC, figé à la clôture. L'interrupteur
+  général de commission ne la coupe pas.
+- **Factures.** Le client reçoit une facture au nom du licencié (suite
+  `L001-2026-…`). Chaque début de mois, X Detailing facture sa part (`RES-…`),
+  avec ce qui a déjà été retenu. Les sociétés sous contrat restent facturées par
+  X Detailing, où que soit le lavage ; la rémunération du licencié pour ces
+  lavages n'est pas calculée.
+- **Dossiers** (`src/lib/licencies.ts`). Candidature sur `/licence`, page non
+  référencée et accessible depuis la connexion de l'application. La direction
+  valide, confie un secteur et fixe la part. Assurance : rappel à 30 et 7 jours,
+  suspension automatique à l'expiration.
+- **Droit `reseau`** : OWNER seul.
+
+À faire valider hors du code : TVA et factures par le comptable ; contrat de
+licence, document d'information à remettre vingt jours avant signature et mandat
+de facturation par un avocat.

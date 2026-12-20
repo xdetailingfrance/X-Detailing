@@ -53,7 +53,7 @@ export const contexte = (rdv: RendezVous) =>
     },
   });
 
-export type MomentClient = "CONFIRME" | "RAPPEL" | "ATTRIBUE" | "DEPLACE" | "ANNULE" | "EN_ROUTE" | "PROCHE" | "ARRIVE" | "PRET" | "SOLDE" | "TERMINE";
+export type MomentClient = "DEMANDE" | "SANS_REPONSE" | "CONFIRME" | "RAPPEL" | "ATTRIBUE" | "DEPLACE" | "ANNULE" | "EN_ROUTE" | "PROCHE" | "ARRIVE" | "PRET" | "SOLDE" | "TERMINE";
 
 /** Le particulier, à chaque étape de son lavage. `montant` : le solde restant. */
 export const prevenirClientRdv = (rdv: RendezVous, moment: MomentClient, montant = 0) =>
@@ -77,6 +77,8 @@ export const prevenirClientRdv = (rdv: RendezVous, moment: MomentClient, montant
     const qui = c.operateur?.prenom ?? "Votre opérateur";
     const prestation = titrePrestation(c.pack.id, c.pack.nom).trim();
     const textes: Record<MomentClient, [string, string]> = {
+      DEMANDE: ["Votre demande est envoyée", `${prestation}, ${quand}. On vous prévient dès qu'un laveur accepte.`],
+      SANS_REPONSE: ["Personne n'était disponible", `Votre demande du ${quand} est annulée. Rien n'est débité.`],
       CONFIRME: ["C'est réservé", `${prestation}, ${quand}.`],
       RAPPEL: ["C'est demain", `${prestation}, ${quand}. Laissez l'accès libre autour de la voiture.`],
       ATTRIBUE: [`${qui} s'occupe de votre voiture`, `${prestation}, ${quand}.`],

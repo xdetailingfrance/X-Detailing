@@ -9,6 +9,7 @@
 // Le trajet n'est pas connu à ce stade (l'adresse est saisie après) : le
 // moteur d'affectation (src/lib/affectation.ts) reste la référence quand
 // le RDV est ensuite attribué.
+import { EQUIPE } from "@/lib/reseau";
 import { db, type Tx } from "@/lib/db";
 import { dateParis, decalerJour, jourSemaineParis } from "@/lib/heure";
 
@@ -84,6 +85,8 @@ export type OptionsCreneaux = {
   delaiMinimumMinutes?: number;
   /** Horizon de réservation, en jours. */
   horizonJours?: number;
+  /** Secteur du réseau : seul son licencié compte. Sinon, l'équipe X Detailing. */
+  secteurReseauId?: string | null;
 };
 
 export async function creneauxDisponibles(
@@ -117,9 +120,11 @@ export async function creneauxDisponibles(
   // Requêtes successives : elles peuvent s'exécuter dans une transaction.
   const rdvDuJour = await tx.rendezVous.findMany({
     where: { statut: { not: "ANNULE" }, dateHeure: { gte: debutJour, lt: dateParis(decalerJour(jour, 1)) } },
-    select: { dateHeure: true, dureeMinutes: true, operateurId: true },
+    select: { dateHeure: true, dureeMinutes: true, operateurId: true, secteurId: true, secteur: { select: { reseau: true } } },
   });
-  const operateurs = await tx.operateur.findMany({ where: { statut: "ACTIF" }, select: { id: true, heureDebut: true, heureFin: true } });
+  const ailleurs = options.secteurReseauId ?? null;
+  const operateurs = await tx.operateur.findMany({
+    where: { statut: "ACTIF", ...(ailleurs ? { licencie: { secteurs: { some: { id: ailleurs } } } } : EQUIPE) }, select: { id: true, heureDebut: true, heureFin: true } });
   if (operateurs.length === 0) return [];
 
     const creneaux: string[] = [];
@@ -135,7 +140,7 @@ export async function creneauxDisponibles(
           t + dureeMinutes <= minutes(o.heureFin) &&
           !rdvDuJour.some((r) => r.operateurId === o.id && chevauche(debut, fin, r, marge))
       ).length;
-      const enAttente = rdvDuJour.filter((r) => !r.operateurId && chevauche(debut, fin, r, marge)).length;
+      const enAttente = rdvDuJour.filter((r) => !r.operateurId && (r.secteur?.reseau ? r.secteurId : null) === ailleurs && chevauche(debut, fin, r, marge)).length;
       if (libres - enAttente > 0) creneaux.push(heure);
     }
     return creneaux;

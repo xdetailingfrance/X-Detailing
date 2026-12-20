@@ -122,7 +122,7 @@ export default function PlanningDirection() {
             vibre
             onPress={() => router.push(`/direction/nouveau?jour=${du}`)}
             accessibilityLabel="Nouveau rendez-vous"
-            style={{ position: "absolute", right: 20, bottom: 20, width: 60, height: 60, borderRadius: 30, backgroundColor: c.encre, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
+            style={{ position: "absolute", right: 20, bottom: 20, width: 60, height: 60, borderRadius: 30, backgroundColor: c.accent, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
           >
             <Plus color="#fff" size={28} />
           </Touche>

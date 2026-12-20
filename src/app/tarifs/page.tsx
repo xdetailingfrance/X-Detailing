@@ -46,7 +46,7 @@ const REGLES = [
   {
     trace: "M3 10h18M7 15h4M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
     titre: `Acompte de ${ACOMPTE} en ligne`,
-    texte: "Il bloque votre créneau à la réservation.",
+    texte: "Bloqué sur votre carte, débité seulement quand un laveur accepte.",
   },
   {
     trace: "M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",

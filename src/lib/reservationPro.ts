@@ -10,6 +10,7 @@
  * figé en trois montants (HT, TVA, TTC) sur la ligne du rendez-vous. Il n'y
  * a pas d'acompte — un professionnel règle par virement à échéance.
  */
+import { secteurReseauDeLAdresse } from "@/lib/reseau";
 import type { CategorieVehicule, RendezVous } from "@/lib/types";
 import { photosInitiales } from "@/lib/types";
 import { db, genToken, premierEvenement, versRdv, type Tx } from "@/lib/db";
@@ -136,7 +137,9 @@ export async function creerReservationPro(
       // lui qui sérialise les deux parcours.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`reservation:${donnees.jour}`}))`;
 
+      const secteurReseauId = await secteurReseauDeLAdresse(donnees.siteId, tx);
       const libres = await creneauxDisponibles(donnees.jour, prix.valeur.dureeMinutes, tx, {
+        secteurReseauId,
         pro: true,
         tamponMinutes: contrat.tamponTrajetMinutes,
         delaiMinimumMinutes: contrat.delaiMinHeures * 60,
@@ -182,6 +185,7 @@ export async function creerReservationPro(
           clientId: entreprise.clientId,
           vehiculeId: vehicule.id,
           adresseId: site.id,
+          secteurId: secteurReseauId,
           packId: donnees.packId,
           categorieVehicule: donnees.categorie,
           dateHeure: creneau,
@@ -242,6 +246,7 @@ export async function creerReservationsPro(
   const refus: { plaque: string; erreur: string }[] = [];
   let jour = base.jour;
   let heure: string | null = base.heure;
+  const secteurReseauId = await secteurReseauDeLAdresse(base.siteId);
 
   for (const vehicule of vehicules) {
     const prix = calculerPrixPro(contrat, base.packId, base.categorie);
@@ -256,6 +261,7 @@ export async function creerReservationsPro(
     let trouve: { jour: string; heure: string } | null = null;
     for (let essai = 0; essai < joursMaximum && !trouve; essai += 1) {
       const libres = await creneauxDisponibles(jour, prix.valeur.dureeMinutes, db, {
+        secteurReseauId,
         pro: true,
         tamponMinutes: contrat.tamponTrajetMinutes,
         delaiMinimumMinutes: contrat.delaiMinHeures * 60,
@@ -287,7 +293,7 @@ export async function creerReservationsPro(
       jour = trouve.jour;
       // Le véhicule suivant va sur un créneau strictement postérieur.
       heure = trouve.heure;
-      const suivants = await creneauxDisponibles(jour, prix.valeur.dureeMinutes, db, { pro: true });
+      const suivants = await creneauxDisponibles(jour, prix.valeur.dureeMinutes, db, { pro: true, secteurReseauId });
       const apres = suivants.filter((h) => h > trouve!.heure);
       if (apres.length === 0) {
         jour = jourParis(new Date(dateParis(jour).getTime() + 86400000));

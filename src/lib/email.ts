@@ -7,6 +7,7 @@ import { factureDemo } from "@/lib/factureDemo";
 import { creneauxDisponibles } from "@/lib/disponibilites";
 import { heureParis, jourParis } from "@/lib/heure";
 import type { Devis, RendezVous } from "@/lib/types";
+import { libelleDuree, libellePassages, TAUX_TVA_DEVIS, totauxDevis, type LigneDevis } from "@/lib/devisSociete";
 
 /**
  * E-mails transactionnels via Brevo.
@@ -215,7 +216,9 @@ export async function emailNouvelleReservation(rdv: RendezVous) {
   const acompte =
     rdv.acompteStatut === "PAYE"
       ? `${euros(rdv.acompte)} — <strong style="color:#1a7f4b">payé</strong>`
-      : `${euros(rdv.acompte)} — <strong style="color:#b4541a">${rdv.acompteStatut === "EN_ATTENTE_PAIEMENT" ? "en attente de paiement" : "non réglé"}</strong>`;
+      : rdv.acompteStatut === "AUTORISE"
+        ? `${euros(rdv.acompte)} — <strong style="color:#b4541a">bloqué, débité à l'acceptation</strong>`
+        : `${euros(rdv.acompte)} — <strong style="color:#b4541a">${rdv.acompteStatut === "EN_ATTENTE_PAIEMENT" ? "en attente de paiement" : "non réglé"}</strong>`;
 
   const ligne = (etiquette: string, valeur: string) =>
     `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78;white-space:nowrap">${etiquette}</td><td>${valeur}</td></tr>`;
@@ -233,6 +236,7 @@ export async function emailNouvelleReservation(rdv: RendezVous) {
       ${ligneDeplacement(rdv)}
       ${ligne("Acompte", acompte)}
       ${ligne("Opérateur", operateur ? operateur.prenom : "<em>non attribué</em>")}
+      ${rdv.acompteStatut === "AUTORISE" && rdv.reponseAvant ? ligne("À accepter avant", `<strong>${quand(rdv.reponseAvant)}</strong>`) : ""}
     </table>`;
 
   return envoyerEmail({
@@ -263,8 +267,8 @@ function ficheDevis(devis: Devis, creneau: string) {
       ${ligne("Téléphone", `<a href="tel:${devis.telephoneClient}" style="color:#6425e0">${devis.telephoneClient}</a>`)}
       ${devis.emailClient ? ligne("E-mail", `<a href="mailto:${devis.emailClient}" style="color:#6425e0">${devis.emailClient}</a>`) : ""}
       ${ligne("Lieu", `${devis.adresse}, ${devis.ville}`)}
-      ${ligne("Véhicule", `${devis.vehiculeDescription || "—"} (${devis.categorieVehicule})`)}
-      ${ligne("Total", euros(devis.prixTotal))}
+      ${devis.lignes ? ligne("Durée", libelleDuree(devis.dureeMois)) : ligne("Véhicule", `${devis.vehiculeDescription || "—"} (${devis.categorieVehicule})`)}
+      ${ligne(devis.lignes ? "Total TTC" : "Total", euros(devis.prixTotal))}
       ${ligne("Acompte", devis.avecAcompte ? euros(devis.acompte) : "<em>sans acompte</em>")}
       ${ligne("Créneau proposé", creneau)}
     </table>`;
@@ -280,7 +284,9 @@ export async function emailDevisAccepte(devis: Devis) {
   if (!ENTREPRISE.email) return { envoye: false, erreur: "aucune adresse de contact configurée" };
 
   const creneau = devis.dateHeureSouhaitee ? quand(devis.dateHeureSouhaitee) : "<em>aucun</em>";
-  const suite = devis.avecAcompte
+  const suite = devis.lignes
+    ? "Reste à créer le contrat de la société dans les Espaces Pro."
+    : devis.avecAcompte
     ? "Reste l'acompte à régler : le client en a le lien sur sa page de devis."
     : "Ce devis est sans acompte : le rendez-vous peut être créé dès maintenant.";
 
@@ -314,7 +320,7 @@ export async function emailAcompteDevisPaye(devis: Devis) {
   let alerte = "";
   if (devis.dateHeureSouhaitee) {
     creneau = quand(devis.dateHeureSouhaitee);
-    const pack = await db.pack.findUnique({ where: { id: devis.packId } });
+    const pack = devis.packId ? await db.pack.findUnique({ where: { id: devis.packId } }) : null;
     if (pack) {
       const libres = await creneauxDisponibles(jourParis(devis.dateHeureSouhaitee), pack.dureeMinMinutes);
       if (!libres.includes(heureParis(devis.dateHeureSouhaitee))) {
@@ -337,6 +343,48 @@ export async function emailAcompteDevisPaye(devis: Devis) {
     action: "EMAIL_ACOMPTE_DEVIS_PAYE",
     entite: "Devis",
     entiteId: devis.id,
+  });
+}
+
+/** La demande est partie, l'acompte n'est que bloqué. */
+export async function emailDemandeRecue(rdv: RendezVous) {
+  const { client, pack } = await contexte(rdv);
+  if (!client?.email) return { envoye: false, erreur: "client sans adresse e-mail" };
+  const corps = `
+    <p>Bonjour ${client.prenom},</p>
+    <p>Votre demande est envoyée à nos laveurs : <strong>${pack ? titrePrestation(pack.id, pack.nom).trim() : "votre lavage"}</strong>, ${quand(rdv.dateHeure)}.</p>
+    <p>L'acompte de ${euros(rdv.acompte)} est <strong>bloqué sur votre carte, pas débité</strong>. Il ne le sera que si un laveur accepte.</p>
+    ${rdv.reponseAvant ? `<p>Vous aurez une réponse au plus tard ${quand(rdv.reponseAvant)}. Sans réponse, le blocage est levé et vous ne payez rien.</p>` : ""}`;
+  return envoyerEmail({
+    destinataire: client.email,
+    nom: `${client.prenom} ${client.nom}`,
+    sujet: "Votre demande est envoyée — X Detailing",
+    html: gabarit("Demande envoyée", corps),
+    action: "EMAIL_DEMANDE_RECUE",
+    entite: "RendezVous",
+    entiteId: rdv.id,
+    rendezVous: rdv,
+  });
+}
+
+/** Personne n'a accepté à temps. */
+export async function emailDemandeSansReponse(rdv: RendezVous) {
+  const { client } = await contexte(rdv);
+  if (!client?.email) return { envoye: false, erreur: "client sans adresse e-mail" };
+  const corps = `
+    <p>Bonjour ${client.prenom},</p>
+    <p>Aucun laveur n'était disponible ${quand(rdv.dateHeure)}. Votre demande est annulée, et nous en sommes désolés.</p>
+    <p><strong>Rien n'est débité.</strong> Le blocage de ${euros(rdv.acompte)} est levé ; selon votre banque, il disparaît de votre compte sous quelques jours.</p>
+    <p>Vous pouvez choisir un autre créneau quand vous voulez.</p>`;
+  return envoyerEmail({
+    destinataire: client.email,
+    nom: `${client.prenom} ${client.nom}`,
+    sujet: "Aucun laveur disponible, rien n'est débité — X Detailing",
+    html: gabarit("Votre demande est annulée", corps, { libelle: "Choisir un autre créneau", href: origineSite() }),
+    action: "EMAIL_DEMANDE_SANS_REPONSE",
+    entite: "RendezVous",
+    entiteId: rdv.id,
+    rendezVous: rdv,
   });
 }
 
@@ -374,20 +422,33 @@ export async function emailConfirmationReservation(rdv: RendezVous) {
   });
 }
 
+/** Les lignes libres d'un devis de société, puis son total hors taxes. */
+function lignesDevisSociete(lignes: LigneDevis[], dureeMois: number | null) {
+  const rangee = (nom: string, valeur: string) =>
+    `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">${nom}</td><td>${valeur}</td></tr>`;
+  const texte = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const { ht, tva } = totauxDevis(lignes, dureeMois);
+  return [
+    ...lignes.map((l) => rangee(texte(l.libelle), `${libellePassages(l)} · ${euros(l.prixHt)} HT${l.rythme === "MOIS" ? " par mois" : ""}`)),
+    rangee("Total HT", euros(ht)),
+    rangee(`TVA ${Math.round(TAUX_TVA_DEVIS * 100)} %`, euros(tva)),
+  ].join("");
+}
+
 /** Devis envoyé au prospect, avec son lien d'acceptation. */
 export async function emailDevis(devis: Devis) {
   if (!devis.emailClient) return { envoye: false, erreur: "devis sans adresse e-mail" };
 
   const corps = `
     <p>Bonjour ${devis.nomClient},</p>
-    <p>Voici votre devis pour le nettoyage de votre véhicule.</p>
+    <p>Voici votre devis pour ${devis.lignes ? `l'entretien de vos véhicules${devis.dureeMois ? `, sur ${libelleDuree(devis.dureeMois)}` : ""}` : "le nettoyage de votre véhicule"}.</p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px">
       ${
         devis.numeroDevis
           ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Devis n°</td><td><strong>${devis.numeroDevis}</strong></td></tr>`
           : ""
       }
-      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Véhicule</td><td>${devis.vehiculeDescription}</td></tr>
+      ${devis.lignes ? lignesDevisSociete(devis.lignes, devis.dureeMois) : `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Véhicule</td><td>${devis.vehiculeDescription || "—"}</td></tr>`}
       <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Lieu</td><td>${devis.adresse}, ${devis.ville}</td></tr>
       ${
         // Le créneau proposé n'est pas réservé : le dire, sinon le client
@@ -408,14 +469,14 @@ export async function emailDevis(devis: Devis) {
           ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Déplacement</td><td>${euros(Number(devis.fraisDeplacement))}</td></tr>`
           : ""
       }
-      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Total</td><td><strong>${euros(devis.prixTotal)}</strong></td></tr>
+      <tr><td style="padding:4px 16px 4px 0;color:#6b6b78">${devis.lignes ? "Total TTC" : "Total"}</td><td><strong>${euros(devis.prixTotal)}</strong></td></tr>
       ${
         devis.avecAcompte
           ? `<tr><td style="padding:4px 16px 4px 0;color:#6b6b78">Acompte à la réservation</td><td>${euros(devis.acompte)}</td></tr>`
           : ""
       }
     </table>
-    <p style="margin-top:20px">Le détail des prestations et des options se trouve sur la page du devis.</p>`;
+    <p style="margin-top:20px">Le détail se trouve sur la page du devis.</p>`;
 
   return envoyerEmail({
     destinataire: devis.emailClient,
@@ -1154,5 +1215,56 @@ export async function emailCompteExistant(destinataire: string) {
     action: "EMAIL_COMPTE_EXISTANT",
     entite: "CodeCompte",
     entiteId: "INSCRIPTION",
+  });
+}
+
+/* ── Réseau de licenciés ─────────────────────────────────────────────── */
+
+const echapper = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+type ContactLicencie = { id: string; prenom: string; nom: string; email: string; villeSouhaitee?: string | null };
+
+/** À la direction : un dossier à lire. */
+export async function emailCandidatureLicencie(l: ContactLicencie) {
+  const destinataire = ENTREPRISE.email;
+  if (!destinataire) return { envoye: false, erreur: "aucune adresse de contact configurée" };
+  return envoyerEmail({
+    destinataire,
+    sujet: "Une candidature de licencié est arrivée",
+    html: gabarit("Un nouveau dossier à lire", `<p>${echapper(`${l.prenom} ${l.nom}`)} souhaite rejoindre le réseau${l.villeSouhaitee ? `, à ${echapper(l.villeSouhaitee)}` : ""}.</p><p>Rien ne s'ouvre sans votre validation.</p>`, { libelle: "Ouvrir le dossier", href: `${origineSite()}/back-office/reseau/licencies/${l.id}` }),
+    action: "EMAIL_CANDIDATURE_LICENCIE",
+    entite: "Licencie",
+    entiteId: l.id,
+  });
+}
+
+/** Au licencié accepté : il choisit son mot de passe. */
+export async function emailAccesLicencie(l: ContactLicencie, jeton: string) {
+  return envoyerEmail({
+    destinataire: l.email,
+    nom: `${l.prenom} ${l.nom}`,
+    sujet: "Bienvenue dans le réseau X Detailing",
+    html: gabarit(
+      "Votre dossier est accepté",
+      `<p>Bonjour ${echapper(l.prenom)},</p><p>Choisissez votre mot de passe, puis connectez-vous dans l'application X Detailing, côté professionnel. Dans votre profil, terminez la connexion à Stripe : c'est ce qui vous permet d'être payé, et d'ouvrir votre secteur.</p><p style="margin-top:16px;font-size:14px;color:#6b6b78">Ce lien est personnel. Il sert une fois et expire dans sept jours.</p>`,
+      { libelle: "Choisir mon mot de passe", href: `${origineSite()}/licence/acces/${jeton}` }
+    ),
+    action: "EMAIL_ACCES_LICENCIE",
+    entite: "Licencie",
+    entiteId: l.id,
+  });
+}
+
+export async function emailFactureReseau(p: { destinataire: string; factureId: string; numero: string; mois: string; totalTtc: number; reste: number }) {
+  return envoyerEmail({
+    destinataire: p.destinataire,
+    sujet: `Facture ${p.numero}, ${p.mois}`,
+    html: gabarit(
+      `Votre relevé de ${p.mois}`,
+      `<p>Bonjour,</p><p>La part X Detailing sur vos lavages du mois s'élève à <strong>${euros(p.totalTtc)}</strong> TTC. ${p.reste > 0 ? `Il reste ${euros(p.reste)} à régler, le reste a déjà été retenu sur les paiements en ligne.` : p.reste < 0 ? `X Detailing vous reverse ${euros(-p.reste)}.` : "Tout a déjà été retenu sur les paiements en ligne : vous n'avez rien à régler."}</p><p>Le détail et le PDF sont dans l'application, rubrique « Ma licence ».</p>`,
+      { libelle: "Voir mon espace", href: `${origineSite()}/operateur/licence` }
+    ),
+    action: "EMAIL_FACTURE_RESEAU",
+    entite: "FactureReseau",
+    entiteId: p.factureId,
   });
 }

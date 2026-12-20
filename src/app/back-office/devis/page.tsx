@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { listerDevisAvecRelations } from "@/lib/queries";
 import type { StatutDevis } from "@/lib/types";
+import { libelleDuree } from "@/lib/devisSociete";
+import { euros } from "@/lib/pro";
 
 export const dynamic = "force-dynamic";
 
@@ -54,9 +56,9 @@ export default async function DevisPipelinePage() {
                     href={`/back-office/devis/${d.id}`}
                     className="px-3 py-2 text-xs hover:bg-[var(--surface-2)] flex flex-col gap-0.5"
                   >
-                    <span className="font-medium">{d.nomClient}</span>
+                    <span className="font-medium">{d.raisonSociale ?? d.nomClient}</span>
                     <span className="text-[var(--muted)]">
-                      {d.pack.nom} · {d.prixTotal} €
+                      {d.pack?.nom.trim() ?? `Passages · ${libelleDuree(d.dureeMois)}`} · {euros(d.prixTotal)}
                     </span>
                   </Link>
                 ))}

@@ -9,9 +9,9 @@ import { CATEGORIES_VEHICULE, ajouterALaFiche, chiffresTelephone, trouverOuCreer
 import { ficheDuCompte, type CompteClient } from "@/lib/espaceClient";
 import { creerRendezVous } from "@/lib/rendezVous";
 import { creneauxDisponibles, dateLocale } from "@/lib/disponibilites";
-import { DISTANCE_MAX_TARIFEE } from "@/lib/deplacement";
 import { deplacementPourAdresse } from "@/lib/bareme";
-import { geocoderDansLaZone } from "@/lib/zone";
+import { distanceHorsDePortee, geocoderDansLaZone } from "@/lib/zone";
+import { verifierCode } from "@/lib/codePromo";
 import { emailConfirmationReservation, emailNouvelleReservation } from "@/lib/email";
 import { MODELES_SMS, smsAuClient } from "@/lib/sms";
 import { titrePrestation } from "@/lib/prestationsPubliques";
@@ -23,6 +23,7 @@ import { publierReservation } from "@/lib/alertes";
 import { attribuerAutomatiquement } from "@/lib/attribution";
 
 const MAX_DEMANDES_EN_ATTENTE = 3;
+const HORS_ZONE = "Nous n'intervenons pas encore à cette adresse.";
 
 function texte(valeur: unknown, max = 120) {
   return typeof valeur === "string" ? valeur.trim().slice(0, max) : "";
@@ -110,23 +111,20 @@ export async function reserverEnLigne(
   let fraisDeplacement = 0;
   let distanceKm: number | null = null;
   let noteDeplacement: string | null = null;
+  let secteurReseauId: string | undefined;
   const point = await geocoderDansLaZone(adresse, ville, codePostal);
   if (point) {
     const deplacement = await deplacementPourAdresse(point.latitude, point.longitude);
-    if (deplacement.horsBareme) {
-      return reponse(
-        {
-          error: `Votre adresse est à plus de ${deplacement.distanceMaxKm ?? DISTANCE_MAX_TARIFEE} km de notre point de départ : le déplacement fait l'objet d'un tarif particulier. Appelez-nous, nous vous faisons un devis.`,
-        },
-        { status: 422 }
-      );
-    }
+    secteurReseauId = deplacement.secteurReseauId;
+    if (deplacement.horsBareme) return reponse({ error: HORS_ZONE }, { status: 422 });
     if (deplacement.distanceKm === null) {
       noteDeplacement = "Frais de déplacement non calculés : itinéraire indisponible à la réservation.";
     } else {
       distanceKm = deplacement.distanceKm;
       fraisDeplacement = deplacement.frais ?? 0;
     }
+  } else if ((await distanceHorsDePortee(adresse, ville, codePostal)) !== null) {
+    return reponse({ error: HORS_ZONE }, { status: 422 });
   } else {
     noteDeplacement = "Frais de déplacement non calculés : adresse non reconnue par la Base Adresse Nationale.";
   }
@@ -139,7 +137,7 @@ export async function reserverEnLigne(
     rdv = await db.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`reservation:${jour}`}))`;
-        if (!(await creneauxDisponibles(jour, pack.dureeMinMinutes, tx)).includes(heure)) {
+        if (!(await creneauxDisponibles(jour, pack.dureeMinMinutes, tx, { secteurReseauId })).includes(heure)) {
           throw new Refus("Ce créneau n'est plus disponible, choisissez-en un autre.", 409);
         }
         const saisie = {
@@ -157,7 +155,13 @@ export async function reserverEnLigne(
           ? await ajouterALaFiche(await ficheDuCompte(compte, tx), saisie, tx)
           : await trouverOuCreerClient(saisie, tx);
         const client = await tx.adresse.findUniqueOrThrow({ where: { id: adresseId }, select: { clientId: true }});
-        const secteur = await tx.secteur.findFirst({ where: { ville: { equals: ville, mode: "insensitive" } } });
+        const secteur = await tx.secteur.findFirst({ where: { reseau: false, ville: { equals: ville, mode: "insensitive" } } });
+        let code = null;
+        if (compte && texte(body.codePromo, 30)) {
+          const verdict = await verifierCode(texte(body.codePromo, 30), compte, tx);
+          if (!verdict.ok) throw new Refus(verdict.erreur, 400);
+          code = verdict;
+        }
         const resultat = await creerRendezVous(
             {
             clientId: client.clientId,
@@ -165,8 +169,9 @@ export async function reserverEnLigne(
             adresseId,
             packId: pack.id,
             dateHeure: dateLocale(jour, heure),
-            secteurId: secteur?.id ?? null,
+            secteurId: secteurReseauId ?? secteur?.id ?? null,
             optionIds,
+            remisePourcent: code?.pourcent,
             fraisDeplacement,
             distanceKm,
             source: "SITE_CLIENT",
@@ -180,7 +185,7 @@ export async function reserverEnLigne(
           throw new Refus(message, 400);
         }
         if (compte) {
-          await tx.rendezVous.update({ where: { id: resultat.valeur.id }, data: { reserveParId: compte.id } });
+          await tx.rendezVous.update({ where: { id: resultat.valeur.id }, data: { reserveParId: compte.id, codePromo: code?.code ?? null } });
           resultat.valeur.reserveParId = compte.id;
         }
         return resultat.valeur;
@@ -203,9 +208,10 @@ export async function reserverEnLigne(
   // Attribution immédiate à l'opérateur dont le secteur couvre l'adresse.
   // Hors de la transaction : elle envoie SMS et e-mails, qui n'ont rien à
   // faire sous un verrou de créneau.
-  await attribuerAutomatiquement(rdv).catch((e) =>
-    console.error("Attribution automatique impossible", e)
-  );
+  // Avec un acompte bloqué, c'est l'acceptation d'un laveur qui décide.
+  if (!paiementEnLigneActif()) {
+    await attribuerAutomatiquement(rdv).catch((e) => console.error("Attribution automatique impossible", e));
+  }
 
   const lignesOptions = await db.rendezVousOption.findMany({ where: { rendezVousId: rdv.id }, include: { option:true } });
   const options = lignesOptions.map((l) => (l.quantite > 1 ? `${l.option.nom} × ${l.quantite}` : l.option.nom));

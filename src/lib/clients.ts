@@ -180,7 +180,7 @@ export async function obstacleSuppressionClient(clientId: string, tx: Tx = db): 
     where: { clientId },
     select: { numeroFacture: true, acompteStatut: true, paiementConfirmeAt: true },
   });
-  const comptables = rdv.filter((r) => r.numeroFacture || r.acompteStatut === "PAYE" || r.paiementConfirmeAt);
+  const comptables = rdv.filter((r) => r.numeroFacture || r.acompteStatut === "PAYE" || r.acompteStatut === "AUTORISE" || r.paiementConfirmeAt);
   if (comptables.length === 0) return null;
   return comptables.length === 1
     ? "Ce client a un rendez-vous facturé ou payé : la pièce comptable se conserve, la fiche ne peut pas être effacée."

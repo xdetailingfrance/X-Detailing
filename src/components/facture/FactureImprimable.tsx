@@ -10,32 +10,26 @@
  */
 import type { Facture } from "@/lib/facturation";
 import { lignesFacture, reglement } from "@/lib/facturation";
-import { ENTREPRISE, adresseComplete, ventilerTva } from "@/lib/entreprise";
+import { emetteurDe, tvaDe } from "@/lib/emetteur";
 import { dureeLisible, formatParis } from "@/lib/heure";
 
 const euros = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 
 export default function FactureImprimable({ facture }: { facture: Facture }) {
+  const emetteur = emetteurDe(facture);
   const lignes = lignesFacture(facture);
   const regle = reglement(facture);
-  const tva = ventilerTva(facture.prixTotal);
+  const tva = tvaDe(emetteur, facture.prixTotal);
 
   return (
     <article className="rounded-lg border border-[var(--border)] bg-white p-8 text-black print:border-0 print:p-0">
       <header className="flex flex-wrap items-start justify-between gap-6">
         <div>
-          <p className="text-lg font-semibold">{ENTREPRISE.raisonSociale}</p>
+          <p className="text-lg font-semibold">{emetteur.raisonSociale}</p>
           <p className="mt-1 text-xs leading-relaxed text-neutral-600">
-            {ENTREPRISE.formeJuridique}
-            {ENTREPRISE.capital ? ` au capital de ${ENTREPRISE.capital}` : ""}
-            <br />
-            {adresseComplete()}
-            <br />
-            SIRET {ENTREPRISE.siret} · {ENTREPRISE.rcs} {ENTREPRISE.siren}
-            <br />
-            TVA {ENTREPRISE.tva} · NAF {ENTREPRISE.naf.code}
-            <br />
-            {ENTREPRISE.email} · {ENTREPRISE.telephone}
+            {emetteur.lignes.map((l) => (
+              <span key={l} className="block">{l}</span>
+            ))}
           </p>
         </div>
         <div className="text-right">
@@ -154,6 +148,7 @@ export default function FactureImprimable({ facture }: { facture: Facture }) {
           En cas de retard de paiement, pénalités au taux d&apos;intérêt légal majoré et indemnité forfaitaire de
           recouvrement de 40 € (articles L. 441-10 et D. 441-5 du code de commerce).
         </p>
+        {emetteur.mention && <p className="mt-1">{emetteur.mention}</p>}
       </footer>
     </article>
   );

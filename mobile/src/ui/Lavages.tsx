@@ -9,9 +9,11 @@ import { Pastille, T, Touche } from "@/ui/base";
 import { photoFormule } from "@/ui/photos-maison";
 import { STATUTS_CLIENT } from "@/ui/rdv";
 
-export const PastilleLavage = ({ lavage }: { lavage: Pick<Lavage, "statut" | "acompteAPayer"> }) =>
+export const PastilleLavage = ({ lavage }: { lavage: Pick<Lavage, "statut" | "acompteAPayer" | "reponseAvant"> }) =>
   lavage.acompteAPayer ? (
-    <Pastille ton="orange">Acompte à payer</Pastille>
+    <Pastille ton="orange">Acompte à bloquer</Pastille>
+  ) : lavage.reponseAvant ? (
+    <Pastille ton="jaune">On cherche votre laveur</Pastille>
   ) : (
     <Pastille ton={STATUTS_CLIENT[lavage.statut].ton}>{STATUTS_CLIENT[lavage.statut].libelle}</Pastille>
   );

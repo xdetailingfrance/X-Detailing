@@ -85,6 +85,10 @@ enum TypeRemise {
 enum StatutAcompte {
   EN_ATTENTE_PAIEMENT
   PAYE
+  /// Bloqué sur la carte, pas encore débité : la demande attend une réponse.
+  AUTORISE
+  /// Blocage levé sans débit.
+  LIBERE
 }
 
 enum StatutDevis {
@@ -165,9 +169,103 @@ model Secteur {
   /// pas depuis Pompignac — facturer un client toulousain au kilométrage
   /// girondin n'aurait aucun sens. Absent : barème par défaut.
   tranches   Json?
+  /// Vrai : secteur du réseau, confié à un licencié au plus. Faux : secteur
+  /// que X Detailing sert avec sa propre équipe.
+  reseau     Boolean      @default(false)
+  /// Nul sur un secteur du réseau : il est ouvert, à confier.
+  licencieId String?
+  licencie   Licencie?    @relation(fields: [licencieId], references: [id], onDelete: SetNull)
+  /// Déplacement d'un secteur du réseau : kilomètres offerts, puis prix au km.
+  kmOfferts  Float        @default(10)
+  prixKm     Decimal?     @db.Decimal(6, 2)
+  communes   SecteurCommune[]
   createdAt DateTime      @default(now())
   operateurs Operateur[]
   rendezVous RendezVous[]
+}
+
+/// Une commune appartient à un seul secteur : c'est sa clé qui l'impose.
+model SecteurCommune {
+  codeInsee    String   @id
+  nom          String
+  codesPostaux String[]
+  latitude     Float
+  longitude    Float
+  secteurId    String
+  secteur      Secteur  @relation(fields: [secteurId], references: [id], onDelete: Cascade)
+
+  @@index([secteurId])
+}
+
+enum StatutLicencie {
+  EN_ATTENTE
+  ACTIF
+  SUSPENDU
+  REFUSE
+}
+
+enum StatutJuridique {
+  AUTO_ENTREPRENEUR
+  SOCIETE
+}
+
+/// L'entreprise indépendante qui sert un secteur du réseau.
+model Licencie {
+  id                String          @id @default(cuid())
+  /// Préfixe de sa propre suite de factures.
+  numero            Int             @unique @default(autoincrement())
+  prenom            String
+  nom               String
+  email             String
+  telephone         String
+  dateNaissance     DateTime        @db.Date
+  raisonSociale     String
+  statutJuridique   StatutJuridique
+  siret             String          @unique
+  assujettiTva      Boolean
+  numeroTva         String?
+  adresse           String
+  codePostal        String
+  ville             String
+  latitude          Float?
+  longitude         Float?
+  assuranceChemin   String?
+  assuranceExpireLe DateTime?       @db.Date
+  villeSouhaitee    String?
+  message           String?
+  statut            StatutLicencie  @default(EN_ATTENTE)
+  valideLe          DateTime?
+  stripeCompteId    String?         @unique
+  /// Stripe confirme que ce compte encaisse et reçoit ses virements.
+  stripePret        Boolean         @default(false)
+  accesJetonHash    String?         @unique
+  accesExpireLe     DateTime?
+  operateurId       String?         @unique
+  operateur         Operateur?      @relation(fields: [operateurId], references: [id], onDelete: SetNull)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  secteurs          Secteur[]
+  rendezVous        RendezVous[]
+  factures          FactureReseau[]
+}
+
+/// Facture mensuelle de X Detailing à un licencié : sa part sur ses lavages.
+model FactureReseau {
+  id           String       @id @default(cuid())
+  numero       String       @unique
+  licencieId   String
+  licencie     Licencie     @relation(fields: [licencieId], references: [id], onDelete: Restrict)
+  /// AAAA-MM.
+  mois         String
+  destinataire Json
+  lignes       Json
+  totalTtc     Decimal      @db.Decimal(10, 2)
+  /// Ce que Stripe a déjà retenu, ou que X Detailing a encaissé.
+  dejaPreleve  Decimal      @db.Decimal(10, 2)
+  createdAt    DateTime     @default(now())
+  rendezVous   RendezVous[]
+
+  @@unique([licencieId, mois])
 }
 
 model Client {
@@ -256,6 +354,7 @@ model Operateur {
     rendezVous            RendezVous[]
     candidatures          AffectationCandidat[]
     utilisateur           Utilisateur?
+    licencie              Licencie?
 
     @@index([secteurId])
 }
@@ -397,6 +496,16 @@ model RendezVous {
     /// Distance routière depuis Pompignac au moment de la réservation. Figée :
     /// le barème peut changer, pas un prix déjà accepté.
     distanceKm               Float?
+    /// Réseau. Le licencié qui réalise le lavage, son compte Stripe si
+    /// l'acompte lui revient, et la part X Detailing déjà retenue.
+    licencieId               String?
+    licencie                 Licencie?             @relation(fields: [licencieId], references: [id], onDelete: Restrict)
+    stripeDestination        String?
+    partPrelevee             Decimal               @default(0) @db.Decimal(10, 2)
+    /// Identité figée de l'émetteur de la facture. Nul : X Detailing.
+    emetteur                 Json?
+    factureReseauId          String?
+    factureReseau            FactureReseau?        @relation(fields: [factureReseauId], references: [id], onDelete: SetNull)
     statut                   StatutRendezVous      @default(EN_ATTENTE)
     source                   SourceRendezVous      @default(TELEPHONE)
     notes                    String?
@@ -447,6 +556,11 @@ model RendezVous {
     // Acompte payé en ligne (Stripe) : « PAYE » seulement après validation
     // réelle par Stripe.
     acompteStatut            StatutAcompte?
+    /// Passé cette heure sans acceptation, la demande s'annule et l'acompte
+    /// bloqué est rendu.
+    reponseAvant             DateTime?
+    /// Code saisi à la réservation ; sa remise est dans remisePourcent.
+    codePromo                String?
     stripeSessionId          String?               @unique
 
     // --- Espace Pro ---
@@ -487,6 +601,8 @@ model RendezVous {
     sms                       Sms[]
     devis                     Devis[]
 
+    @@index([licencieId])
+    @@index([acompteStatut, reponseAvant])
     @@index([entrepriseId])
     @@index([operateurId])
     @@index([dateHeure])
@@ -516,6 +632,7 @@ model AlerteLavage {
   /// Heure à laquelle les autres sont prévenus si le premier n'a rien dit.
   elargirAt     DateTime
   elargieAt     DateTime?
+  relanceeAt    DateTime?
   /// Opérateurs qui ont répondu « je ne peux pas ».
   refus         String[]   @default([])
   createdAt     DateTime   @default(now())
@@ -557,10 +674,18 @@ model Devis {
   /// issu du devis part avec une position à 700 km.
   codePostal           String?
   vehiculeDescription String
-  categorieVehicule    CategorieVehicule
-  packId               String
-  pack                 Pack              @relation(fields: [packId], references: [id])
+  /// Absents d'un devis de société : il se chiffre par ses `lignes`.
+  categorieVehicule    CategorieVehicule?
+  packId               String?
+  pack                 Pack?             @relation(fields: [packId], references: [id], onDelete: Restrict)
   optionIds            String[]
+  /// Prix total exact fixé par la direction : il remplace grille et remise.
+  prixNegocie          Decimal?          @db.Decimal(10, 2)
+  /// Devis de société : durée en mois (nulle = ponctuel) et lignes libres
+  /// hors taxes (src/lib/devisSociete.ts). `prixTotal` est alors TTC.
+  dureeMois            Int?
+  lignes               Json?
+  precisions           String?
   /// Remise commerciale consentie, en pourcentage du prix des prestations.
   /// Les frais de déplacement n'en bénéficient pas : ils sont un coût, pas
   /// une marge sur laquelle négocier.
@@ -694,6 +819,8 @@ model Reglages {
   /// différentes, en minutes. Zéro par défaut : tant qu'il n'est pas réglé,
   /// le calcul des créneaux reste exactement celui d'aujourd'hui.
   tamponTrajetMinutes  Int      @default(0)
+  /// Temps laissé aux laveurs pour accepter une réservation en ligne.
+  delaiAcceptationMinutes Int   @default(120)
   updatedAt            DateTime @updatedAt
 }
 
@@ -1048,4 +1175,26 @@ model CodeCompte {
   createdAt DateTime  @default(now())
 
   @@index([email, createdAt])
+}
+
+/// Code promo de l'application, saisi par le client au moment de réserver.
+model CodePromo {
+  code                String    @id
+  pourcent            Decimal   @db.Decimal(5, 2)
+  /// Premier instant où il ne vaut plus.
+  fin                 DateTime?
+  premiereReservation Boolean   @default(true)
+  actif               Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+}
+
+/// Quelqu'un attend X Detailing dans sa commune. Ni nom, ni rue.
+model InscriptionAttente {
+  id         String   @id @default(cuid())
+  email      String
+  ville      String
+  codePostal String
+  createdAt  DateTime @default(now())
+
+  @@unique([email, codePostal, ville])
 }

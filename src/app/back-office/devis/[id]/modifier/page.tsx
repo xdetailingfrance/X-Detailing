@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { listerOptionsActives, listerPacksAvecTarifs } from "@/lib/queries";
+import { listerFormulesAVendre, listerOptionsActives } from "@/lib/queries";
 import { trouverDevis } from "@/lib/devis";
 import NouveauDevisForm from "../../nouveau/NouveauDevisForm";
 import RetourArriere from "@/components/backoffice/RetourArriere";
@@ -21,7 +21,7 @@ export default async function ModifierDevisPage({ params }: { params: Promise<{ 
     redirect(`/back-office/devis/${id}`);
   }
 
-  const [packs, options] = await Promise.all([listerPacksAvecTarifs(), listerOptionsActives()]);
+  const [packs, options] = await Promise.all([listerFormulesAVendre(), listerOptionsActives()]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -30,10 +30,7 @@ export default async function ModifierDevisPage({ params }: { params: Promise<{ 
         Modifier le devis {devis.numeroDevis ?? "(brouillon)"}
       </h1>
       <NouveauDevisForm
-        packs={packs.map((p) => ({
-          ...p,
-          tarifs: p.tarifs.map((t) => ({ categorie: t.categorie, prix: t.prix.toString() })),
-        }))}
+        packs={packs.map((p) => ({ id: p.id, nom: p.nom, tarifs: p.tarifs }))}
         options={options.map((o) => ({ ...o, prix: o.prix.toString() }))}
         devis={{
           id: devis.id,
@@ -52,6 +49,10 @@ export default async function ModifierDevisPage({ params }: { params: Promise<{ 
           remisePourcent: Number(devis.remisePourcent),
           fraisDeplacement: Number(devis.fraisDeplacement),
           avecAcompte: devis.avecAcompte,
+          prixNegocie: devis.prixNegocie,
+          dureeMois: devis.dureeMois,
+          lignes: devis.lignes,
+          precisions: devis.precisions,
           numeroDevis: devis.numeroDevis,
           statut: devis.statut,
         }}

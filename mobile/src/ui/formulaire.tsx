@@ -5,11 +5,7 @@ import { c } from "@/lib/theme";
 import { BoutonIcone, T } from "@/ui/base";
 import { vibrer } from "@/lib/vibrer";
 
-/** « 12,5 » comme « 12.5 » ; vide ou illisible : null. */
-export function nombre(texte: string): number | null {
-  const t = texte.trim().replace(/\s/g, "").replace(",", ".");
-  return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
-}
+export { nombre } from "@/lib/prix";
 
 /** Un groupe de champs sous son titre. */
 export const Bloc = ({ titre, detail, children }: { titre: string; detail?: string; children: ReactNode }) => (
@@ -29,7 +25,7 @@ export function Bascule({ titre, detail, valeur, onChange }: { titre: string; de
         <T poids="moyen">{titre}</T>
         {!!detail && <T taille={14} couleur={c.gris}>{detail}</T>}
       </View>
-      <View pointerEvents="none"><Switch value={valeur} trackColor={{ true: c.encre, false: c.inactif }} /></View>
+      <View pointerEvents="none"><Switch value={valeur} trackColor={{ true: c.accent, false: c.inactif }} /></View>
     </Pressable>
   );
 }

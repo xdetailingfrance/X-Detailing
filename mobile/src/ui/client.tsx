@@ -15,11 +15,11 @@ import { Barre, Logo, T, Touche } from "@/ui/base";
 import { Attente } from "@/ui/dessins";
 import { Visionneuse } from "@/ui/Visionneuse";
 
-/** Barres de progression : réservation en 4 temps, jour J en 5. */
+/** Barres de progression : réservation en 5 temps, jour J en 5. */
 export function Barres({ rang, total, titre }: { rang: number; total: number; titre?: string }) {
   return (
     <View style={{ flexDirection: "row", gap: 6 }} accessibilityLabel={`Étape ${rang} sur ${total}${titre ? ` : ${titre}` : ""}`}>
-      {Array.from({ length: total }, (_, i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i < rang ? c.encre : c.trait }} />)}
+      {Array.from({ length: total }, (_, i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i < rang ? c.accent : c.trait }} />)}
     </View>
   );
 }

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { veillerLicencies } from "@/lib/licencies";
+import { facturerLicencies } from "@/lib/partsReseau";
 import { passeDeNuitPro } from "@/lib/suiviPro";
 
 /**
@@ -16,5 +18,10 @@ export async function GET(request: Request) {
   if (request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }
-  return NextResponse.json(await passeDeNuitPro());
+  const reseau = await facturerLicencies().catch((e) => {
+    console.error("Factures du réseau non établies", e);
+    return [];
+  });
+  await veillerLicencies().catch((e) => console.error("Licenciés non vérifiés", e));
+  return NextResponse.json({ ...(await passeDeNuitPro()), facturesReseau: reseau.length });
 }

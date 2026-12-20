@@ -24,7 +24,7 @@ export const revalidate = 3600;
 // Date de la version du texte, pas celle du jour : des conditions générales
 // datées d'aujourd'hui à chaque visite ne prouvent plus rien. À faire suivre
 // quand le texte change.
-const EN_VIGUEUR_AU = "28 octobre 2026";
+const EN_VIGUEUR_AU = "20 décembre 2026";
 
 // Conservation des données de réservation. Les pièces comptables y échappent :
 // la loi impose dix ans, et le code refuse d'effacer un RDV facturé.
@@ -131,7 +131,7 @@ export default async function ConditionsGenerales() {
                 </li>
               );
             })}
-            <li>au-delà : sur devis.</li>
+            <li>au-delà : la réservation en ligne n&apos;est pas ouverte.</li>
           </ul>
           <p className="mt-3">Le montant est affiché avant la validation de la réservation.</p>
         </Article>
@@ -152,7 +152,14 @@ export default async function ConditionsGenerales() {
         <Article titre="6. Acompte et paiement">
           <p>
             Un acompte de 10 % du montant total est demandé à la réservation, par carte bancaire via
-            Stripe. Le créneau n&apos;est acquis qu&apos;une fois ce paiement validé.
+            Stripe. Il est d&apos;abord bloqué sur la carte, sans être débité : la réservation est
+            alors une demande.
+          </p>
+          <p>
+            L&apos;acompte est débité, et la réservation confirmée, lorsqu&apos;un laveur accepte la
+            demande. Sans acceptation dans le délai annoncé au client, la demande est annulée, le
+            blocage est levé et aucune somme n&apos;est due. Tant que la demande n&apos;est pas
+            acceptée, le client peut l&apos;annuler sans frais.
           </p>
           <p>
             Le solde est réglé à l&apos;issue de la prestation, par carte ou en espèces. Une facture
@@ -235,7 +242,8 @@ export default async function ConditionsGenerales() {
           </p>
           <p>
             Le client dispose d&apos;un droit d&apos;accès, de rectification et d&apos;effacement,
-            qu&apos;il peut exercer à {ENTREPRISE.email}.
+            qu&apos;il peut exercer à {ENTREPRISE.email}. Le détail figure dans la{" "}
+            <Link href="/confidentialite" className="underline">politique de confidentialité</Link>.
           </p>
         </Article>
 

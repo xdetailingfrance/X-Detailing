@@ -22,6 +22,7 @@ import {
   trouverRendezVous,
 } from "@/lib/rendezVous";
 import { convertirDevisEnRdv, trouverDevis } from "@/lib/devis";
+import { libelleDuree } from "@/lib/devisSociete";
 import { journaliser } from "@/lib/audit";
 import { MODELES_SMS, envoyerRappels, envoyerSms, fournisseurSms, smsAuClient, smsReelsActives } from "@/lib/sms";
 import { emailConfirmationReservation } from "@/lib/email";
@@ -414,7 +415,7 @@ async function executer(nom: string, entree: Entree, ctx: ContexteOutils): Promi
         telephone: d.telephoneClient,
         ville: d.ville,
         vehicule: d.vehiculeDescription,
-        pack: d.pack.nom,
+        pack: d.pack?.nom ?? `Passages sur ${libelleDuree(d.dureeMois)}`,
         prixTotal: d.prixTotal,
         statut: d.statut,
         creeLe: formatParis(d.createdAt, { dateStyle: "short" }),

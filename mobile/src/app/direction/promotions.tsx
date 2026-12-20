@@ -44,7 +44,7 @@ export default function Promotions() {
             <T>{`−${p.type === "POURCENT" ? `${String(p.valeur).replace(".", ",")} %` : euros(p.valeur, 0)} sur ${p.pack ?? "toutes les formules"}`}</T>
             <T taille={14} couleur={c.gris}>{p.fin ? `Jusqu'au ${jourMois(p.fin)}` : "Sans date de fin"}</T>
           </View>
-          <Switch accessibilityLabel={`${p.nom} active`} value={p.actif} disabled={enCours === p.id} onValueChange={() => void basculer(p)} trackColor={{ true: c.encre, false: c.surfaceForte }} />
+          <Switch accessibilityLabel={`${p.nom} active`} value={p.actif} disabled={enCours === p.id} onValueChange={() => void basculer(p)} trackColor={{ true: c.accent, false: c.surfaceForte }} />
         </Carte>
       ))}
     </Page>

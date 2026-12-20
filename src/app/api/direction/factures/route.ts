@@ -3,13 +3,14 @@ import { db } from "@/lib/db";
 import { gardeDirection } from "@/lib/direction";
 import { listerFactures } from "@/lib/facturation";
 import { statutPaiement } from "@/lib/pro";
+import { FACTURE_PAR_XD } from "@/lib/reseau";
 
 export async function GET() {
   const { refus } = await gardeDirection("finances");
   if (refus) return refus;
   const [factures, total] = await Promise.all([
     listerFactures(100),
-    db.rendezVous.count({ where: { numeroFacture: { not: null } } }),
+    db.rendezVous.count({ where: { numeroFacture: { not: null }, ...FACTURE_PAR_XD } }),
   ]);
   return NextResponse.json({
     total,

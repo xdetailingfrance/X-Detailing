@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { demandesOuvertes } from "@/lib/alertes";
+import { licencieConnecte } from "@/lib/licenceConnectee";
 import { getSession } from "@/lib/session";
 import { listerRendezVousAvecRelations } from "@/lib/queries";
 import { dateParis, debutSemaineParis, decalerJour, dureeLisible, formatParis, jourParis, libelleDateHeure } from "@/lib/heure";
@@ -31,6 +32,7 @@ export default async function EspaceOperateurPage() {
   const session = await getSession();
   if (!session?.operateurId) redirect("/login");
 
+   const licencie = await licencieConnecte();
    const demandes = await demandesOuvertes(session.operateurId);
    const lundi = jourParis(debutSemaineParis(new Date()));
    const rendezVous = await listerRendezVousAvecRelations({
@@ -53,6 +55,7 @@ export default async function EspaceOperateurPage() {
      <div className="flex flex-col gap-8 max-w-3xl">
        <div>
          <h1 className="text-2xl font-semibold">Ma semaine</h1>
+         {licencie && <Link href="/operateur/licence" className="mt-1 inline-block text-sm text-[var(--accent)] hover:underline">Ma licence</Link>}
          <p className="text-4xl font-bold text-[var(--accent)] mt-2">
            {rendezVous.length} RDV DÉJÀ PLANIFIÉS
          </p>

@@ -53,7 +53,7 @@ export default function Fonctionnement({ promotion }: { promotion: string | null
             <div style={{ padding: "26px 28px 30px", display: "flex", flexDirection: "column", gap: "10px" }}>
               <span style={{ fontFamily: "var(--font-geist-mono), ui-monospace, monospace", fontSize: "12px", color: "#6D28D9", letterSpacing: ".12em" }}>ÉTAPE 01</span>
               <h3 style={{ margin: "0", fontWeight: "700", fontSize: "23px", letterSpacing: "-.03em" }}>Réservez votre créneau en ligne</h3>
-              <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.55", color: "#4A4458" }}>Choisissez la formule de nettoyage et l&apos;horaire qui vous arrange. Un acompte de 10 % bloque le rendez-vous.</p>
+              <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.55", color: "#4A4458" }}>Choisissez la formule de nettoyage et l&apos;horaire qui vous arrange. L&apos;acompte de 10 % n&apos;est débité que lorsqu&apos;un laveur accepte.</p>
             </div>
           </li>
           <li className="card rv" style={{ borderRadius: "28px", border: "1px solid rgba(11,9,18,.08)", background: "#FAFAFC", overflow: "hidden", display: "flex", flexDirection: "column" }}>

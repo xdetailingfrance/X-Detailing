@@ -9,6 +9,7 @@ import CommissionForm from "./CommissionForm";
 import ReglagesCommission from "./ReglagesCommission";
 import { lireReglages } from "@/lib/commission";
 import DomicileForm from "./DomicileForm";
+import { EQUIPE } from "@/lib/reseau";
 import SecteursPanel from "./SecteursPanel";
 import { lireTranches } from "@/lib/deplacement";
 
@@ -19,9 +20,10 @@ export default async function OperateursPage() {
   const session = await getSession();
   if (!session || !aLaPermission(session.role, "operateurs")) redirect("/back-office");
 
-  const operateurs = await db.operateur.findMany({ include: { secteur: true }, orderBy: [{ statut: "asc" }, { nom: "asc" }] });
+  const operateurs = await db.operateur.findMany({ where: EQUIPE, include: { secteur: true }, orderBy: [{ statut: "asc" }, { nom: "asc" }] });
   const reglages = await lireReglages();
-  const secteurs = await db.secteur.findMany({ include: { operateurs: true }, orderBy: { nom: "asc" } });
+  const secteurs = await db.secteur.findMany({ where: { reseau: false }, include: { operateurs: true }, orderBy: { nom: "asc" } });
+  const attente = await db.inscriptionAttente.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
   const lignesSecteurs = secteurs.map((s) => ({
     id: s.id,
     nom: s.nom,
@@ -39,6 +41,31 @@ export default async function OperateursPage() {
          <NouvelOperateurForm secteurs={secteurs} />
 
          <SecteursPanel secteurs={lignesSecteurs} />
+
+        {attente.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <div>
+              <h2 className="font-medium">Villes demandées</h2>
+              <p className="text-sm text-[var(--muted)] mt-0.5">
+                {attente.length} personne{attente.length > 1 ? "s" : ""} hors zone attend{attente.length > 1 ? "ent" : ""} l&apos;ouverture de leur ville.
+              </p>
+            </div>
+            <ul className="flex flex-col gap-2">
+              {[...Map.groupBy(attente, (a) => `${a.ville} (${a.codePostal})`)]
+                .sort((a, b) => b[1].length - a[1].length)
+                .map(([ville, inscrits]) => (
+                  <li key={ville} className="rounded-lg border border-[var(--border)] px-4 py-3 text-sm">
+                    <details>
+                      <summary className="cursor-pointer">
+                        {ville} · {inscrits.length}
+                      </summary>
+                      <p className="mt-2 break-words text-[var(--muted)]">{inscrits.map((i) => i.email).join(", ")}</p>
+                    </details>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        )}
 
         <div className="rounded-lg border border-[var(--border)] overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">

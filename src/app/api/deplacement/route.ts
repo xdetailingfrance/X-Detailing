@@ -29,6 +29,9 @@ export async function GET(request: Request) {
   }
 
   const deplacement = await deplacementPourAdresse(point.latitude, point.longitude);
+  if (deplacement.horsBareme && deplacement.distanceKm === null) {
+    return NextResponse.json({ error: `Secteur ${deplacement.secteur?.nom ?? ""} : aucun licencié en service pour le moment.` }, { status: 422 });
+  }
   if (deplacement.distanceKm === null) {
     return NextResponse.json({ error: "Itinéraire indisponible pour le moment." }, { status: 503 });
   }

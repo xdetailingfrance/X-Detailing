@@ -19,7 +19,7 @@ export type Compte = {
   email: string;
   role: Role;
   nom: string | null;
-  operateur: { id: string; prenom: string; nom: string } | null;
+  operateur: { id: string; prenom: string; nom: string; licencie?: boolean } | null;
   entreprise: { raisonSociale: string } | null;
   permissions: string[];
   client?: { prenom: string; nom: string; telephone: string } | null;
@@ -39,7 +39,9 @@ export type LigneRdv = {
   operateur: { id: string; prenom: string } | null;
   prixTotal: number;
   aEncaisser: number;
-  acompteStatut: "EN_ATTENTE_PAIEMENT" | "PAYE" | null;
+  acompteStatut: "EN_ATTENTE_PAIEMENT" | "AUTORISE" | "PAYE" | "LIBERE" | null;
+  /** Passé cette heure sans acceptation, la demande s'annule. */
+  reponseAvant: string | null;
   acompte: number;
 };
 
@@ -82,12 +84,14 @@ export type StatutPaiement = "A_PAYER" | "EN_RETARD" | "PARTIEL" | "PAYEE";
 export type Lavage = {
   id: string; dateHeure: string; dureeMinutes: number; statut: Statut; packId: string; prestation: string;
   vehicule: string | null; categorie: Categorie; ville: string; prixTotal: number; acompteAPayer: boolean;
+  /** La demande attend qu'un laveur l'accepte, jusqu'à cette heure. */
+  reponseAvant: string | null;
 };
 export type PhotoLavage = { libelle: string; chemin: string };
 export type DetailLavage = Lavage & {
   options: string[]; immatriculation: string | null;
   adresse: { adresse: string; codePostal: string | null; ville: string };
-  operateur: string | null; acompte: number; acompteRegle: number; fraisDeplacement: number; resteAPayer: number;
+  operateur: string | null; acompte: number; acompteRegle: number; acompteRendu: boolean; fraisDeplacement: number; resteAPayer: number;
   numeroFacture: string | null; facture: string | null; suivi: string | null;
   photosAvant: PhotoLavage[]; photosApres: PhotoLavage[];
   note: number | null; avisGoogle: string; confirmeParSms: boolean;

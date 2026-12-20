@@ -1,7 +1,8 @@
 /**
  * Un seul système pour toute l'application : noir, blanc, gris, à plat.
- * Le violet de X Detailing est un accent (direct, promotion, état en cours),
- * jamais la couleur d'un bouton.
+ * Le violet de X Detailing marque l'action principale d'un écran (une seule),
+ * la progression, les interrupteurs allumés et les promotions. Un choix
+ * sélectionné reste noir : sinon tout serait violet, et plus rien ne guiderait.
  */
 export const c = {
   fond: "#FFFFFF",
@@ -17,7 +18,9 @@ export const c = {
   grisNuit: "#AFAFAF",
   traitNuit: "#333333",
   accent: "#6D28D9",
+  accentPresse: "#5B21B6",
   accentPale: "#F1EBFC",
+  accentPalePresse: "#E4D9F9",
   accentClair: "#B79CFA",
   vert: "#0E8345",
   vertPale: "#EAF6ED",

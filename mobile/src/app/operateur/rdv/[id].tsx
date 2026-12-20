@@ -30,7 +30,7 @@ function Progression({ rang, pro }: { rang: number; pro: boolean }) {
     <View style={{ flexDirection: "row", gap: 6 }} accessibilityLabel={`Étape ${rang + 1} sur ${etapes.length} : ${etapes[rang]}`}>
       {etapes.map((e, i) => (
         <View key={e} style={{ flex: 1, gap: 5 }}>
-          <View style={{ height: 4, borderRadius: 2, backgroundColor: i <= rang ? c.encre : c.trait }} />
+          <View style={{ height: 4, borderRadius: 2, backgroundColor: i <= rang ? c.accent : c.trait }} />
           <T taille={12} poids={i <= rang ? "demi" : "normal"} couleur={i <= rang ? c.encre : c.gris}>{e}</T>
         </View>
       ))}

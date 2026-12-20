@@ -9,6 +9,7 @@
  */
 import { db, type Tx } from "@/lib/db";
 import { geocoderAdresse, haversineKm } from "@/lib/geo";
+import { presDUneCommune } from "@/lib/reseau";
 import { DEPART, RAYON_PLAUSIBLE_KM, dansLaZonePlausible } from "@/lib/deplacement";
 
 /**
@@ -22,6 +23,7 @@ import { DEPART, RAYON_PLAUSIBLE_KM, dansLaZonePlausible } from "@/lib/deplaceme
  */
 export async function positionPlausible(latitude: number, longitude: number, tx: Tx = db): Promise<boolean> {
   if (dansLaZonePlausible(latitude, longitude)) return true;
+  if (await presDUneCommune(latitude, longitude, tx)) return true;
   const secteurs = await tx.secteur.findMany({
     where: { latitude: { not: null }, longitude: { not: null }, rayonKm: { not: null } },
     select: { latitude: true, longitude: true, rayonKm: true },
@@ -29,6 +31,18 @@ export async function positionPlausible(latitude: number, longitude: number, tx:
   return secteurs.some(
     (s) => haversineKm(s.latitude!, s.longitude!, latitude, longitude) <= s.rayonKm! + RAYON_PLAUSIBLE_KM
   );
+}
+
+/**
+ * L'adresse existe, mais loin de tout secteur : Toulouse, pas une faute de
+ * frappe. Le code postal est exigé, sans lui un homonyme ferait refuser un
+ * client voisin. Rend la distance à vol d'oiseau, en kilomètres.
+ */
+export async function distanceHorsDePortee(adresse: string, ville: string, codePostal: string | null) {
+  if (!codePostal) return null;
+  const point = await geocoderAdresse(adresse, ville, codePostal);
+  if (!point || (await positionPlausible(point.latitude, point.longitude))) return null;
+  return haversineKm(DEPART.latitude, DEPART.longitude, point.latitude, point.longitude);
 }
 
 /**

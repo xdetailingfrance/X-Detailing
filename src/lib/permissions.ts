@@ -13,9 +13,10 @@ export type Permission =
    | "tarifs" // prestations, prix, options
    | "finances" // CA, encaissements, dépenses
    | "pro" // espaces professionnels : sociétés, contrats, grilles HT
-   | "audit"; // journal d'audit
+   | "reseau" // licenciés, secteurs du réseau, parts X Detailing
+  | "audit"; // journal d'audit
 
-const TOUTES: Permission[] = ["planning", "clients", "devis", "sms", "lola", "operateurs", "tarifs", "finances","pro","audit"];
+const TOUTES: Permission[] = ["planning", "clients", "devis", "sms", "lola", "operateurs", "tarifs", "finances","pro", "reseau", "audit"];
 
 // Les rôles PRO_ n'ont AUCUNE permission de back-office : ils appartiennent
 // à une société cliente, pas à X Detailing. Leur propre espace est gouverné
@@ -90,6 +91,8 @@ const REGLES: [string, Permission][] = [
   ["/api/siret", "pro"],
   // Lectures de l'application mobile de la direction. La première ligne
   // ferme tout ce qui n'est pas nommé ensuite.
+  ["/back-office/reseau", "reseau"],
+  ["/api/reseau", "reseau"],
   ["/api/direction", "planning"],
   ["/api/direction/clients", "clients"],
   ["/api/direction/devis", "devis"],
