@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Icone } from "@/ui/base";
 import { c, graisse } from "@/lib/theme";
 import { vibrer } from "@/lib/vibrer";
+import { useTeinte } from "@/ui/teinte";
 
 export const ecouteOnglets = { tabPress: () => vibrer.choix() };
 
@@ -10,9 +11,10 @@ export const ecouteOnglets = { tabPress: () => vibrer.choix() };
 export function useOptionsOnglets() {
   const { bottom } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const teinte = useTeinte();
   return {
     headerShown: false,
-    tabBarActiveTintColor: c.encre,
+    tabBarActiveTintColor: teinte,
     tabBarInactiveTintColor: c.gris,
     tabBarLabelStyle: { fontWeight: graisse.moyen, fontSize: width < 350 ? 9 : 10, lineHeight: 14 },
     tabBarItemStyle: { paddingHorizontal: 0 },

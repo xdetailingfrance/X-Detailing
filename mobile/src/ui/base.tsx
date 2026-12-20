@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { initiales } from "@/lib/format";
 import { c, graisse, rayon } from "@/lib/theme";
 import { vibrer } from "@/lib/vibrer";
+import { useTeinte } from "@/ui/teinte";
 
 export type Icone = LucideIcon;
 
@@ -225,7 +226,9 @@ export function Pastille({ children, ton = "accent" }: { children: string; ton?:
   );
 }
 
-export function Tuile({ icone: Ic, ton = "gris" }: { icone: Icone; ton?: Ton }) {
+export function Tuile({ icone: Ic, ton: voulu }: { icone: Icone; ton?: Ton }) {
+  const teinte = useTeinte();
+  const ton = voulu ?? (teinte === c.accent ? "accent" : "gris");
   return (
     <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: TONS[ton].fond, alignItems: "center", justifyContent: "center" }}>
       <Ic color={TONS[ton].texte} size={20} />
@@ -265,9 +268,10 @@ export function Info({ nom, valeur }: { nom: string; valeur: string }) {
 export function Chiffre({ icone: Ic, ton, titre, valeur, detail, tonDetail, onPress }: {
   icone: Icone; ton?: Ton; titre: string; valeur: string; detail?: string; tonDetail?: Ton; onPress?: () => void;
 }) {
+  const teinte = useTeinte();
   return (
     <Carte style={{ flex: 1, gap: 4, backgroundColor: c.surface, borderColor: c.surface }} onPress={onPress} label={`${titre} : ${valeur}`}>
-      <View style={{ marginBottom: 10 }}><Ic color={ton ? TONS[ton].texte : c.encre} size={22} /></View>
+      <View style={{ marginBottom: 10 }}><Ic color={ton ? TONS[ton].texte : teinte} size={22} /></View>
       <T couleur={c.gris} taille={14}>{titre}</T>
       <T poids="gras" taille={24} numberOfLines={1} adjustsFontSizeToFit>{valeur}</T>
       {!!detail && <T taille={13} poids={tonDetail ? "demi" : "normal"} couleur={tonDetail ? TONS[tonDetail].texte : c.gris}>{detail}</T>}
@@ -275,17 +279,18 @@ export function Chiffre({ icone: Ic, ton, titre, valeur, detail, tonDetail, onPr
   );
 }
 
-/** Noir pour l'action de l'écran, une seule ; gris pour les autres. */
+/** Violet pour l'action de l'écran, une seule ; gris pour les autres. */
 export function Bouton({ children, onPress, icone: Ic, genre = "plein", enCours = false, inactif = false, style }: {
   children: string; onPress: () => void; icone?: Icone; genre?: "plein" | "pale" | "accent" | "blanc" | "danger"; enCours?: boolean; inactif?: boolean; style?: StyleProp<ViewStyle>;
 }) {
+  const teinte = useTeinte();
   const g = inactif
     ? { fond: c.surface, texte: c.inactif, presse: c.surface }
     : {
         plein: { fond: c.accent, texte: "#fff", presse: c.accentPresse },
         accent: { fond: c.accentPale, texte: c.accent, presse: c.accentPalePresse },
         pale: { fond: c.surface, texte: c.encre, presse: c.surfaceForte },
-        blanc: { fond: "#fff", texte: c.encre, presse: c.surfaceForte },
+        blanc: { fond: "#fff", texte: teinte, presse: c.surfaceForte },
         danger: { fond: c.rougePale, texte: c.rouge, presse: "#FFE1DE" },
       }[genre];
   const bloque = inactif || enCours;
@@ -309,9 +314,10 @@ export function Bouton({ children, onPress, icone: Ic, genre = "plein", enCours 
 }
 
 export function BoutonIcone({ icone: Ic, onPress, label }: { icone: Icone; onPress: () => void; label: string }) {
+  const teinte = useTeinte();
   return (
     <Touche onPress={onPress} accessibilityLabel={label} fondPresse={c.surfaceForte} style={s.icone}>
-      <Ic color={c.encre} size={20} />
+      <Ic color={teinte} size={20} />
     </Touche>
   );
 }
@@ -319,17 +325,18 @@ export function BoutonIcone({ icone: Ic, onPress, label }: { icone: Icone; onPre
 export function Champ({ nom, icone: Ic, style, onFocus, onBlur, secureTextEntry, ref, ...reste }: TextInputProps & { nom?: string; icone?: Icone; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const [actif, setActif] = useState(false);
   const [visible, setVisible] = useState(false);
+  const teinte = useTeinte();
   const Oeil = visible ? EyeOff : Eye;
   return (
     <View style={{ gap: 8 }}>
       {nom && <T poids="moyen" taille={15}>{nom}</T>}
-      <View style={[s.champ, actif && { borderColor: c.encre, backgroundColor: c.fond }]}>
-        {Ic && <Ic color={c.encre} size={20} />}
+      <View style={[s.champ, actif && { borderColor: teinte, backgroundColor: c.fond }]}>
+        {Ic && <Ic color={teinte} size={20} />}
         <TextInput
           ref={ref}
           accessibilityLabel={nom ?? reste.placeholder}
           placeholderTextColor={c.grisClair}
-          selectionColor={c.encre}
+          selectionColor={teinte}
           maxFontSizeMultiplier={1.4}
           {...reste}
           secureTextEntry={secureTextEntry && !visible}
@@ -354,12 +361,13 @@ export function Champ({ nom, icone: Ic, style, onFocus, onBlur, secureTextEntry,
 }
 
 export function Choix<V extends string>({ options, valeur, onChange }: { options: { valeur: V; libelle: string }[]; valeur: V; onChange: (v: V) => void }) {
+  const teinte = useTeinte();
   return (
     <View style={s.segments} accessibilityRole="tablist">
       {options.map((o) => {
         const actif = o.valeur === valeur;
         return (
-          <Pressable key={o.valeur} onPress={() => { vibrer.choix(); onChange(o.valeur); }} accessibilityRole="tab" accessibilityState={{ selected: actif }} style={[s.segment, actif && s.segmentActif]}>
+          <Pressable key={o.valeur} onPress={() => { vibrer.choix(); onChange(o.valeur); }} accessibilityRole="tab" accessibilityState={{ selected: actif }} style={[s.segment, actif && { backgroundColor: teinte }]}>
             <T poids="moyen" taille={14} couleur={actif ? "#fff" : c.encre} numberOfLines={1}>{o.libelle}</T>
           </Pressable>
         );
@@ -369,6 +377,7 @@ export function Choix<V extends string>({ options, valeur, onChange }: { options
 }
 
 export function Puce({ children, actif, onPress }: { children: string; actif: boolean; onPress: () => void }) {
+  const teinte = useTeinte();
   return (
     <Touche
       onPress={() => {
@@ -376,7 +385,7 @@ export function Puce({ children, actif, onPress }: { children: string; actif: bo
         onPress();
       }}
       accessibilityState={{ selected: actif }}
-      style={[s.puce, actif && { backgroundColor: c.encre }]}
+      style={[s.puce, actif && { backgroundColor: teinte }]}
     >
       <T poids="moyen" taille={15} couleur={actif ? "#fff" : c.encre}>{children}</T>
     </Touche>
@@ -399,10 +408,11 @@ export function Encart({ children, ton = "gris" }: { children: ReactNode; ton?: 
 }
 /** Rien à montrer : une ligne, ou l'écran entier si un titre l'accompagne. */
 export function Vide({ children, icone: Ic, titre }: { children: string; icone?: Icone; titre?: string }) {
+  const teinte = useTeinte();
   if (!titre) return <T taille={16} couleur={c.gris}>{children}</T>;
   return (
     <View style={{ alignItems: "center", gap: 6, paddingVertical: 40, paddingHorizontal: 16 }}>
-      {Ic && <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", marginBottom: 12 }}><Ic color={c.encre} size={30} /></View>}
+      {Ic && <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: teinte === c.accent ? c.accentPale : c.surface, alignItems: "center", justifyContent: "center", marginBottom: 12 }}><Ic color={teinte} size={30} /></View>}
       <T poids="gras" taille={20} style={{ textAlign: "center" }}>{titre}</T>
       <T couleur={c.gris} style={{ textAlign: "center" }}>{children}</T>
     </View>
@@ -410,7 +420,9 @@ export function Vide({ children, icone: Ic, titre }: { children: string; icone?:
 }
 
 /** Rond aux initiales : un client, un opérateur, son propre compte. */
-export function Avatar({ nom, taille = 48, ton }: { nom: string; taille?: number; ton?: Ton }) {
+export function Avatar({ nom, taille = 48, ton: voulu }: { nom: string; taille?: number; ton?: Ton }) {
+  const teinte = useTeinte();
+  const ton = voulu ?? (teinte === c.accent ? "accent" : undefined);
   return (
     <View style={{ width: taille, height: taille, borderRadius: taille / 2, backgroundColor: ton ? TONS[ton].fond : c.surface, alignItems: "center", justifyContent: "center" }}>
       <T poids="demi" taille={Math.round(taille * 0.36)} couleur={ton ? TONS[ton].texte : c.encre} maxFontSizeMultiplier={1}>{initiales(nom) || "X"}</T>
@@ -482,6 +494,5 @@ const s = StyleSheet.create({
   saisie: { flex: 1, minWidth: 0, minHeight: 52, paddingVertical: 12, fontSize: 17, color: c.encre, outlineWidth: 0 },
   segments: { flexDirection: "row", backgroundColor: c.surface, borderRadius: rayon.pilule, padding: 4 },
   segment: { flex: 1, minHeight: 40, borderRadius: rayon.pilule, alignItems: "center", justifyContent: "center", paddingHorizontal: 2 },
-  segmentActif: { backgroundColor: c.encre },
   puce: { minHeight: 44, borderRadius: rayon.pilule, backgroundColor: c.surface, paddingHorizontal: 16, justifyContent: "center" },
 });

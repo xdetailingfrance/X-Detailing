@@ -64,7 +64,7 @@ function Graphique({ serie, titre }: { serie: Stats["serie"]; titre: string }) {
     <Carte style={{ gap: 14 }}>
       <T poids="gras" taille={18}>{`Chiffre d'affaires ${titre}`}</T>
       <View style={{ flexDirection: "row", gap: 16 }}>
-        {([["Réalisé", c.encre], ["À réaliser", c.accentClair]] as const).map(([nom, couleur]) => (
+        {([["Réalisé", c.accent], ["À réaliser", c.accentClair]] as const).map(([nom, couleur]) => (
           <View key={nom} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
             <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: couleur }} />
             <T poids="demi" taille={13}>{nom}</T>
@@ -79,7 +79,7 @@ function Graphique({ serie, titre }: { serie: Stats["serie"]; titre: string }) {
               <T taille={10.5} couleur={c.gris} numberOfLines={1}>{p.reserve ? euros(p.reserve, 0) : ""}</T>
               <View style={{ width: "100%", borderTopLeftRadius: 6, borderTopRightRadius: 6, overflow: "hidden" }}>
                 <View style={{ height: ((p.reserve - realise) / max) * H, backgroundColor: c.accentClair }} />
-                <View style={{ height: Math.max((realise / max) * H, 2), backgroundColor: c.encre }} />
+                <View style={{ height: Math.max((realise / max) * H, 2), backgroundColor: c.accent }} />
               </View>
               <T taille={11} couleur={c.gris} numberOfLines={1}>{p.libelle}</T>
             </View>

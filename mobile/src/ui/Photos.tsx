@@ -105,10 +105,10 @@ export function GrillePhotos({ titre, chemin, locales, envoyees, ajouter, retire
                 disabled={enCours !== null}
                 accessibilityRole="button"
                 accessibilityLabel={ajout ? "Ajouter une photo de détail" : `${libelle}${faite ? ", voir la photo" : ", à prendre"}`}
-                style={{ aspectRatio: 1, borderRadius: rayon.surface, borderWidth: 2, borderColor: faite ? c.encre : c.surface, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", overflow: "hidden", gap: 5 }}
+                style={{ aspectRatio: 1, borderRadius: rayon.surface, borderWidth: 2, borderColor: faite ? c.accent : c.surface, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", overflow: "hidden", gap: 5 }}
               >
                 {apercu && enTetes && <Image source={sourcePhoto(apercu, enTetes)} style={{ position: "absolute", inset: 0, opacity: 0.45 }} contentFit="cover" />}
-                {enCours === libelle ? <ActivityIndicator color={c.encre} /> : faite ? <Check color={c.encre} size={22} strokeWidth={3} /> : <Ic color={c.encre} size={22} />}
+                {enCours === libelle ? <ActivityIndicator color={c.accent} /> : faite ? <Check color={c.accent} size={22} strokeWidth={3} /> : <Ic color={c.accent} size={22} />}
                 <T poids="demi" taille={13} couleur={faite ? c.encre : c.gris} style={{ textAlign: "center" }}>{ajout ? "Détail" : libelle}</T>
               </Pressable>
             </View>

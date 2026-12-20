@@ -296,7 +296,7 @@ export default function DossierOperateur() {
           <Chrono rdv={rdv} />
           {rdv.etapes.length > 0 && (
             <>
-              <Titre droite={<T poids="demi" taille={14} couleur={c.encre}>{`${rdv.etapes.filter((e) => faites.includes(e)).length} / ${rdv.etapes.length} fait`}</T>}>À faire</Titre>
+              <Titre droite={<T poids="demi" taille={14} couleur={c.accent}>{`${rdv.etapes.filter((e) => faites.includes(e)).length} / ${rdv.etapes.length} fait`}</T>}>À faire</Titre>
               <Liste>
                 {rdv.etapes.map((e) => {
                   const faite = faites.includes(e);
@@ -308,7 +308,7 @@ export default function DossierOperateur() {
                       onPress={() => void cocher(e)}
                       style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 16 }}
                     >
-                      <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: faite ? c.encre : c.inactif, backgroundColor: faite ? c.encre : "#fff", alignItems: "center", justifyContent: "center" }}>
+                      <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: faite ? c.accent : c.inactif, backgroundColor: faite ? c.accent : "#fff", alignItems: "center", justifyContent: "center" }}>
                         {faite && <Check color="#fff" size={17} strokeWidth={3} />}
                       </View>
                       <T style={[{ flex: 1 }, faite && { color: c.gris }]}>{e}</T>

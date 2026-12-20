@@ -52,11 +52,11 @@ export function Disponible({ depart }: { depart: boolean }) {
 /** Un lavage à prendre : la ville, l'heure, et un seul geste pour l'ouvrir. */
 export function CarteDemande({ demande: d }: { demande: DemandeLavage }) {
   return (
-    <View style={{ backgroundColor: c.nuit, borderRadius: rayon.photo, padding: 20, gap: 4 }}>
-      <T poids="demi" taille={14} couleur={c.accentClair}>Nouvelle demande</T>
+    <View style={{ backgroundColor: c.accent, borderRadius: rayon.photo, padding: 20, gap: 4 }}>
+      <T poids="demi" taille={14} couleur={c.surAccent}>Nouvelle demande</T>
       <T poids="gras" taille={24} couleur="#fff">{`Lavage à ${d.ville}`}</T>
-      <T couleur={c.grisNuit}>{`${jourLong(d.dateHeure)}, ${heure(d.dateHeure)}`}</T>
-      <T couleur={c.grisNuit}>{`${d.prestation} · ${duree(d.dureeMinutes)}`}</T>
+      <T couleur={c.surAccent}>{`${jourLong(d.dateHeure)}, ${heure(d.dateHeure)}`}</T>
+      <T couleur={c.surAccent}>{`${d.prestation} · ${duree(d.dureeMinutes)}`}</T>
       <Bouton genre="blanc" style={{ marginTop: 14 }} onPress={() => router.push(`/operateur/demande/${d.id}`)}>Voir la demande</Bouton>
     </View>
   );

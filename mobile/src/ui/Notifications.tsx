@@ -9,6 +9,7 @@ import { useSession } from "@/lib/session";
 import { c, rayon } from "@/lib/theme";
 import type { Compte } from "@/lib/types";
 import { Bouton, BoutonIcone, Ligne, T } from "@/ui/base";
+import { useTeinte } from "@/ui/teinte";
 
 export type Notification = { id: string; type: string; titre: string; corps: string | null; lien: string | null; lu: boolean; createdAt: string };
 export type ListeNotifications = { nonLues: number; notifications: Notification[] };
@@ -78,11 +79,12 @@ const UTILITE = (compte: Compte) =>
 export function ProposerNotifications() {
   const { compte } = useSession();
   const { etat, basculer } = useEtat();
+  const teinte = useTeinte();
   if (!compte || etat !== "a-demander") return null;
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: rayon.photo, padding: 20, gap: 16 }}>
       <View style={{ flexDirection: "row", gap: 14 }}>
-        <Bell color={c.encre} size={24} />
+        <Bell color={teinte} size={24} />
         <View style={{ flex: 1, gap: 3 }}>
           <T poids="demi" taille={17}>Restez au courant</T>
           <T taille={15} couleur={c.gris}>{UTILITE(compte)}</T>
