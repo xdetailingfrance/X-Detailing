@@ -15,7 +15,8 @@ export default function NouvelOperateurForm({ secteurs }: { secteurs: Secteur[] 
      setErreur(null);
      setEnCours(true);
 
-      const donnees = new FormData(event.currentTarget);
+      const formulaire = event.currentTarget;
+      const donnees = new FormData(formulaire);
       const body = {
         prenom: donnees.get("prenom"),
         nom: donnees.get("nom"),
@@ -28,6 +29,7 @@ export default function NouvelOperateurForm({ secteurs }: { secteurs: Secteur[] 
         heureDebut: donnees.get("heureDebut") || undefined,
         heureFin: donnees.get("heureFin") || undefined,
         kangooImmatriculation: donnees.get("kangoo") || undefined,
+        statut: donnees.get("actif") ? "ACTIF" : "SUSPENDU",
       };
 
       const res = await fetch("/api/operateurs", {
@@ -43,7 +45,7 @@ export default function NouvelOperateurForm({ secteurs }: { secteurs: Secteur[] 
         return;
       }
 
-       event.currentTarget.reset();
+       formulaire.reset();
        router.refresh();
    }
 
@@ -75,13 +77,20 @@ export default function NouvelOperateurForm({ secteurs }: { secteurs: Secteur[] 
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Champ name="adresseDomicile" label="Adresse domicile" className="col-span-2" />
-        <Champ name="latitude" label="Latitude (géocodage manuel)" type="number" step="any" required />
-        <Champ name="longitude" label="Longitude (géocodage manuel)" type="number" step="any" required />
+        <Champ name="latitude" label="Latitude (si l'adresse est introuvable)" type="number" step="any" />
+        <Champ name="longitude" label="Longitude (si l'adresse est introuvable)" type="number" step="any" />
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Champ name="heureDebut" label="Début de journée" type="time" />
         <Champ name="heureFin" label="Fin de journée" type="time" />
       </div>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="actif" defaultChecked className="mt-1" />
+        <span>
+          Ouvrir ses créneaux aux clients dès maintenant
+          <span className="block text-[var(--muted)]">Sinon, sa fiche est créée suspendue : il peut se connecter, mais ne reçoit aucun lavage.</span>
+        </span>
+      </label>
       {erreur && <p className="text-sm text-[var(--danger)]">{erreur}</p>}
       <button
         type="submit"

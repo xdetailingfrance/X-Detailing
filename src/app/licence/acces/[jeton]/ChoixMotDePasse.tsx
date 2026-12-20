@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export default function ChoixMotDePasse({ jeton }: { jeton: string }) {
+export default function ChoixMotDePasse({ jeton, licencie }: { jeton: string; licencie: boolean }) {
   const [motDePasse, setMotDePasse] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export default function ChoixMotDePasse({ jeton }: { jeton: string }) {
   if (fait)
     return (
       <div role="status" className="flex flex-col gap-3">
-        <p className="text-sm leading-relaxed">Votre accès est créé. Connectez-vous dans l&apos;application X Detailing, puis ouvrez « Ma licence » dans votre profil pour terminer la connexion à Stripe.</p>
+        <p className="text-sm leading-relaxed">Votre accès est créé. Connectez-vous dans l&apos;application X Detailing{licencie ? <>, puis ouvrez « Ma licence » dans votre profil pour terminer la connexion à Stripe.</> : "."}</p>
         <a href="xdetailing://connexion" className="rounded-full bg-[var(--accent-2)] px-6 py-3 text-center text-sm font-semibold text-white">Ouvrir l&apos;application</a>
         <a href="/login" className="text-center text-sm text-[var(--muted)] underline">Me connecter sur le site</a>
       </div>
