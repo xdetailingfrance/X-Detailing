@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { demandesOuvertes } from "@/lib/alertes";
 import { dateParis, debutSemaineParis, decalerJour, jourParis } from "@/lib/heure";
+import { estDisponible } from "@/lib/laveursDisponibles";
 import { ligneRdv } from "@/lib/mobile";
 import { listerRendezVousAvecRelations } from "@/lib/queries";
 import { getSession } from "@/lib/session";
@@ -19,5 +21,6 @@ export async function GET(request: Request) {
     statut: { not: "ANNULE" },
     dateHeure: { gte: dateParis(lundi), lt: dateParis(decalerJour(lundi, 7)) },
   });
-  return NextResponse.json({ lundi, aujourdhui: jourParis(new Date()), rendezVous: rdvs.map(ligneRdv) });
+  const [demandes, disponible] = await Promise.all([demandesOuvertes(session.operateurId), estDisponible(session.operateurId)]);
+  return NextResponse.json({ lundi, aujourdhui: jourParis(new Date()), rendezVous: rdvs.map(ligneRdv), demandes, disponible });
 }

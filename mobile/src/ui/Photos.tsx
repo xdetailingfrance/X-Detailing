@@ -4,13 +4,15 @@ import Camera from "lucide-react-native/icons/camera";
 import Check from "lucide-react-native/icons/check";
 import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
-import { ActivityIndicator, Image, Platform, Pressable, View } from "react-native";
-import { avertir, confirmer } from "@/lib/actions";
+import { Image } from "expo-image";
+import { ActivityIndicator, Platform, Pressable, View } from "react-native";
+import { avertir } from "@/lib/actions";
 import type { PhotoLocale } from "@/lib/brouillon";
 import { pluriel } from "@/lib/format";
 import { c, rayon } from "@/lib/theme";
-import type { Photo } from "@/lib/types";
+import type { Photo, PhotoLavage } from "@/lib/types";
 import { T } from "@/ui/base";
+import { sourcePhoto, useEntetes, Visionneuse } from "@/ui/Visionneuse";
 
 /** Les six vues demandées sur les maquettes ; d'autres peuvent s'ajouter. */
 export const VUES = ["Avant", "Arrière", "Gauche", "Droite", "Intérieur AV", "Intérieur AR"];
@@ -42,13 +44,18 @@ async function prendre(): Promise<string | null> {
 
 const nouvelId = () => String(Date.now());
 
-export function GrillePhotos({ titre, locales, envoyees, ajouter, retirer, supprimer }: {
-  titre: string; locales: PhotoLocale[]; envoyees: Photo[];
+export function GrillePhotos({ titre, chemin, locales, envoyees, ajouter, retirer, supprimer }: {
+  titre: string;
+  /** Adresse des photos déjà envoyées, sans leur clé. */
+  chemin: string;
+  locales: PhotoLocale[]; envoyees: Photo[];
   ajouter: (p: PhotoLocale) => void; retirer: (id: string) => void;
   /** Retire du dossier une photo déjà envoyée. */
   supprimer: (cle: string) => void;
 }) {
   const [enCours, setEnCours] = useState<string | null>(null);
+  const enTetes = useEntetes();
+  const [vue, setVue] = useState<{ photo: PhotoLavage; refaire: () => void } | null>(null);
   const autres = [
     ...envoyees.filter((p) => !VUES.includes(p.libelle)).map((p) => p.libelle),
     ...locales.filter((p) => !VUES.includes(p.libelle)).map((p) => p.libelle),
@@ -58,13 +65,11 @@ export function GrillePhotos({ titre, locales, envoyees, ajouter, retirer, suppr
   const toucher = async (libelle: string) => {
     const locale = locales.find((p) => p.libelle === libelle);
     if (locale) {
-      if (await confirmer(libelle, "Retirer cette photo pour la refaire ?", "Retirer", true)) retirer(locale.id);
-      return;
+      return setVue({ photo: { libelle, chemin: locale.uri }, refaire: () => retirer(locale.id) });
     }
     const envoyee = envoyees.find((p) => p.libelle === libelle);
     if (envoyee) {
-      if (await confirmer(libelle, "Cette photo est au dossier. La retirer pour la refaire ?", "Retirer", true)) supprimer(envoyee.cle);
-      return;
+      return setVue({ photo: { libelle, chemin: `${chemin}/${envoyee.cle}` }, refaire: () => supprimer(envoyee.cle) });
     }
     setEnCours(libelle);
     try {
@@ -80,6 +85,7 @@ export function GrillePhotos({ titre, locales, envoyees, ajouter, retirer, suppr
 
   return (
     <View style={{ gap: 10 }}>
+      {vue && <Visionneuse photos={[vue.photo]} depart={0} fermer={() => setVue(null)} action={{ titre: "Retirer et refaire", faire: () => { setVue(null); vue.refaire(); } }} />}
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <T poids="gras" taille={17}>{titre}</T>
         <T poids="demi" taille={14} couleur={prises === VUES.length ? c.vert : c.jaune}>{`${prises} / ${VUES.length} prises`}</T>
@@ -87,6 +93,8 @@ export function GrillePhotos({ titre, locales, envoyees, ajouter, retirer, suppr
       <View style={{ flexDirection: "row", flexWrap: "wrap", marginHorizontal: -4 }}>
         {[...VUES, ...autres, suivante].map((libelle) => {
           const locale = locales.find((p) => p.libelle === libelle);
+          const envoyee = envoyees.find((p) => p.libelle === libelle);
+          const apercu = locale?.uri ?? (envoyee?.disponible ? `${chemin}/${envoyee.cle}` : null);
           const faite = !!locale || envoyees.some((p) => p.libelle === libelle);
           const ajout = libelle === suivante;
           const Ic = ajout ? Plus : Camera;
@@ -96,10 +104,10 @@ export function GrillePhotos({ titre, locales, envoyees, ajouter, retirer, suppr
                 onPress={() => void toucher(libelle)}
                 disabled={enCours !== null}
                 accessibilityRole="button"
-                accessibilityLabel={ajout ? "Ajouter une photo de détail" : `${libelle}${faite ? ", photo prise" : ", à prendre"}`}
+                accessibilityLabel={ajout ? "Ajouter une photo de détail" : `${libelle}${faite ? ", voir la photo" : ", à prendre"}`}
                 style={{ aspectRatio: 1, borderRadius: rayon.surface, borderWidth: 2, borderColor: faite ? c.encre : c.surface, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", overflow: "hidden", gap: 5 }}
               >
-                {locale && <Image source={{ uri: locale.uri }} style={{ position: "absolute", inset: 0, opacity: 0.45 }} />}
+                {apercu && enTetes && <Image source={sourcePhoto(apercu, enTetes)} style={{ position: "absolute", inset: 0, opacity: 0.45 }} contentFit="cover" />}
                 {enCours === libelle ? <ActivityIndicator color={c.encre} /> : faite ? <Check color={c.encre} size={22} strokeWidth={3} /> : <Ic color={c.encre} size={22} />}
                 <T poids="demi" taille={13} couleur={faite ? c.encre : c.gris} style={{ textAlign: "center" }}>{ajout ? "Détail" : libelle}</T>
               </Pressable>

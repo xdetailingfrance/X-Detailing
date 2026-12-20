@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { elargirAlertesEchues } from "@/lib/alertes";
 import { zoneAnnoncee } from "@/lib/bareme";
 import { JOURS_RESERVABLES } from "@/lib/disponibilites";
 import { paiementEnLigneActif } from "@/lib/paiement";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 // Ce que la page d'accueil du site affiche, pour l'application. Public, comme
 // elle. Le prix facturé reste recalculé à la réservation.
 export async function GET() {
+  after(elargirAlertesEchues);
   const [prestations, options, zone, plusChoisie] = await Promise.all([prestationsPubliques(), optionsPubliques(), zoneAnnoncee(), packLePlusChoisi()]);
   return NextResponse.json({
     prestations: prestations.map((p) => ({

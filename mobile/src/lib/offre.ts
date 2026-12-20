@@ -11,11 +11,11 @@ export const desPrix = (p: Prestation) => ({ ...moinsCher(p), plusieurs: p.tarif
 export function promotionEnCours(catalogue: Catalogue) {
   const remisees = catalogue.prestations.filter((p) => p.promotion && p.tarifs.some((t) => t.prix < t.prixPlein));
   if (remisees.length === 0) return null;
-  const taux = new Set(remisees.flatMap((p) => p.tarifs.map((t) => Math.round((1 - t.prix / t.prixPlein) * 100))));
+  const taux = new Set(remisees.flatMap((p) => p.tarifs.map((t) => Math.round((1 - t.prix / t.prixPlein) * 1000) / 10)));
   const unique = taux.size === 1 ? [...taux][0]! : null;
   return {
     nom: remisees[0]!.promotion!.nom,
-    valeur: unique ? `−${unique} %` : remisees[0]!.promotion!.mention,
+    valeur: unique ? `−${String(unique).replace(".", ",")} %` : remisees[0]!.promotion!.mention,
     partout: remisees.length === catalogue.prestations.length,
   };
 }

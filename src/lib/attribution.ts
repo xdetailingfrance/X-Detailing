@@ -23,7 +23,7 @@ import { journaliser } from "@/lib/audit";
 
 export type Attribution =
   | { attribue: true; operateurId: string; motif: "perimetre" | "unique" | "meilleur" }
-  | { attribue: false; motif: "aucun-operateur" | "hors-perimetre" | "adresse-inconnue" | "aucun-disponible" };
+  | { attribue: false; motif: "alerte" | "aucun-operateur" | "hors-perimetre" | "adresse-inconnue" | "aucun-disponible" };
 
 /** Opérateurs actifs dont le secteur couvre ce point. */
 export async function operateursCouvrant(latitude: number, longitude: number, tx: Tx = db) {
@@ -39,6 +39,40 @@ export async function operateursCouvrant(latitude: number, longitude: number, tx
 }
 
 /**
+ * Opérateurs à qui proposer ce rendez-vous : actifs, avec un compte pour
+ * répondre, dans la zone, et libres à cette heure. Un opérateur dont le
+ * secteur n'a pas de périmètre n'est retenu que si aucun périmètre ne couvre
+ * l'adresse : sans réglage, tout le monde est dans la zone.
+ */
+export async function operateursAlertables(rdv: RendezVous) {
+  const operateurs = await db.operateur.findMany({
+    where: { statut: "ACTIF", utilisateur: { actif: true } },
+    include: { secteur: true, utilisateur: { select: { id: true, role: true, _count: { select: { appareils: true } } } } },
+  });
+  const point = await assurerGeocodage(rdv.adresseId);
+  let zone = operateurs;
+  if (point) {
+    const couvrants = new Set((await operateursCouvrant(point.latitude, point.longitude)).map((o) => o.id));
+    zone = couvrants.size
+      ? operateurs.filter((o) => couvrants.has(o.id))
+      : operateurs.filter((o) => o.secteur?.latitude == null || o.secteur.longitude == null || o.secteur.rayonKm == null);
+  }
+  const occupes = await Promise.all(zone.map((o) => occupe(o.id, rdv)));
+  return zone.filter((_, i) => !occupes[i]);
+}
+
+/** L'opérateur a-t-il déjà un rendez-vous qui empiète sur celui-ci ? */
+export async function occupe(operateurId: string, rdv: RendezVous, tx: Tx = db) {
+  const debut = rdv.dateHeure.getTime();
+  const fin = debut + rdv.dureeMinutes * 60000;
+  const voisins = await tx.rendezVous.findMany({
+    where: { operateurId, id: { not: rdv.id }, statut: { not: "ANNULE" }, dateHeure: { gt: new Date(debut - 86400000), lt: new Date(fin) } },
+    select: { dateHeure: true, dureeMinutes: true },
+  });
+  return voisins.some((v) => v.dateHeure.getTime() + v.dureeMinutes * 60000 > debut);
+}
+
+/**
  * Attribue le rendez-vous et prévient qui de droit. Idempotent : un
  * rendez-vous déjà affecté n'est pas réattribué.
  */
@@ -47,6 +81,12 @@ export async function attribuerAutomatiquement(rdv: RendezVous): Promise<Attribu
 
   const actifs = await db.operateur.count({ where: { statut: "ACTIF" } });
   if (actifs === 0) return { attribue: false, motif: "aucun-operateur" };
+
+  // Réservé en ligne, et plusieurs laveurs peuvent y aller : on leur propose
+  // (src/lib/alertes.ts), une fois l'acompte payé, au lieu de choisir pour eux.
+  if (rdv.source === "SITE_CLIENT" && actifs > 1 && (await operateursAlertables(rdv)).length > 1) {
+    return { attribue: false, motif: "alerte" };
+  }
 
   const point = await assurerGeocodage(rdv.adresseId);
   let choisi: string | null = null;

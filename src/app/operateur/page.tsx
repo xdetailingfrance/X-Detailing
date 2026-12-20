@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { demandesOuvertes } from "@/lib/alertes";
 import { getSession } from "@/lib/session";
 import { listerRendezVousAvecRelations } from "@/lib/queries";
-import { dateParis, debutSemaineParis, decalerJour, dureeLisible, formatParis, jourParis } from "@/lib/heure";
+import { dateParis, debutSemaineParis, decalerJour, dureeLisible, formatParis, jourParis, libelleDateHeure } from "@/lib/heure";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export default async function EspaceOperateurPage() {
   const session = await getSession();
   if (!session?.operateurId) redirect("/login");
 
+   const demandes = await demandesOuvertes(session.operateurId);
    const lundi = jourParis(debutSemaineParis(new Date()));
    const rendezVous = await listerRendezVousAvecRelations({
      operateurId: session.operateurId,
@@ -55,6 +57,21 @@ export default async function EspaceOperateurPage() {
            {rendezVous.length} RDV DÉJÀ PLANIFIÉS
          </p>
        </div>
+
+        {demandes.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <h2 className="text-lg font-medium">Lavages à prendre</h2>
+            {demandes.map((d) => (
+              <Link key={d.id} href={`/operateur/demandes/${d.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--accent)]/60 bg-[var(--surface)] p-3 hover:bg-[var(--surface-2)]">
+                <span>
+                  <span className="font-medium">{d.ville}</span>
+                  <span className="block text-sm text-[var(--muted)]">{libelleDateHeure(d.dateHeure)} · {d.prestation}</span>
+                </span>
+                <span className="text-sm text-[var(--accent)]">Voir →</span>
+              </Link>
+            ))}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {parJour.map(({ date, rdv }) => (

@@ -268,6 +268,7 @@ export default function DossierOperateur() {
           </Carte>
           <GrillePhotos
             titre="Photos avant"
+            chemin={`/api/photos/${id}/avant`}
             locales={brouillon.avant}
             envoyees={rdv.photosAvant}
             ajouter={(p) => ajouterPhoto("avant", p)}
@@ -329,6 +330,7 @@ export default function DossierOperateur() {
         <>
           <GrillePhotos
             titre="Photos après"
+            chemin={`/api/photos/${id}/apres`}
             locales={brouillon.apres}
             envoyees={rdv.photosApres}
             ajouter={(p) => ajouterPhoto("apres", p)}

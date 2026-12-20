@@ -15,8 +15,9 @@ import { desPrix, prix, promotionEnCours } from "@/lib/offre";
 import { useRequete } from "@/lib/requete";
 import { useSession } from "@/lib/session";
 import { c, graisse, rayon } from "@/lib/theme";
-import type { AccueilClient, Catalogue, Lavage, Lieu, Prestation } from "@/lib/types";
+import type { AccueilClient, Catalogue, Lavage, Lieu, Point, Prestation } from "@/lib/types";
 import { BoutonIcone, Etat, Ligne, Liste, Logo, Squelette, T, Touche } from "@/ui/base";
+import { CarteCamions } from "@/ui/CarteCamions";
 import { ecrireLieu } from "@/ui/ChampAdresse";
 import { enDirect, ouvrirLavage, refaireLavage } from "@/ui/Lavages";
 import { Cloche } from "@/ui/Notifications";
@@ -31,6 +32,7 @@ export default function Accueil() {
   const { width } = useWindowDimensions();
   const { donnees: catalogue, erreur, recharger } = useRequete<Catalogue>("/api/reservation/catalogue", true);
   const { donnees: d, recharger: relire } = useRequete<AccueilClient>(compte ? "/api/client/accueil" : null, true);
+  const { donnees: flotte, recharger: relireCamions } = useRequete<Camions>("/api/reservation/camions");
   const [adresse, setAdresse] = useState("");
   const [tire, setTire] = useState(false);
   const [decolle, setDecolle] = useState(false);
@@ -49,7 +51,7 @@ export default function Accueil() {
   };
   const actualiser = async () => {
     setTire(true);
-    await Promise.all([recharger(), relire()]);
+    await Promise.all([recharger(), relire(), relireCamions()]);
     setTire(false);
   };
 
@@ -87,6 +89,7 @@ export default function Accueil() {
               </View>
             )}
           </View>
+          {flotte && flotte.disponibles > 0 && <Disponibles {...flotte} />}
           {prochain && !enDirect(prochain) && <Prochain lavage={prochain} />}
           {dernier && catalogue?.prestations.some((p) => p.packId === dernier.packId) && <Refaire lavage={dernier} />}
           {catalogue && <Promotion catalogue={catalogue} />}
@@ -131,6 +134,23 @@ export default function Accueil() {
           </>
         )}
       </ScrollView>
+    </View>
+  );
+}
+
+type Camions = { disponibles: number; camions: Point[] };
+/** Les camions qui se sont déclarés prêts. Aucun : rien ne s'affiche. */
+function Disponibles({ disponibles: n, camions }: Camions) {
+  return (
+    <View accessible accessibilityLabel={n > 1 ? `${n} camions disponibles` : "Un camion disponible"} style={{ borderRadius: rayon.photo, overflow: "hidden", backgroundColor: c.surface }}>
+      <CarteCamions camions={camions} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 16 }}>
+        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.vert }} />
+        <View style={{ flex: 1 }}>
+          <T poids="demi" taille={17}>{n > 1 ? `${n} camions disponibles` : "Un camion disponible"}</T>
+          <T taille={14} couleur={c.gris}>{camions.length ? "Position approchée, en ce moment" : "Prêt à intervenir en ce moment"}</T>
+        </View>
+      </View>
     </View>
   );
 }

@@ -11,7 +11,8 @@
 import Stripe from "stripe";
 import type { Devis, RendezVous } from "@/lib/types";
 import { db, enregistrerRdv, historiserDevis, historiserRdv, versDevis, versRdv } from "@/lib/db";
-import { annoncerDevis, annoncerReservation, prevenirClientRdv, prevenirOperateurRdv } from "@/lib/notificationsRdv";
+import { annoncerDevis, prevenirClientRdv, prevenirOperateurRdv } from "@/lib/notificationsRdv";
+import { publierReservation } from "@/lib/alertes";
 import { changerStatut, trouverRendezVous } from "@/lib/rendezVous";
 import { appliquerActionWorkflow } from "@/lib/workflow";
 import { emailAcompteDevisPaye, emailConfirmationReservation, emailFacture, emailNouvelleReservation } from "@/lib/email";
@@ -122,7 +123,7 @@ export async function enregistrerPaiement(rdvId: string, sessionId: string) {
     // au moment où l'acompte rend la réservation réelle.
     await emailNouvelleReservation(rdv).catch((e) => console.error("Avis de réservation non envoyé", e));
     await prevenirClientRdv(rdv, "CONFIRME");
-    await annoncerReservation(rdv);
+    await publierReservation(rdv);
   }
   return rdv;
 }

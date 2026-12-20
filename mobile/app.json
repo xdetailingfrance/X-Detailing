@@ -65,7 +65,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "X Detailing partage votre position avec le client pendant votre trajet vers lui, et seulement pendant ce trajet.",
+          "locationWhenInUsePermission": "X Detailing partage votre position avec le client pendant votre trajet vers lui et, de façon approchée, quand vous vous déclarez disponible.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "motionUsagePermission": false,

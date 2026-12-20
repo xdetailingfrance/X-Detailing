@@ -2,13 +2,17 @@ import { router } from "expo-router";
 import ChartColumn from "lucide-react-native/icons/chart-column";
 import Clock from "lucide-react-native/icons/clock";
 import Euro from "lucide-react-native/icons/euro";
+import { useEffect } from "react";
 import { Pressable, View } from "react-native";
 import { euros, jourLong, pluriel } from "@/lib/format";
+import { surReception } from "@/lib/notifications";
 import { useRequete } from "@/lib/requete";
 import { useSession } from "@/lib/session";
 import { c } from "@/lib/theme";
 import type { LigneRdv } from "@/lib/types";
 import { Bouton, Carte, Chiffre, EnTete, Etat, Ligne, Liste, Page, T, Titre, Vide } from "@/ui/base";
+import type { Tournee } from "../../operateur/(onglets)";
+import { CarteDemande } from "@/ui/Demandes";
 import { LigneRendezVous } from "@/ui/rdv";
 import { Cloche, ProposerNotifications } from "@/ui/Notifications";
 
@@ -21,15 +25,19 @@ type Accueil = {
 export default function AccueilDirection() {
   const { compte } = useSession();
   const { donnees, erreur, chargement, recharger } = useRequete<Accueil>("/api/direction/accueil", true);
+  // Le patron qui lave lui-même : les demandes lui arrivent en premier.
+  const { donnees: tournee, recharger: relire } = useRequete<Tournee>(compte?.operateur ? "/api/operateur/tournee" : null);
+  useEffect(() => surReception(() => void relire()), [relire]);
   const f = donnees?.finances;
   return (
     <Page
-      rafraichir={() => void recharger()}
+      rafraichir={() => { void recharger(); void relire(); }}
       enCours={chargement}
       entete={<EnTete surtitre={jourLong(new Date().toISOString())} titre={`Bonjour ${compte?.nom ?? ""}`.trim()} droite={<Cloche />} />}
     >
       <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
       <ProposerNotifications />
+      {tournee?.demandes?.map((d) => <CarteDemande key={d.id} demande={d} />)}
       {donnees && (
         <>
           {donnees.aConfirmer > 0 && (
