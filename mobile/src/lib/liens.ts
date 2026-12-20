@@ -16,6 +16,8 @@ export function ecranDuLien(lien: string | null | undefined, compte: Compte): st
     return lien.startsWith("/espace-pro/factures") && compte.permissions.includes("factures") ? "/pro/factures" : "/pro";
   }
   if (lien === "/operateur") return compte.operateur ? "/operateur" : null;
+  const demande = trouve(`/operateur/demandes/${id}`);
+  if (demande) return compte.operateur ? `/operateur/demande/${demande[1]}` : null;
   const mission = trouve(`/operateur/rendez-vous/${id}`);
   if (mission) return compte.operateur ? `/operateur/rdv/${mission[1]}` : null;
   if (compte.role === "OPERATEUR") return null;

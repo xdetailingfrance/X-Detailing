@@ -18,11 +18,11 @@ export default function Plus() {
   if (!compte) return null;
   const peut = (p: string) => compte.permissions.includes(p);
   const gestion = [
-    peut("devis") && <Ligne key="d" icone={FileText} titre="Devis" detail="Envoyés, acceptés, à relancer" onPress={() => router.push("/direction/devis")} />,
-    peut("finances") && <Ligne key="f" icone={Euro} titre="Factures" detail="Émises, payées, en retard" onPress={() => router.push("/direction/factures")} />,
+    peut("devis") && <Ligne key="d" icone={FileText} titre="Devis" detail="Créer, envoyer, relancer" onPress={() => router.push("/direction/devis")} />,
+    peut("finances") && <Ligne key="f" icone={Euro} titre="Factures" detail="Ouvrir, renvoyer, suivre les paiements" onPress={() => router.push("/direction/factures")} />,
     peut("finances") && <Ligne key="s" icone={ChartColumn} titre="Statistiques" detail="CA, encaissements, panier moyen" onPress={() => router.push("/direction/statistiques")} />,
-    peut("pro") && <Ligne key="c" icone={Briefcase} titre="Contrats pro" detail="Sociétés et prochains passages" onPress={() => router.push("/direction/contrats")} />,
-    peut("tarifs") && <Ligne key="p" icone={Tag} titre="Promotions" detail="Activer ou suspendre une opération" onPress={() => router.push("/direction/promotions")} />,
+    peut("pro") && <Ligne key="c" icone={Briefcase} titre="Contrats pro" detail="Nouvelle société, contrat et prix" onPress={() => router.push("/direction/contrats")} />,
+    peut("tarifs") && <Ligne key="p" icone={Tag} titre="Promotions" detail="Lancer ou suspendre une opération" onPress={() => router.push("/direction/promotions")} />,
   ];
   return (
     <Page entete={<Identite nom={[compte.operateur?.prenom, compte.operateur?.nom].filter(Boolean).join(" ") || compte.nom || compte.email} detail={ROLES[compte.role]} />}>

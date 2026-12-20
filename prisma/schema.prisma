@@ -245,6 +245,12 @@ model Operateur {
     sousLicence           Boolean               @default(true)
     /// Taux de commission de licence propre à cet opérateur.
     tauxCommission        Decimal               @default(0.18) @db.Decimal(5, 4)
+    /// Dernière position donnée par un opérateur qui s'est dit disponible. Seul
+    /// ce point est gardé ; il s'efface quand il se retire, et ne compte plus
+    /// au bout d'une heure sans nouvelle.
+    dispoLatitude         Float?
+    dispoLongitude        Float?
+    dispoAt               DateTime?
     createdAt             DateTime              @default(now())
     updatedAt             DateTime              @updatedAt
     rendezVous            RendezVous[]
@@ -400,6 +406,7 @@ model RendezVous {
     version                  Int                   @default(0)
 
     // Workflow opérateur.
+    alerte                   AlerteLavage?
     suiviToken               String                @unique
     routeDemarreeAt          DateTime?
     // Dernière position connue de l'opérateur pendant le trajet. Seul le
@@ -497,6 +504,23 @@ model RendezVousOption {
   quantite     Int        @default(1)
 
     @@unique([rendezVousId, optionId])
+}
+
+/// Réservation en ligne proposée aux laveurs de la zone : le patron d'abord,
+/// puis tous les autres ; le premier qui accepte l'emporte.
+model AlerteLavage {
+  rendezVousId  String     @id
+  rendezVous    RendezVous @relation(fields: [rendezVousId], references: [id], onDelete: Cascade)
+  /// Opérateur prévenu en premier. Nul : tout le monde l'a été d'un coup.
+  prioritaireId String?
+  /// Heure à laquelle les autres sont prévenus si le premier n'a rien dit.
+  elargirAt     DateTime
+  elargieAt     DateTime?
+  /// Opérateurs qui ont répondu « je ne peux pas ».
+  refus         String[]   @default([])
+  createdAt     DateTime   @default(now())
+
+  @@index([elargieAt, elargirAt])
 }
 
 model AffectationCandidat {

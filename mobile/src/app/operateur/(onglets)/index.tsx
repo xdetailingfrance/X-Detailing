@@ -1,21 +1,26 @@
 import { router } from "expo-router";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
 import List from "lucide-react-native/icons/list";
+import { useEffect } from "react";
 import { View } from "react-native";
 import { cleJour, euros, heure, jourLong } from "@/lib/format";
+import { surReception } from "@/lib/notifications";
 import { useRequete } from "@/lib/requete";
 import { useSession } from "@/lib/session";
 import { c, rayon } from "@/lib/theme";
-import type { LigneRdv } from "@/lib/types";
+import type { DemandeLavage, LigneRdv } from "@/lib/types";
 import { Bouton, Chiffre, EnTete, Etat, Liste, Page, Pastille, T, Titre, Vide } from "@/ui/base";
+import { CarteDemande, Disponible } from "@/ui/Demandes";
 import { LigneRendezVous, STATUTS } from "@/ui/rdv";
 import { Cloche, ProposerNotifications } from "@/ui/Notifications";
 
-export type Tournee = { lundi: string; aujourdhui: string; rendezVous: LigneRdv[] };
+export type Tournee = { lundi: string; aujourdhui: string; rendezVous: LigneRdv[]; demandes?: DemandeLavage[]; disponible?: boolean };
 
 export default function Aujourdhui() {
   const { compte } = useSession();
   const { donnees, erreur, chargement, recharger } = useRequete<Tournee>("/api/operateur/tournee", true);
+  // Une demande arrivée l'application ouverte s'affiche sans attendre.
+  useEffect(() => surReception(() => void recharger()), [recharger]);
   const duJour = donnees?.rendezVous.filter((r) => cleJour(r.dateHeure) === donnees.aujourdhui) ?? [];
   // Un dossier commencé passe avant l'heure : c'est là que l'opérateur est.
   const prochain =
@@ -32,6 +37,8 @@ export default function Aujourdhui() {
       <ProposerNotifications />
       {donnees && (
         <>
+          {donnees.demandes?.map((d) => <CarteDemande key={d.id} demande={d} />)}
+          <Disponible key={String(donnees.disponible)} depart={!!donnees.disponible} />
           <View style={{ flexDirection: "row", gap: 13 }}>
             <Chiffre icone={CalendarDays} titre="Aujourd'hui" valeur={`${duJour.length} RDV`} />
             <Chiffre icone={List} titre="Cette semaine" valeur={`${donnees.rendezVous.length} RDV`} onPress={() => router.navigate("/operateur/semaine")} />

@@ -11,6 +11,7 @@ export async function ouvrirPdf(chemin: string, nom: string) {
 
 /** Une photo du lavage, copiée puis proposée au partage : l'adresse privée du dossier ne circule pas. */
 export async function partagerPhoto(chemin: string) {
+  if (!chemin.startsWith("/")) return Sharing.shareAsync(chemin, { mimeType: "image/jpeg", UTI: "public.jpeg" });
   const cible = new File(Paths.cache, "x-detailing.jpg");
   const fichier = await File.downloadFileAsync(`${BASE}${chemin}`, cible, { headers: await entetes(), idempotent: true });
   await Sharing.shareAsync(fichier.uri, { mimeType: "image/jpeg", UTI: "public.jpeg" });

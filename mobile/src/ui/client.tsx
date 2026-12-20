@@ -1,22 +1,19 @@
 import Camera from "lucide-react-native/icons/camera";
 import Check from "lucide-react-native/icons/check";
 import MoveHorizontal from "lucide-react-native/icons/move-horizontal";
-import Share from "lucide-react-native/icons/share";
 import Star from "lucide-react-native/icons/star";
-import X from "lucide-react-native/icons/x";
-import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Image } from "expo-image";
-import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { Animated, Platform, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { avertir } from "@/lib/actions";
 import { api, BASE } from "@/lib/api";
-import { partagerPhoto } from "@/lib/pdf";
 import { c, rayon } from "@/lib/theme";
 import { vibrer } from "@/lib/vibrer";
 import type { PhotoLavage } from "@/lib/types";
 import { Barre, Logo, T, Touche } from "@/ui/base";
 import { Attente } from "@/ui/dessins";
+import { Visionneuse } from "@/ui/Visionneuse";
 
 /** Barres de progression : réservation en 4 temps, jour J en 5. */
 export function Barres({ rang, total, titre }: { rang: number; total: number; titre?: string }) {
@@ -92,19 +89,21 @@ export function CarteSignature({ signe, titre, detail }: { signe: boolean; titre
 const VUES = [["Avant", "Avant"], ["Arrière", "Arrière"], ["Gauche", "Côté gauche"], ["Droite", "Côté droit"], ["Intérieur AV", "Intérieur AV"], ["Intérieur AR", "Intérieur AR"]] as const;
 /** Les six vues du tour du véhicule, cochées à mesure que les photos arrivent. */
 export function VuesPrises({ photos }: { photos: PhotoLavage[] }) {
+  const [ouverte, setOuverte] = useState<number | null>(null);
   const autres = photos.filter((p) => !VUES.some(([cle]) => cle === p.libelle)).map((p) => [p.chemin, p.libelle] as const);
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", margin: -4.5 }}>
+      {ouverte !== null && <Visionneuse photos={photos} depart={ouverte} fermer={() => setOuverte(null)} />}
       {[...VUES, ...autres].map(([cle, nom]) => {
         const photo = photos.find((p) => p.libelle === cle || p.chemin === cle);
         return (
           <View key={cle} style={{ width: "33.333%", padding: 4.5 }}>
-            <View accessible accessibilityLabel={`${nom} : ${photo ? "photo prise" : "pas encore de photo"}`} style={[s.vue, photo && { borderColor: c.encre }]}>
+            <Pressable disabled={!photo} onPress={() => setOuverte(photos.indexOf(photo!))} accessibilityRole={photo ? "button" : undefined} accessibilityLabel={`${nom} : ${photo ? "voir la photo" : "pas encore de photo"}`} style={[s.vue, photo && { borderColor: c.encre }]}>
               {photo && <Image source={{ uri: `${BASE}${photo.chemin}` }} style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} />}
               <Camera color={photo ? c.encre : c.gris} size={21} />
               <T poids="demi" taille={13} couleur={photo ? c.encre : c.gris} style={{ textAlign: "center" }} numberOfLines={1}>{nom}</T>
               {photo && <View style={s.coche}><Check color="#fff" size={12} strokeWidth={3} /></View>}
-            </View>
+            </Pressable>
           </View>
         );
       })}
@@ -153,28 +152,6 @@ export function vueComparable(avant: PhotoLavage[], apres: PhotoLavage[]) {
     if (b) return { avant: b, apres: a };
   }
   return null;
-}
-
-/** Photos en plein écran, qu'on fait glisser. */
-export function Visionneuse({ photos, depart, fermer }: { photos: PhotoLavage[]; depart: number; fermer: () => void }) {
-  const marges = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  const [rang, setRang] = useState(depart);
-  return (
-    <Modal animationType="fade" onRequestClose={fermer} statusBarTranslucent>
-      <StatusBar style="light" />
-      <View style={{ flex: 1, backgroundColor: c.nuit }}>
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: depart * width, y: 0 }} onMomentumScrollEnd={(e) => setRang(Math.round(e.nativeEvent.contentOffset.x / width))}>
-          {photos.map((p) => <Image key={p.chemin} source={{ uri: `${BASE}${p.chemin}` }} style={{ width, height }} contentFit="contain" accessibilityLabel={p.libelle} />)}
-        </ScrollView>
-        <View pointerEvents="box-none" style={{ position: "absolute", top: marges.top + 8, left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <Touche onPress={fermer} accessibilityLabel="Fermer" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" }}><X color="#fff" size={22} /></Touche>
-          <T poids="demi" taille={17} couleur="#fff" style={{ flex: 1, textAlign: "center" }}>{`${photos[rang]?.libelle ?? ""} · ${rang + 1}/${photos.length}`}</T>
-          <Touche onPress={() => void partagerPhoto(photos[rang]!.chemin).catch((e) => avertir("Partage impossible", e instanceof Error ? e.message : undefined))} accessibilityLabel="Partager cette photo" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" }}><Share color="#fff" size={20} /></Touche>
-        </View>
-      </View>
-    </Modal>
-  );
 }
 
 /** Une note, une fois. */

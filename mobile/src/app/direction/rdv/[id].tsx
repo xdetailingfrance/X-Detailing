@@ -6,18 +6,20 @@ import MessageSquare from "lucide-react-native/icons/message-square";
 import Phone from "lucide-react-native/icons/phone";
 import User from "lucide-react-native/icons/user";
 import Users from "lucide-react-native/icons/users";
-import { useEffect, useState } from "react";
-import { Image, Platform, ScrollView, View } from "react-native";
+import { useState } from "react";
+import { Image } from "expo-image";
+import { ScrollView, View } from "react-native";
 import { appeler, avertir, confirmer, ecrireMail, ecrireSms, itineraire } from "@/lib/actions";
-import { api, BASE, entetes, ErreurApi } from "@/lib/api";
+import { api, ErreurApi } from "@/lib/api";
 import { cleJour, dateCourte, duree, euros, finDe, heure, jourLong, pluriel } from "@/lib/format";
 import { useRequete } from "@/lib/requete";
 import { usePermission } from "@/lib/session";
-import { c } from "@/lib/theme";
+import { c, rayon } from "@/lib/theme";
 import { CATEGORIES, type Dossier, type Photo } from "@/lib/types";
-import { Barre, Bouton, Carte, Champ, Encart, Etat, Info, Ligne, Liste, Page, Pastille, Rubrique, T } from "@/ui/base";
+import { Barre, Bouton, Carte, Champ, Encart, Etat, Info, Ligne, Liste, Page, Pastille, Rubrique, T, Touche } from "@/ui/base";
 import { ChoixCreneau } from "@/ui/ChoixCreneau";
 import { PastilleStatut } from "@/ui/rdv";
+import { sourcePhoto, useEntetes, Visionneuse } from "@/ui/Visionneuse";
 
 type DossierDirection = Dossier & { nbPassages: number; photosVisibles: boolean; historique: { horodatage: string; libelle: string }[] };
 type Candidat = { operateurId: string; distanceKm: number; etaMinutes: number };
@@ -211,21 +213,22 @@ export default function DetailRdv() {
   );
 }
 
-/** Photos privées : l'image est demandée avec la session, jamais par une adresse publique. */
+/** Les photos d'une étape, qu'on touche pour les voir en grand. */
 function Bande({ titre, rdvId, etape, photos, visibles }: { titre: string; rdvId: string; etape: "avant" | "apres"; photos: Photo[]; visibles: boolean }) {
-  const [enTetes, setEnTetes] = useState<Record<string, string> | null>(null);
-  useEffect(() => void entetes().then(setEnTetes), []);
-  const lisibles = visibles && Platform.OS !== "web" ? photos.filter((p) => p.disponible) : [];
+  const enTetes = useEntetes();
+  const [ouverte, setOuverte] = useState<number | null>(null);
+  const lisibles = visibles ? photos.filter((p) => p.disponible).map((p) => ({ libelle: p.libelle, chemin: `/api/photos/${rdvId}/${etape}/${p.cle}` })) : [];
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 10 }}>
       <Info nom={titre} valeur={pluriel(photos.length, "photo")} />
+      {ouverte !== null && <Visionneuse photos={lisibles} depart={ouverte} fermer={() => setOuverte(null)} />}
       {enTetes && lisibles.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {lisibles.map((p) => (
-            <View key={p.cle} style={{ gap: 3, width: 130 }}>
-              <Image accessibilityLabel={`${titre}, ${p.libelle}`} source={{ uri: `${BASE}/api/photos/${rdvId}/${etape}/${p.cle}`, headers: enTetes }} style={{ width: 130, height: 98, borderRadius: 8, backgroundColor: c.surface }} />
-              <T taille={12} couleur={c.gris} numberOfLines={1}>{p.libelle}</T>
-            </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          {lisibles.map((p, i) => (
+            <Touche key={p.chemin} onPress={() => setOuverte(i)} accessibilityLabel={`${titre}, ${p.libelle} : agrandir`} style={{ gap: 4, width: 150 }}>
+              <Image source={sourcePhoto(p.chemin, enTetes)} style={{ width: 150, height: 113, borderRadius: rayon.surface, backgroundColor: c.surface }} contentFit="cover" transition={150} />
+              <T taille={13} couleur={c.gris} numberOfLines={1}>{p.libelle}</T>
+            </Touche>
           ))}
         </ScrollView>
       )}

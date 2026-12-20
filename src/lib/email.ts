@@ -675,6 +675,33 @@ export async function emailAffectationOperateur(rdv: RendezVous) {
  * même lien d'avis — sur une facture fictive. Sans cela, il faudrait
  * clôturer une vraie prestation pour vérifier que la chaîne fonctionne.
  */
+/**
+ * Lavage proposé à un laveur qui n'a pas l'application : sans ce message, il
+ * n'aurait aucun moyen de le savoir. Ni nom, ni téléphone, ni rue du client :
+ * rien n'est encore décidé.
+ */
+export async function emailDemandeLavage(rdv: RendezVous, laveur: { prenom: string; nom: string; email: string | null }) {
+  if (!laveur.email) return { envoye: false, erreur: "opérateur sans adresse e-mail" };
+  const { adresse, pack } = await contexte(rdv);
+  const ville = adresse?.ville ?? "votre secteur";
+  return envoyerEmail({
+    destinataire: laveur.email,
+    nom: `${laveur.prenom} ${laveur.nom}`,
+    sujet: `Un lavage a été demandé à ${ville}`,
+    html: gabarit(
+      `Un lavage a été demandé à ${ville}`,
+      `<p>Bonjour ${laveur.prenom},</p>
+       <p><strong>${quand(rdv.dateHeure)}</strong><br>${pack ? titrePrestation(pack.id, pack.nom) : "Prestation"} · ${dureeLisible(rdv.dureeMinutes)}</p>
+       <p>Le premier qui accepte prend le rendez-vous.</p>`,
+      { libelle: "Voir la demande", href: `${origineSite()}/operateur/demandes/${rdv.id}` }
+    ),
+    action: "EMAIL_DEMANDE_LAVAGE",
+    entite: "RendezVous",
+    entiteId: rdv.id,
+    rendezVous: rdv,
+  });
+}
+
 export async function emailFactureTest(destinataire: string) {
   const facture = factureDemo();
   // Sans pièce jointe, comme le message réel : un envoi de contrôle qui ne

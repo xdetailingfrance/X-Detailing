@@ -92,6 +92,11 @@ export type DetailLavage = Lavage & {
   photosAvant: PhotoLavage[]; photosApres: PhotoLavage[];
   note: number | null; avisGoogle: string; confirmeParSms: boolean;
 };
+/** Un lavage proposé : ce qu'il faut pour décider, rien du client. */
+export type DemandeLavage = {
+  id: string; etat: "LIBRE"; dateHeure: string; dureeMinutes: number; ville: string; codePostal: string | null; prestation: string;
+  categorie: Categorie; vehicule: string | null; options: string[]; distanceKm: number | null; elargirAt: string | null;
+};
 export type Point = { latitude: number; longitude: number };
 export type SuiviLavage = {
   id: string; statut: Statut; dateHeure: string; dureeMinutes: number; prestation: string; operateur: string | null;

@@ -250,3 +250,32 @@ Refaire un lavage déjà rempli, choisir parmi ses véhicules, ajouter le
 rendez-vous au calendrier, comparer avant et après, partager une photo, et se
 faire rappeler dans un, deux ou trois mois. Ce rappel est posé par le client sur
 son téléphone ; le serveur n'en sait rien.
+
+### Une demande alerte les laveurs, le patron d'abord
+
+`src/lib/alertes.ts`. Une réservation en ligne dont l'acompte est payé ne
+s'attribue plus toute seule dès que deux laveurs au moins sont libres dans la
+zone : elle leur est proposée, et le premier qui accepte l'emporte.
+
+- Le patron (compte OWNER, sinon le laveur hors sous-licence) est prévenu
+  seul pendant `AVANCE_MINUTES` (4). Refus ou silence : les autres le sont.
+- L'attente tient dans `after()`. S'il est coupé, la prochaine visite de
+  l'application élargit l'alerte, et le cron du soir relance.
+- Le texte donne la ville, la date et la formule. L'adresse et le téléphone
+  n'apparaissent qu'une fois le lavage accepté.
+- Un laveur sans l'application reçoit un e-mail.
+- Téléphone, devis et Espace Pro gardent l'attribution automatique.
+
+### Les camions disponibles
+
+`src/lib/laveursDisponibles.ts`. Le laveur se déclare disponible depuis son
+accueil, pour une heure. Le client voit sa position arrondie au kilomètre, sans
+nom ; jamais s'il est chez lui ou en mission. Aucun camion : rien ne s'affiche.
+Ne pas être déclaré n'empêche pas de recevoir les demandes.
+
+### Créer depuis l'application
+
+Devis, promotions, sociétés et contrats pro se créent dans l'espace direction,
+par les mêmes routes que le site. Une facture naît toujours d'une prestation
+clôturée, pour garder une numérotation sans trou : l'application l'ouvre et
+l'envoie, et mène sinon à la création du rendez-vous.

@@ -17,7 +17,8 @@ import { useRequete } from "@/lib/requete";
 import { c, rayon } from "@/lib/theme";
 import { CATEGORIES, type DetailLavage, type PhotoLavage } from "@/lib/types";
 import { Barre, Bouton, Carte, Encart, Etat, Info, Page, T, Titre, Touche } from "@/ui/base";
-import { Comparateur, Etoiles, Succes, Visionneuse, vueComparable } from "@/ui/client";
+import { Comparateur, Etoiles, Succes, vueComparable } from "@/ui/client";
+import { Visionneuse } from "@/ui/Visionneuse";
 import { PastilleLavage, refaireLavage } from "@/ui/Lavages";
 import { ProposerNotifications } from "@/ui/Notifications";
 import { Rappel } from "@/ui/Rappel";
@@ -89,7 +90,7 @@ export default function Lavage() {
             <View style={{ marginBottom: 6 }}><PastilleLavage lavage={d} /></View>
             <T poids="gras" taille={32}>{jourLong(d.dateHeure)}</T>
             <T poids="demi" taille={17}>{`${heure(d.dateHeure)} · environ ${duree(d.dureeMinutes)}`}</T>
-            {d.operateur && <T couleur={c.gris}>{`Avec ${d.operateur}`}</T>}
+            {d.operateur ? <T couleur={c.gris}>{`Avec ${d.operateur}`}</T> : d.statut === "CONFIRME" && <T couleur={c.gris}>Votre laveur est en cours d&apos;attribution.</T>}
           </View>
           {d.acompteAPayer && <Encart ton="orange">Votre créneau est gardé 30 minutes. La réservation est confirmée dès que l&apos;acompte est payé.</Encart>}
           <View style={{ gap: 12, borderTopWidth: 1, borderColor: c.trait, paddingTop: 16 }}>

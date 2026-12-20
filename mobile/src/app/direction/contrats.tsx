@@ -1,8 +1,13 @@
+import { router } from "expo-router";
+import { useState } from "react";
 import { View } from "react-native";
+import { avertir, confirmer } from "@/lib/actions";
+import { api } from "@/lib/api";
 import { euros, jourCourt, pluriel } from "@/lib/format";
 import { useRequete } from "@/lib/requete";
 import { c, rayon } from "@/lib/theme";
-import { Barre, Carte, Etat, Page, Pastille, T, Vide } from "@/ui/base";
+import { Barre, Bouton, Carte, Etat, Page, Pastille, T, Vide } from "@/ui/base";
+import { Ajouter } from "@/ui/formulaire";
 
 type Reponse = {
   totaux: { vehicules: number; ht: number; ttc: number; resteDu: number; enRetard: number; actifs: number; enAttente: number };
@@ -16,8 +21,20 @@ const dureeContrat = (m: number | null) => (m == null ? "Libre" : m % 12 === 0 ?
 
 export default function Contrats() {
   const { donnees: d, erreur, chargement, recharger } = useRequete<Reponse>("/api/direction/contrats");
+  const [ouverture, setOuverture] = useState<string | null>(null);
+  const activer = async (e: Reponse["entreprises"][number]) => {
+    if (!(await confirmer("Ouvrir cet espace ?", `${e.nom} reçoit son accès à l'adresse e-mail de facturation, et peut réserver si son contrat est en cours.`, "Ouvrir"))) return;
+    setOuverture(e.id);
+    try {
+      await api(`/api/entreprises/${e.id}`, { methode: "PATCH", corps: { statut: "ACTIVE" } });
+    } catch (x) {
+      avertir("Espace non ouvert", x instanceof Error ? x.message : undefined);
+    }
+    await recharger();
+    setOuverture(null);
+  };
   return (
-    <Page rafraichir={() => void recharger()} enCours={chargement} barre={<Barre titre="Contrats pro" />}>
+    <Page rafraichir={() => void recharger()} enCours={chargement} barre={<Barre titre="Contrats pro" droite={<Ajouter label="Nouveau contrat" onPress={() => router.push("/direction/nouveau-contrat")} />} />}>
       <Etat erreur={erreur} vide={!d} reessayer={() => void recharger()} />
       {d && (
         <>
@@ -51,6 +68,7 @@ export default function Contrats() {
                     <View key={nom} style={{ flex: 1 }}><T taille={13} couleur={c.gris}>{nom}</T><T poids="gras" taille={15}>{v}</T></View>
                   ))}
                 </View>
+                {e.statut === "EN_ATTENTE" && <Bouton genre="pale" enCours={ouverture === e.id} onPress={() => void activer(e)}>Ouvrir son espace</Bouton>}
               </Carte>
             );
           })}

@@ -17,7 +17,7 @@ import type { Devis, RendezVous } from "@/lib/types";
 
 export const euros = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 
-async function sansBloquer(action: () => Promise<unknown>) {
+export async function sansBloquer(action: () => Promise<unknown>) {
   try {
     await action();
   } catch (e) {
@@ -41,7 +41,7 @@ async function comptesDuClient(rdv: RendezVous) {
   return comptes.map((c) => c.id);
 }
 
-const contexte = (rdv: RendezVous) =>
+export const contexte = (rdv: RendezVous) =>
   db.rendezVous.findUniqueOrThrow({
     where: { id: rdv.id },
     select: {
@@ -142,7 +142,7 @@ export const prevenirOperateurRdv = (rdv: RendezVous, moment: MomentOperateur, {
     await notifier([compte.id], { type: `MISSION_${moment}`, titre, corps, lien: moment === "RETIRE" ? "/operateur" : `/operateur/rendez-vous/${rdv.id}` });
   });
 
-async function direction(sauf?: string | null) {
+export async function direction(sauf?: string | null) {
   const comptes = await db.utilisateur.findMany({
     where: { actif: true, role: { in: ["OWNER", "RESPONSABLE"] } },
     select: { id: true, operateurId: true },
@@ -151,17 +151,20 @@ async function direction(sauf?: string | null) {
   return comptes.filter((u) => !sauf || u.operateurId !== sauf).map((u) => u.id);
 }
 
-const prevenirDirection = (notification: Notification) => sansBloquer(async () => notifier(await direction(), notification));
+export const prevenirDirection = (notification: Notification) => sansBloquer(async () => notifier(await direction(), notification));
 
-/** Réservation prise sur le site ou dans l'application : l'opérateur, puis la direction. */
-export const annoncerReservation = (rdv: RendezVous) =>
+/**
+ * Réservation prise sur le site ou dans l'application : l'opérateur, puis la
+ * direction. `alertes` : les comptes à qui le lavage vient d'être proposé.
+ */
+export const annoncerReservation = (rdv: RendezVous, alertes: string[] = []) =>
   sansBloquer(async () => {
     await prevenirOperateurRdv(rdv, "ATTRIBUE");
     const c = await contexte(rdv);
-    await notifier(await direction(rdv.operateurId), {
+    await notifier((await direction(rdv.operateurId)).filter((id) => !alertes.includes(id)), {
       type: "RDV_EN_LIGNE",
       titre: "Nouvelle réservation",
-      corps: `${c.client.prenom} ${c.client.nom} · ${libelleDateHeure(rdv.dateHeure)} · ${c.adresse.ville}${rdv.operateurId ? "" : " · à attribuer"}`,
+      corps: `${c.client.prenom} ${c.client.nom} · ${libelleDateHeure(rdv.dateHeure)} · ${c.adresse.ville}${rdv.operateurId ? "" : alertes.length ? " · proposé aux laveurs" : " · à attribuer"}`,
       lien: `/back-office/rendez-vous/${rdv.id}`,
     });
   });
