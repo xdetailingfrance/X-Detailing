@@ -11,7 +11,7 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { journaliser } from "@/lib/audit";
 import { hashMotDePasse, verifierMotDePasse } from "@/lib/auth";
-import { chiffresTelephone } from "@/lib/clients";
+import { chiffresTelephone, obstacleSuppressionClient } from "@/lib/clients";
 import { db } from "@/lib/db";
 import { emailCodeCompte, emailCompteExistant } from "@/lib/email";
 import type { Utilisateur } from "@/lib/types";
@@ -185,7 +185,19 @@ export async function supprimerCompte(compte: Utilisateur, motDePasse: unknown):
     return refus(400, "Mot de passe incorrect.");
   }
   await db.codeCompte.deleteMany({ where: { email: compte.email } });
-  await db.utilisateur.delete({ where: { id: compte.id } });
+  // Sans lavage prévu ou réalisé, rien n'oblige à garder la fiche : ses
+  // adresses et véhicules partent avec elle.
+  const clientId = compte.clientId;
+  await db.$transaction(async (tx) => {
+    await tx.utilisateur.delete({ where: { id: compte.id } });
+    if (!clientId || (await obstacleSuppressionClient(clientId, tx))) return;
+    const garder = await tx.client.count({
+      where: { id: clientId, OR: [{ rendezVous: { some: { statut: { not: "ANNULE" } } } }, { entreprise: { isNot: null } }] },
+    });
+    if (garder > 0) return;
+    await tx.rendezVous.deleteMany({ where: { clientId } });
+    await tx.client.delete({ where: { id: clientId } });
+  });
   await journaliser({ acteur: { sub: null, email: compte.email }, action: "COMPTE_CLIENT_SUPPRIME", entite: "Utilisateur", entiteId: compte.id });
   return { ok: true, valeur: null };
 }

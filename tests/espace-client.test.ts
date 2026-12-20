@@ -301,3 +301,18 @@ test("supprimer son compte exige le mot de passe et garde les lavages", async ()
   assert.equal(await db.utilisateur.count({ where: { email: ADA } }), 0);
   assert.equal(await db.rendezVous.count({ where: { packId: PACK } }), avant);
 });
+
+test("sans lavage prévu ni réalisé, supprimer son compte efface aussi la fiche", async () => {
+  const email = `lou${DOMAINE}`;
+  const lou = await ouvrir(email, "06 00 00 00 77");
+  const annule = await lavage(email, { statut: "ANNULE" });
+  await db.utilisateur.update({ where: { id: lou.id }, data: { clientId: annule.clientId } });
+  assert.equal((await supprimerCompte({ ...lou, clientId: annule.clientId }, MOT_DE_PASSE)).ok, true);
+  assert.equal(await db.client.count({ where: { id: annule.clientId } }), 0);
+
+  const max = await ouvrir(`max${DOMAINE}`, "06 00 00 00 78");
+  const prevu = await lavage(`max${DOMAINE}`, { statut: "CONFIRME" });
+  await db.utilisateur.update({ where: { id: max.id }, data: { clientId: prevu.clientId } });
+  assert.equal((await supprimerCompte({ ...max, clientId: prevu.clientId }, MOT_DE_PASSE)).ok, true);
+  assert.equal(await db.client.count({ where: { id: prevu.clientId } }), 1);
+});
