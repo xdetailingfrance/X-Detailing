@@ -59,7 +59,7 @@ export default function Reservations() {
               extra={
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                   <PastilleStatut statut={r.statut} />
-                  {r.pro ? <Pastille>Pro</Pastille> : r.acompteStatut === "PAYE" ? <Pastille ton="vert">Acompte payé</Pastille> : r.acompteStatut === "EN_ATTENTE_PAIEMENT" ? <Pastille ton="gris">Acompte dû</Pastille> : null}
+                  {r.pro ? <Pastille>Pro</Pastille> : r.acompteStatut === "PAYE" ? <Pastille ton="vert">Acompte payé</Pastille> : r.acompteStatut === "AUTORISE" ? <Pastille ton="orange">À accepter</Pastille> : r.acompteStatut === "EN_ATTENTE_PAIEMENT" ? <Pastille ton="gris">Acompte dû</Pastille> : null}
                 </View>
               }
             />

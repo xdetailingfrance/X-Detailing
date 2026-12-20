@@ -3,6 +3,7 @@ import { db, sansDecimal } from "@/lib/db";
 import { ENTREPRISE } from "@/lib/entreprise";
 import { factureParId } from "@/lib/facturation";
 import { genererFacturePdf } from "@/lib/facturePdf";
+import { FACTURE_PAR_XD } from "@/lib/reseau";
 import { lirePieceComptable } from "@/lib/photos";
 import { dateParis, formatParis, jourParis } from "@/lib/heure";
 
@@ -51,7 +52,7 @@ export function bornesMois(mois: string) {
 export async function moisDisponibles(): Promise<string[]> {
   const [factures, fournisseurs] = await Promise.all([
     db.rendezVous.findMany({
-      where: { numeroFacture: { not: null }, paiementConfirmeAt: { not: null } },
+      where: { numeroFacture: { not: null }, paiementConfirmeAt: { not: null }, ...FACTURE_PAR_XD },
       select: { paiementConfirmeAt: true },
     }),
     db.factureFournisseur.findMany({ select: { date: true } }),
@@ -102,6 +103,7 @@ export async function contenuDuMois(mois: string): Promise<ContenuMois> {
       where: {
         numeroFacture: { not: null },
         paiementConfirmeAt: { gte: debut, lt: fin },
+        ...FACTURE_PAR_XD,
       },
       include: { client: { select: { prenom: true, nom: true } } },
       orderBy: { paiementConfirmeAt: "asc" },

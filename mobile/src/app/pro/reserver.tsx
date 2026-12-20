@@ -33,7 +33,7 @@ export default function Reserver() {
   const pack = formules.find((p) => p.packId === packId);
   const site = d?.sites.find((s) => s.id === siteId) ?? d?.sites[0];
   const { donnees: libres, erreur: erreurCreneaux } = useRequete<{ creneaux: string[] }>(
-    pack && jour ? `/api/pro/disponibilites?jour=${jour}&packId=${pack.packId}&categorie=${categorie}` : null
+    pack && jour ? `/api/pro/disponibilites?jour=${jour}&packId=${pack.packId}&categorie=${categorie}${site ? `&site=${site.id}` : ""}` : null
   );
   if (!d) return <Page entete={<GrandTitre>Réserver</GrandTitre>}><Etat erreur={erreur} vide reessayer={() => void recharger()} /></Page>;
   if (!d.ouvert) return <Page entete={<GrandTitre>Réserver</GrandTitre>}><Vide>La réservation ouvrira dès que votre contrat sera actif. Contactez X Detailing.</Vide></Page>;

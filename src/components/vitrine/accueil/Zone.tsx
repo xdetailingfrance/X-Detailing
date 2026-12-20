@@ -1,12 +1,14 @@
 import { DISTANCE_MAX_TARIFEE, TRANCHES_DEPLACEMENT } from "@/lib/deplacement";
 import { VILLES } from "@/lib/vitrine";
+import VerifierAdresse from "./VerifierAdresse";
 import { MONO, Surtitre, TITRE_SECTION } from "../ui";
 
-// Ce que la maquette dit de chaque tranche, dans l'ordre du barème.
+// Exemples mesurés sur le site, dans l'ordre du barème. La distance est celle
+// de la route : seule l'adresse exacte donne le prix.
 const PRECISIONS = [
-  "Bordeaux, Mérignac, Talence, Bègles…",
-  "Selon l'adresse d'intervention",
-  "Jusqu'à Libourne, Créon, Saint-Loubès…",
+  "Artigues-près-Bordeaux et alentours",
+  "Cenon, centre de Bordeaux…",
+  "Talence, Pessac, Libourne…",
 ];
 
 /** « Jusqu'à 10 km », « De 10 à 20 km » : les bornes viennent du barème. */
@@ -47,8 +49,8 @@ export default function Zone() {
           <Surtitre>ZONE D&apos;INTERVENTION</Surtitre>
           <h2 style={TITRE_SECTION}>Lavage voiture à domicile à Bordeaux et {DISTANCE_MAX_TARIFEE} km autour</h2>
           <p style={{ margin: 0, fontSize: "17px", lineHeight: 1.55, color: "#4A4458", maxWidth: "540px" }}>
-            Nous intervenons à domicile ou au bureau dans toute la métropole bordelaise et jusqu&apos;à{" "}
-            {DISTANCE_MAX_TARIFEE} km autour de Bordeaux.
+            Nous intervenons à domicile ou au bureau, à Bordeaux et dans les communes voisines. Entrez votre
+            adresse pour connaître le prix du déplacement.
           </p>
           <ul
             aria-label="Communes desservies"
@@ -70,6 +72,7 @@ export default function Zone() {
               </li>
             ))}
           </ul>
+          <VerifierAdresse />
         </div>
         <div
           className="rv"

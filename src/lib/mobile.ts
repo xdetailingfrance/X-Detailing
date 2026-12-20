@@ -47,6 +47,7 @@ export function ligneRdv(r: RdvComplet) {
     // Un professionnel règle sur facture : rien à prendre sur place.
     aEncaisser: r.entreprise || r.paiementConfirmeAt ? 0 : soldeDu(r),
     acompteStatut: r.acompteStatut,
+    reponseAvant: r.acompteStatut === "AUTORISE" ? r.reponseAvant : null,
     acompte: r.acompte,
   };
 }

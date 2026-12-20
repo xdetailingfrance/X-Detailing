@@ -164,6 +164,10 @@ export const MODELES_SMS = {
     const { client, operateur } = await contexteRdv(rdv);
     return `Bonjour ${client?.prenom ?? ""}, ${operateur?.prenom ?? "notre opérateur"} interviendra pour votre lavage ${quand(rdv.dateHeure)}. ${SIGNATURE}`;
   },
+  async sansReponseClient(rdv: RendezVous) {
+    const { client } = await contexteRdv(rdv);
+    return `Bonjour ${client?.prenom ?? ""}, aucun laveur n'était disponible ${quand(rdv.dateHeure)}. Votre demande est annulée et rien n'est débité. ${SIGNATURE}`;
+  },
   async modificationClient(rdv: RendezVous) {
     const { client } = await contexteRdv(rdv);
     return `Bonjour ${client?.prenom ?? ""}, votre rendez-vous est déplacé au ${quand(rdv.dateHeure)}. ${SIGNATURE}`;

@@ -12,7 +12,7 @@ export async function GET() {
 
   const [operateur, entreprise, utilisateur] = await Promise.all([
     session.operateurId
-      ? db.operateur.findUnique({ where: { id: session.operateurId }, select: { id: true, prenom: true, nom: true } })
+      ? db.operateur.findUnique({ where: { id: session.operateurId }, select: { id: true, prenom: true, nom: true, licencie: { select: { id: true } } } })
       : null,
     session.entrepriseId
       ? db.entreprise.findFirst({
@@ -27,7 +27,7 @@ export async function GET() {
     email: session.email,
     role: session.role,
     nom: operateur?.prenom ?? utilisateur?.prenom ?? utilisateur?.nom ?? null,
-    operateur,
+    operateur: operateur && { ...operateur, licencie: Boolean(operateur.licencie) },
     entreprise,
     client:
       session.role === "CLIENT"

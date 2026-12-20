@@ -6,6 +6,8 @@
 //   prestation sont « déclarés » par l'opérateur tant qu'aucun prestataire
 //   ne les confirme.
 // Aucune estimation n'est présentée comme un montant comptable.
+import { partsEntre } from "@/lib/partsReseau";
+import { FACTURE_PAR_XD } from "@/lib/reseau";
 import type { Prisma } from "@/generated/prisma/client";
 import type { SourceRendezVous } from "@/lib/types";
 import { db, sansDecimal } from "@/lib/db";
@@ -68,6 +70,8 @@ function filtreRdv(f: Filtres): Prisma.RendezVousWhereInput {
     operateurId: f.operateurId || undefined,
     packId: f.packId || undefined,
     source: f.source || undefined,
+    // Les lavages des licenciés sont leur chiffre d'affaires, pas le nôtre.
+    ...FACTURE_PAR_XD,
   };
 }
 
@@ -117,7 +121,7 @@ export async function indicateurs(f: Filtres) {
   const avoirs = somme(
     (
       await db.avoir.findMany({
-        where: { createdAt: { gte: debut, lt: fin } },
+        where: { createdAt: { gte: debut, lt: fin }, rendezVous: FACTURE_PAR_XD },
         select: { montant: true },
       })
     ).map((a) => a.montant.toNumber())
@@ -141,7 +145,10 @@ export async function indicateurs(f: Filtres) {
    const depensesMois = depenses ? depenses.depenses.toNumber() : 0;
    const publiciteMois = depenses ? depenses.publicite.toNumber() : 0;
 
+  const reseau = await partsEntre(debut, fin);
+
   return {
+    reseau,
     periode: { debut, fin, libelle: libellePeriode(f, debut, fin) },
     caReserve,
     caRealise,

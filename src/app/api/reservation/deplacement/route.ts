@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { DEPART } from "@/lib/deplacement";
-import { deplacementPourAdresse } from "@/lib/bareme";
-import { geocoderDansLaZone } from "@/lib/zone";
+import { deplacementPourAdresse, zoneAnnoncee } from "@/lib/bareme";
+import { distanceHorsDePortee, geocoderDansLaZone } from "@/lib/zone";
 
 /**
  * Frais de route pour une adresse, pendant la réservation en ligne.
@@ -48,10 +48,15 @@ export async function POST(request: Request) {
 
   const point = await geocoderDansLaZone(adresse, ville, codePostal);
   if (!point) {
+    const loin = await distanceHorsDePortee(adresse, ville, codePostal);
+    if (loin !== null) return NextResponse.json({ distanceKm: loin, frais: null, horsBareme: true, distanceMaxKm: (await zoneAnnoncee()).maxKm });
     return NextResponse.json({ error: "Adresse introuvable près de Bordeaux. Vérifiez le numéro, le code postal et la ville." }, { status: 404 });
   }
 
   const deplacement = await deplacementPourAdresse(point.latitude, point.longitude);
+  if (deplacement.horsBareme && deplacement.distanceKm === null) {
+    return NextResponse.json({ distanceKm: 0, frais: null, horsBareme: true, distanceMaxKm: null });
+  }
   if (deplacement.distanceKm === null) {
     return NextResponse.json({ error: "Calcul d'itinéraire indisponible pour le moment." }, { status: 503 });
   }
@@ -62,5 +67,7 @@ export async function POST(request: Request) {
     horsBareme: deplacement.horsBareme,
     distanceMaxKm: deplacement.distanceMaxKm,
     depuis: deplacement.secteur?.nom ?? DEPART.libelle,
+    /** À renvoyer avec la demande de créneaux : ceux du laveur de ce secteur. */
+    secteur: deplacement.secteurReseauId,
   });
 }

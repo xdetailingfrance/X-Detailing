@@ -19,6 +19,7 @@ import { notifier } from "@/lib/notificationsPro";
 import { annoncerReservation, contexte, direction, prevenirClientRdv, prevenirDirection, sansBloquer } from "@/lib/notificationsRdv";
 import { titrePrestation } from "@/lib/prestationsPubliques";
 import { rendezVousAvecRelations } from "@/lib/queries";
+import { rattacherLicencie } from "@/lib/reseau";
 import { changerStatut, notifierAffectation, trouverRendezVous } from "@/lib/rendezVous";
 import type { RendezVous } from "@/lib/types";
 
@@ -37,12 +38,12 @@ type Laveur = Awaited<ReturnType<typeof operateursAlertables>>[number];
 const trouverPatron = (laveurs: Laveur[]) =>
   laveurs.find((l) => l.utilisateur?.role === "OWNER") ?? laveurs.find((l) => !l.sousLicence) ?? null;
 
-async function proposer(rdv: RendezVous, laveurs: Laveur[]) {
+async function proposer(rdv: RendezVous, laveurs: Laveur[], rappel = false) {
   if (laveurs.length === 0) return;
   const c = await contexte(rdv);
   await notifier(laveurs.map((l) => l.utilisateur!.id), {
     type: "DEMANDE_LAVAGE",
-    titre: `Un lavage a été demandé à ${c.adresse.ville}`,
+    titre: rappel ? `Toujours à prendre : lavage à ${c.adresse.ville}` : `Un lavage a été demandé à ${c.adresse.ville}`,
     corps: `${libelleDateHeure(rdv.dateHeure)} · ${titrePrestation(c.pack.id, c.pack.nom).trim()}. Appuyez si vous voulez le prendre.`,
     lien: lienDemande(rdv.id),
   });
@@ -107,6 +108,24 @@ export async function elargirAlertesEchues() {
   for (const a of enRetard) await elargirAlerte(a.rendezVousId);
 }
 
+/** Une demande prise ou fermée ne doit plus attendre dans la cloche. */
+export const oublierPropositions = (rdvId: string, sauf?: string) =>
+  db.notificationPro.deleteMany({ where: { type: "DEMANDE_LAVAGE", lien: lienDemande(rdvId), ...(sauf ? { utilisateurId: { not: sauf } } : {}) } });
+
+/** Un seul rappel avant l'échéance, à ceux qui n'ont pas dit non. */
+export async function relancerDemande(rdvId: string) {
+  await elargirAlertesEchues();
+  const { count } = await db.alerteLavage.updateMany({ where: { rendezVousId: rdvId, relanceeAt: null, rendezVous: A_PRENDRE }, data: { relanceeAt: new Date() } });
+  if (count === 0) return;
+  await sansBloquer(async () => {
+    const [rdv, alerte] = await Promise.all([trouverRendezVous(rdvId), db.alerteLavage.findUniqueOrThrow({ where: { rendezVousId: rdvId } })]);
+    if (!rdv) return;
+    const libres = (await operateursAlertables(rdv)).filter((l) => !alerte.refus.includes(l.id));
+    if (libres.length) await proposer(rdv, libres, true);
+    await signalerSansPreneur(rdv);
+  });
+}
+
 /** Chaque soir : les lavages des deux jours à venir que personne n'a pris. */
 export async function relancerAlertes() {
   await elargirAlertesEchues();
@@ -133,7 +152,8 @@ export async function publierReservation(rdv: RendezVous) {
     });
     // Les laveurs libres au moment de réserver ne le sont plus : le circuit
     // automatique reprend, plutôt que de laisser la réservation sans suite.
-    if (alertes.length === 0) await sansBloquer(() => attribuerAutomatiquement(rdv));
+    // Acompte bloqué : quelqu'un doit s'engager, la direction à défaut.
+    if (alertes.length === 0 && rdv.acompteStatut !== "AUTORISE") await sansBloquer(() => attribuerAutomatiquement(rdv));
   }
   await annoncerReservation(rdv, alertes);
 }
@@ -218,6 +238,7 @@ export async function accepterDemande(rdvId: string, operateurId: string, acteur
     const rdv = await tx.rendezVous.findUniqueOrThrow({ where: { id: rdvId }, select: { id: true, dateHeure: true, dureeMinutes: true } });
     if (await occupe(operateurId, rdv as RendezVous, tx)) return "occupe";
     const { count } = await tx.rendezVous.updateMany({ where: { id: rdvId, ...A_PRENDRE }, data: { operateurId, version: { increment: 1 } } });
+    if (count === 1) await rattacherLicencie(rdvId, operateurId, tx);
     return count === 1 ? "pris" : "trop-tard";
   });
   if (issue === "occupe") return { ok: false, erreur: "Vous avez déjà un rendez-vous à cette heure.", statut: 409 };
@@ -232,8 +253,7 @@ export async function accepterDemande(rdvId: string, operateurId: string, acteur
     await historiserRdv(rdv, `Accepté par ${prenom}.`);
     await journaliser({ acteur, action: "DEMANDE_ACCEPTEE", entite: "RendezVous", entiteId: rdvId, details: { operateurId } });
     const compte = await db.utilisateur.findFirst({ where: { operateurId }, select: { id: true } });
-    // Elle ne doit plus attendre dans la cloche des autres.
-    await db.notificationPro.deleteMany({ where: { type: "DEMANDE_LAVAGE", lien: lienDemande(rdvId), utilisateurId: { not: compte?.id } } });
+    await oublierPropositions(rdvId, compte?.id);
     await notifierAffectation(rdv, "automatique");
     await prevenirClientRdv(rdv, "ATTRIBUE");
     await notifier(await direction(operateurId), {

@@ -10,7 +10,7 @@ import { c } from "@/lib/theme";
 import { Barre, Bouton, Champ, Choix, Encart, Etat, Ligne, Liste, Page, Puce, Puces, T, Vide } from "@/ui/base";
 import { ChoixJour } from "@/ui/ChoixCreneau";
 import { Bascule, Bloc, nombre } from "@/ui/formulaire";
-import type { Formules } from "./nouveau-devis";
+import type { Formules } from "@/lib/prix";
 
 type Societe = { id: string; nom: string; contrat: object | null };
 

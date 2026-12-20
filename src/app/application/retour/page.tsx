@@ -15,8 +15,8 @@ export default async function RetourApplication({ searchParams }: { searchParams
   const { etat, rdv, solde } = await searchParams;
   // Présent au retour du solde seulement. Stripe tranche ; s'il ne répond pas,
   // son webhook prend le relais.
-  if (typeof solde === "string") await verifierSolde(solde).catch((e) => console.error("Stripe : solde non relu", e));
   const id = /^[A-Za-z0-9_-]{1,60}$/.test(rdv ?? "") ? rdv : "";
+  if (typeof solde === "string") await verifierSolde(solde, id).catch((e) => console.error("Stripe : solde non relu", e));
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-white px-6 text-center text-[#0c0c11]">
       <LogoMarque className="h-24 w-24" />

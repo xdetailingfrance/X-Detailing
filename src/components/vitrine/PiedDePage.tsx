@@ -100,6 +100,9 @@ export default function PiedDePage({ appel }: { appel?: ReactNode }) {
         <Link href="/conditions-generales" style={LIEN}>
           Conditions générales
         </Link>
+        <Link href="/confidentialite" style={LIEN}>
+          Confidentialité
+        </Link>
       </Colonne>
     </div>
   );

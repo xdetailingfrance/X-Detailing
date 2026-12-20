@@ -1,3 +1,4 @@
+import { secteurReseauDeLAdresse } from "@/lib/reseau";
 import { NextResponse } from "next/server";
 import { contextePro, contratApplicable, rendezVousPro } from "@/lib/espacePro";
 import { aLaPermissionPro } from "@/lib/permissions";
@@ -59,6 +60,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`reservation:${jour}`}))`;
       const libres = await creneauxDisponibles(jour, existant.dureeMinutes, tx, {
+        secteurReseauId: await secteurReseauDeLAdresse(existant.adresseId, tx),
         pro: true,
         tamponMinutes: contrat.tamponTrajetMinutes,
         delaiMinimumMinutes: contrat.delaiMinHeures * 60,

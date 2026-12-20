@@ -102,7 +102,7 @@ export function LigneNotifications() {
       titre="Notifications"
       detail={etat === "refusees" ? "Bloquées dans les réglages du téléphone" : actives ? "Activées sur ce téléphone" : "Désactivées sur ce téléphone"}
       onPress={etat === "refusees" ? () => void basculer(true) : undefined}
-      droite={etat === "refusees" ? undefined : <Switch value={actives} disabled={!etat} onValueChange={(v) => void basculer(v)} trackColor={{ true: c.encre, false: c.surfaceForte }} thumbColor="#fff" accessibilityLabel="Notifications" />}
+      droite={etat === "refusees" ? undefined : <Switch value={actives} disabled={!etat} onValueChange={(v) => void basculer(v)} trackColor={{ true: c.accent, false: c.surfaceForte }} thumbColor="#fff" accessibilityLabel="Notifications" />}
     />
   );
 }

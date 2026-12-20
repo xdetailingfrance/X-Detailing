@@ -27,6 +27,7 @@ export const RUBRIQUES: Rubrique[] = [
   { href: "/back-office/reservations", libelle: "Réservations", permission: "planning", icone: "reservations", groupe: "Opérations" },
   { href: "/back-office/planning", libelle: "Planning", permission: "planning", icone: "planning", groupe: "Opérations" },
   { href: "/back-office/operateurs", libelle: "Opérateurs", permission: "operateurs", icone: "operateurs", groupe: "Opérations" },
+  { href: "/back-office/reseau", libelle: "Réseau", permission: "reseau", icone: "gps", groupe: "Opérations" },
   { href: "/back-office/gps", libelle: "Suivi GPS", permission: "planning", icone: "gps", groupe: "Opérations", bientot: true },
   { href: "/back-office/interventions", libelle: "Interventions", permission: "planning", icone: "interventions",groupe: "Opérations" },
   { href: "/back-office/facturation", libelle: "Facturation", permission: "finances", icone: "facturation", groupe: "Argent" },

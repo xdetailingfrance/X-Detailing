@@ -78,6 +78,7 @@ export async function POST(request: Request) {
       acompte,
       remisePourcent,
       prixNegocie,
+      prixAttendu: Number.isFinite(body.prixAttendu) ? body.prixAttendu : null,
       dureeMinutes: duree,
       source: SOURCES.includes(body.source) ? body.source : "TELEPHONE",
       notes: body.notes || null,

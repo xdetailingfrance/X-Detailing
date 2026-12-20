@@ -11,6 +11,7 @@ type Envoi = { email?: { envoye: boolean; erreur?: string }; sms?: { statut: str
 export default function GestionPanel({
   rendezVousId,
   packId,
+  secteur,
   jourActuel,
   heureActuelle,
   statut,
@@ -19,6 +20,8 @@ export default function GestionPanel({
 }: {
   rendezVousId: string;
   packId: string;
+  /** Secteur du réseau, s'il y en a un : ses créneaux sont ceux du licencié. */
+  secteur: string | null;
   jourActuel: string;
   heureActuelle: string;
   statut: string;
@@ -53,7 +56,7 @@ export default function GestionPanel({
   async function chargerCreneaux(nouveauJour: string) {
     setJour(nouveauJour);
     setCreneaux(null);
-    const res = await fetch(`/api/reservation/creneaux?packId=${encodeURIComponent(packId)}&jour=${encodeURIComponent(nouveauJour)}`);
+    const res = await fetch(`/api/reservation/creneaux?packId=${encodeURIComponent(packId)}&jour=${encodeURIComponent(nouveauJour)}${secteur ? `&secteur=${secteur}` : ""}`);
     if (!res.ok) return;
     const data = await res.json();
     setCreneaux(Array.isArray(data.creneaux) ? data.creneaux : []);

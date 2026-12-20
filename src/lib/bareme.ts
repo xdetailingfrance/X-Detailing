@@ -10,7 +10,8 @@
  * tunnel de réservation l'importe et tourne dans le navigateur.
  */
 import { db, type Tx } from "@/lib/db";
-import { haversineKm } from "@/lib/geo";
+import { haversineKm, itineraireRoutier } from "@/lib/geo";
+import { laveurDuSecteur, secteurReseau } from "@/lib/reseau";
 import {
   DEPART,
   TRANCHES_DEPLACEMENT,
@@ -30,7 +31,7 @@ export type BaremeApplicable = {
 /** Le secteur dont le périmètre contient ce point, le plus serré d'abord. */
 export async function secteurCouvrant(latitude: number, longitude: number, tx: Tx = db) {
   const secteurs = await tx.secteur.findMany({
-    where: { latitude: { not: null }, longitude: { not: null }, rayonKm: { not: null } },
+    where: { reseau: false, latitude: { not: null }, longitude: { not: null }, rayonKm: { not: null } },
   });
   const couvrants = secteurs
     .map((s) => ({ secteur: s, distance: haversineKm(s.latitude!, s.longitude!, latitude, longitude) }))
@@ -54,7 +55,18 @@ export async function baremePour(latitude: number, longitude: number, tx: Tx = d
 }
 
 /** Distance et frais pour une adresse, au barème de son secteur. */
-export async function deplacementPourAdresse(latitude: number, longitude: number, tx: Tx = db): Promise<Deplacement> {
+export async function deplacementPourAdresse(latitude: number, longitude: number, tx: Tx = db): Promise<Deplacement & { secteurReseauId?: string }> {
+  const reseau = await secteurReseau(latitude, longitude, tx);
+  if (reseau) {
+    const secteur = { id: reseau.id, nom: reseau.nom };
+    const l = reseau.licencie;
+    // Secteur ouvert, pas encore servi : la liste d'attente, jamais un faux prix.
+    if (!laveurDuSecteur(reseau) || l?.latitude == null || l.longitude == null) return { distanceKm: null, frais: null, horsBareme: true, secteur };
+    const route = await itineraireRoutier(l.latitude, l.longitude, latitude, longitude);
+    if (!route) return { distanceKm: null, frais: null, horsBareme: false, secteur, secteurReseauId: reseau.id };
+    const payants = Math.max(0, route.distanceKm - reseau.kmOfferts);
+    return { distanceKm: route.distanceKm, frais: Math.round(payants * reseau.prixKm!.toNumber() * 100) / 100, horsBareme: false, secteur, secteurReseauId: reseau.id };
+  }
   const bareme = await baremePour(latitude, longitude, tx);
   const deplacement = await calculerDeplacementDepuis(bareme.depart, latitude, longitude, bareme.tranches);
   return { ...deplacement, secteur: bareme.secteur };
@@ -65,10 +77,20 @@ export async function deplacementPourAdresse(latitude: number, longitude: number
  * et la distance couverte par TOUS les barèmes en service.
  */
 export async function zoneAnnoncee() {
-  const secteurs = await db.secteur.findMany({ where: { latitude: { not: null }, longitude: { not: null }, rayonKm: { not: null } }, select: { tranches: true } });
+  const secteurs = await db.secteur.findMany({ where: { reseau: false, latitude: { not: null }, longitude: { not: null }, rayonKm: { not: null } }, select: { tranches: true } });
   const baremes = [TRANCHES_DEPLACEMENT, ...secteurs.map((s) => lireTranches(s.tranches) ?? TRANCHES_DEPLACEMENT)];
   return {
     offertKm: Math.min(...baremes.map((b) => Math.max(0, ...b.filter((t) => t.prix === 0).map((t) => t.jusquaKm)))),
     maxKm: Math.min(...baremes.map((b) => distanceMaxTarifee(b))),
   };
+}
+
+/**
+ * Le terrain de X Detailing, qu'aucun licencié ne peut recevoir. Sans périmètre
+ * enregistré, c'est la zone que couvre le barème par défaut.
+ */
+export async function terrainMaison() {
+  const secteurs = await db.secteur.findMany({ where: { reseau: false, latitude: { not: null }, longitude: { not: null }, rayonKm: { not: null } }, select: { nom: true, latitude: true, longitude: true, rayonKm: true } });
+  if (secteurs.length === 0) return [{ nom: "X Detailing", latitude: DEPART.latitude, longitude: DEPART.longitude, rayonKm: distanceMaxTarifee(TRANCHES_DEPLACEMENT) }];
+  return secteurs.map((s) => ({ nom: s.nom, latitude: s.latitude!, longitude: s.longitude!, rayonKm: s.rayonKm! }));
 }

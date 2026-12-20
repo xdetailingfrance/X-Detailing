@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { db, historiserDevis } from "@/lib/db";
 import { getSession } from "@/lib/session";
-import { calculerPrix } from "@/lib/rendezVous";
-import { CATEGORIES_VEHICULE } from "@/lib/clients";
 import { journaliser } from "@/lib/audit";
-import { resoudreCreneauSouhaite, trouverDevis } from "@/lib/devis";
+import { detailsJournal, preparerDevis, trouverDevis } from "@/lib/devis";
 
 /**
  * Jusqu'où un devis se laisse encore reprendre.
@@ -48,46 +46,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const body = await request.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "corps invalide" }, { status: 400 });
 
-  for (const champ of ["typeClient", "nomClient", "telephoneClient", "adresse", "ville", "categorieVehicule", "packId"]) {
-    if (!body[champ]) return NextResponse.json({ error: `${champ} requis` }, { status: 400 });
+  const prepare = await preparerDevis(body);
+  if (!prepare.ok) {
+    return NextResponse.json(
+      { error: prepare.error, ...(prepare.creneaux ? { creneaux: prepare.creneaux } : {}) },
+      { status: prepare.statut }
+    );
   }
-  if (body.typeClient !== "PARTICULIER" && body.typeClient !== "PRO") {
-    return NextResponse.json({ error: "typeClient invalide" }, { status: 400 });
-  }
-  if (!CATEGORIES_VEHICULE.includes(body.categorieVehicule)) {
-    return NextResponse.json({ error: "catégorie de véhicule invalide" }, { status: 400 });
-  }
-
-  const optionIds: string[] = Array.isArray(body.optionIds)
-    ? body.optionIds.filter((o: unknown) => typeof o === "string")
-    : [];
-  const prix = await calculerPrix(body.packId, body.categorieVehicule, optionIds);
-  if (!prix.ok) return NextResponse.json({ error: prix.erreur }, { status: 400 });
-
-  const remisePourcent = Math.min(100, Math.max(0, Number(body.remisePourcent) || 0));
-  const fraisDeplacement = Math.max(0, Number(body.fraisDeplacement) || 0);
-  const avecAcompte = body.avecAcompte !== false;
-
-  // Le créneau proposé est reconfronté aux disponibilités : entre les deux
-  // versions du devis, une réservation a pu prendre l'heure annoncée.
-  let dateHeureSouhaitee = devis.dateHeureSouhaitee;
-  if (body.jour && body.heure) {
-    const creneau = await resoudreCreneauSouhaite(String(body.packId), body.jour, body.heure);
-    if (!creneau.ok) {
-      return NextResponse.json(
-        { error: creneau.error, ...(creneau.creneaux ? { creneaux: creneau.creneaux } : {}) },
-        { status: creneau.statut }
-      );
-    }
-    dateHeureSouhaitee = creneau.dateHeure;
-  }
-
-  const arrondi = (v: number) => Math.round(v * 100) / 100;
-  // Tarif plein, comme à la création : la promotion de vitrine ne descend
-  // pas dans une offre négociée (voir le commentaire de POST /api/devis).
-  const base = prix.valeur.prixPlein;
-  const prixTotal = arrondi(base * (1 - remisePourcent / 100) + fraisDeplacement);
-  const acompte = avecAcompte ? arrondi(prixTotal * 0.1) : 0;
+  const { donnees } = prepare;
+  // Sans nouveau créneau choisi, celui déjà proposé au client demeure.
+  if (!donnees.dateHeureSouhaitee && donnees.packId) donnees.dateHeureSouhaitee = devis.dateHeureSouhaitee;
+  const prixTotal = Number(donnees.prixTotal);
 
   /*
    * Un devis accepté qui change n'est plus celui qui a été accepté : il
@@ -100,24 +69,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   await db.devis.update({
     where: { id },
     data: {
-      typeClient: body.typeClient,
-      nomClient: String(body.nomClient),
-      telephoneClient: String(body.telephoneClient),
-      emailClient: body.emailClient || null,
-      raisonSociale: body.typeClient === "PRO" ? body.raisonSociale || null : null,
-      adresse: String(body.adresse),
-      ville: String(body.ville),
-      codePostal: body.codePostal ? String(body.codePostal).trim().slice(0, 10) : null,
-      vehiculeDescription: body.vehiculeDescription || "",
-      categorieVehicule: body.categorieVehicule,
-      packId: body.packId,
-      dateHeureSouhaitee,
-      optionIds,
-      remisePourcent,
-      fraisDeplacement,
-      avecAcompte,
-      prixTotal,
-      acompte,
+      ...donnees,
       ...(acceptationCaduque ? { statut: "ENVOYE" as const, accepteAt: null } : {}),
     },
   });
@@ -138,10 +90,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     action: "DEVIS_MODIFIE",
     entite: "Devis",
     entiteId: id,
-    details: { base, remisePourcent, fraisDeplacement, prixTotal, acompte, acceptationCaduque },
+    details: { ...detailsJournal(donnees), acceptationCaduque },
   });
 
-  return NextResponse.json({ id, prixTotal, acompte, acceptationCaduque });
+  return NextResponse.json({ id, prixTotal, acompte: Number(donnees.acompte), acceptationCaduque });
 }
 
 /**

@@ -12,6 +12,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   const devis = await devisParToken(token);
   if (!devis) return NextResponse.json({ error: "introuvable" }, { status: 404 });
   if (devis.statut !== "ACCEPTE") return NextResponse.json({ error: "Le devis doit d'abord être accepté." }, { status: 400 });
+  if (!devis.avecAcompte) return NextResponse.json({ error: "Ce devis ne demande aucun acompte." }, { status: 400 });
   if (!paiementEnLigneActif()) {
     return NextResponse.json(
       { error: "Le paiement en ligne n'est pas encore disponible : X Detailing vous contacte pour le règlement del'acompte." },

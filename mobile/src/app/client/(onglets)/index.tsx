@@ -79,7 +79,7 @@ export default function Accueil() {
             <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.surface, borderRadius: rayon.pilule, padding: 6, paddingLeft: 20, gap: 12 }}>
               <MapPin color={c.encre} size={22} />
               <TextInput value={adresse} onChangeText={setAdresse} onSubmitEditing={chercher} returnKeyType="go" autoCorrect={false} placeholder="Où est la voiture ?" placeholderTextColor={c.gris} selectionColor={c.encre} accessibilityLabel="Où est garée votre voiture ?" maxFontSizeMultiplier={1.3} style={{ flex: 1, minWidth: 0, fontWeight: graisse.moyen, fontSize: 19, color: c.encre, paddingVertical: 14, outlineWidth: 0 }} />
-              <Touche vibre onPress={chercher} accessibilityLabel="Réserver à cette adresse" fondPresse={c.traitNuit} style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: c.encre }}>
+              <Touche vibre onPress={chercher} accessibilityLabel="Réserver à cette adresse" fondPresse={c.accentPresse} style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: c.accent }}>
                 <ArrowRight color="#fff" size={24} />
               </Touche>
             </View>
@@ -127,8 +127,8 @@ export default function Accueil() {
             </View>
             <View style={{ gap: 20 }}>
               <Section>Comment ça marche</Section>
-              <Etape n={1} titre="Réservez en une minute">{`Formule, adresse et créneau. Un acompte de ${Math.round(catalogue.tauxAcompte * 100)} % bloque la date.`}</Etape>
-              <Etape n={2} titre="On vient à vous">{`Eau, produits et matériel fournis.${catalogue.zone.offertKm > 0 ? ` Déplacement offert jusqu'à ${catalogue.zone.offertKm} km.` : ""} Vous suivez le camion en direct.`}</Etape>
+              <Etape n={1} titre="Réservez en une minute">{`Adresse, formule et créneau. Votre acompte de ${Math.round(catalogue.tauxAcompte * 100)} % n'est débité que si un laveur accepte.`}</Etape>
+              <Etape n={2} titre="On vient à vous">Eau, produits et matériel fournis. Le prix du déplacement s&apos;affiche dès votre adresse. Vous suivez le camion en direct.</Etape>
               <Etape n={3} titre="Vous retrouvez une voiture nette">Photos avant et après, solde réglé sur place, facture par e-mail.</Etape>
             </View>
           </>
@@ -193,7 +193,7 @@ function Vedette({ formule: p }: { formule: Prestation }) {
           <Prix formule={p} taille={17} />
           <T taille={15} couleur={c.gris}>{[p.duree, p.surtitre].filter(Boolean).join(" · ")}</T>
         </View>
-        <View style={{ backgroundColor: c.encre, borderRadius: rayon.pilule, paddingHorizontal: 20, minHeight: 44, justifyContent: "center" }}><T poids="demi" couleur="#fff">Réserver</T></View>
+        <View style={{ backgroundColor: c.accent, borderRadius: rayon.pilule, paddingHorizontal: 20, minHeight: 44, justifyContent: "center" }}><T poids="demi" couleur="#fff">Réserver</T></View>
       </View>
     </Touche>
   );
@@ -223,7 +223,7 @@ function Promotion({ catalogue }: { catalogue: Catalogue }) {
           <T poids="demi">{p.nom}</T>
           <T taille={14} couleur={c.gris}>{`Sur ${p.partout ? "toutes les formules" : "certaines formules"}`}</T>
         </View>
-        <View style={{ alignSelf: "flex-start", backgroundColor: c.encre, borderRadius: rayon.pilule, paddingHorizontal: 16, paddingVertical: 8 }}><T poids="demi" taille={14} couleur="#fff">En profiter</T></View>
+        <View style={{ alignSelf: "flex-start", backgroundColor: c.accent, borderRadius: rayon.pilule, paddingHorizontal: 16, paddingVertical: 8 }}><T poids="demi" taille={14} couleur="#fff">En profiter</T></View>
       </View>
       <Image source={PHOTOS.volkswagen} style={{ width: "40%" }} contentFit="cover" />
     </Touche>

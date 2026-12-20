@@ -1,6 +1,7 @@
 import { db, versRdv } from "@/lib/db";
 import { dateParis, debutJourParis, finJourParis, jourParis } from "@/lib/heure";
 import { haversineKm, estimerTrajetMinutes } from "@/lib/geo";
+import { EQUIPE, laveurDuSecteur, secteurReseau } from "@/lib/reseau";
 import { geocoderDansLaZone } from "@/lib/zone";
 
 // Pondération du score — section 4 du cahier des charges (paramétrable).
@@ -55,8 +56,10 @@ export async function evaluerCandidats(
     criteres;
   const finPrestation = new Date(dateHeure.getTime() + dureeMinutes * 60000);
 
+   // Dans un secteur du réseau, seul son licencié ; ailleurs, l'équipe.
+   const reseau = await secteurReseau(latitude, longitude);
    const lignes = await db.operateur.findMany({
-     where: { statut: "ACTIF" },
+     where: { statut: "ACTIF", ...(reseau ? { id: laveurDuSecteur(reseau)?.id ?? "aucun" } : EQUIPE) },
      include: {
        secteur: true,
        rendezVous: {

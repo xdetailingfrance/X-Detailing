@@ -13,6 +13,7 @@ type Periode = "jour" | "semaine" | "mois" | "annee";
 type Stats = {
   libelle: string; caReserve: number; caRealise: number; acomptesStripe: number; carteDeclaree: number; especesDeclarees: number;
   resteARecevoir: number; nbReservations: number; nbTermines: number; panierMoyen: number | null;
+  reseau?: { parts: number; caLicencies: number; lavages: number };
   serie: { libelle: string; reserve: number; realise: number }[];
 };
 const TITRE_SERIE = { jour: "par semaine", semaine: "par semaine", mois: "par mois", annee: "par an" };
@@ -35,6 +36,13 @@ export default function Statistiques() {
             <Chiffre icone={CalendarDays} titre="Rendez-vous" valeur={String(d.nbReservations)} detail={`${euros(d.caReserve, 0)} à réaliser`} />
             <Chiffre icone={ShoppingCart} titre="Panier moyen" valeur={d.panierMoyen == null ? "—" : euros(d.panierMoyen, 0)} detail="par réservation" />
           </View>
+          {Boolean(d.reseau?.lavages) && (
+            <Carte style={{ gap: 10 }}>
+              <T poids="gras" taille={18}>Réseau</T>
+              <Info nom="Commissions, TTC" valeur={euros(d.reseau!.parts)} />
+              <Info nom="Lavages des licenciés" valeur={`${d.reseau!.lavages} · ${euros(d.reseau!.caLicencies, 0)}`} />
+            </Carte>
+          )}
           <Graphique serie={d.serie} titre={TITRE_SERIE[periode]} />
           <Carte style={{ gap: 10 }}>
             <Info nom="Acomptes validés par Stripe" valeur={euros(d.acomptesStripe)} />

@@ -115,7 +115,7 @@ export default function FormulaireReservation({
   useEffect(() => {
     if (!jour || !packId) return;
     let annule = false;
-    const url = `/api/pro/disponibilites?jour=${jour}&packId=${packId}&categorie=${categorie}`;
+    const url = `/api/pro/disponibilites?jour=${jour}&packId=${packId}&categorie=${categorie}&site=${siteId}`;
     fetch(url)
       .then((r) => r.json())
       .then((d) => {

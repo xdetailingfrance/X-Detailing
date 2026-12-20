@@ -25,6 +25,7 @@ import { Bouton, BoutonIcone, Champ, Encart, Etat, Page, Pastille, Puce, Puces, 
 import { ChampAdresse, ecrireLieu, lireLieu } from "@/ui/ChampAdresse";
 import { Case, EnTeteEtape, TitrePage } from "@/ui/client";
 import { Attente, Silhouette } from "@/ui/dessins";
+import { ListeAttente } from "@/ui/ListeAttente";
 import { photoFormule } from "@/ui/photos-maison";
 
 /** Les états de la vidéo. Celui qui a son option dans la grille en prend le prix ; les autres sont signalés à l'opérateur. */
@@ -37,7 +38,7 @@ const ETATS = [
 const LIEUX = ["Domicile", "Bureau", "Parking"] as const;
 const nomCategorie = (k: Categorie | null) => (k === "SUV" ? "SUV / 4x4" : (CATEGORIES.find((x) => x.valeur === k)?.libelle ?? ""));
 const ecrireHeure = (h: string) => h.replace(/^0/, "");
-type Trajet = { cle: string; frais: number; km: number | null; note: string | null; refus: string | null };
+type Trajet = { cle: string; frais: number; km: number | null; note: string | null; refus: boolean; secteur: string | null };
 const RIEN: AccueilClient = { aVenir: [], historique: [], adresses: [], vehicules: [] };
 
 const nomVehicule = (v?: AccueilClient["vehicules"][number]) => [v?.marque, v?.modele].filter(Boolean).join(" ");
@@ -50,12 +51,13 @@ export default function Reserver() {
   // Un client connu repart de son dernier lavage : on attend de l'avoir lu. Un
   // visiteur commence tout de suite, et garde sa saisie en ouvrant son compte.
   if (!catalogue || (!passe && !visiteur)) {
-    return <Page barre={<EnTeteEtape rang={1} total={4} retour={retour} />}><Etat erreur={erreur ?? erreurPasse} vide reessayer={() => { void recharger(); void relire(); }} /></Page>;
+    return <Page barre={<EnTeteEtape rang={1} total={5} retour={retour} />}><Etat erreur={erreur ?? erreurPasse} vide reessayer={() => { void recharger(); void relire(); }} /></Page>;
   }
   return <Parcours catalogue={catalogue} passe={passe ?? RIEN} connecte={!!compte} />;
 }
 
 function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe: AccueilClient; connecte: boolean }) {
+  const { compte } = useSession();
   const params = useLocalSearchParams<{ pack?: string; adresse?: string; categorie?: Categorie; vehicule?: string }>();
   const marges = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -70,12 +72,13 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
   const [choixPack, setChoixPack] = useState(params.pack ?? "");
   const [quantites, setQuantites] = useState<Record<string, number>>({});
   const [voirOptions, setVoirOptions] = useState(false);
-  const [lieu, setLieu] = useState<Lieu | null>(params.adresse ? null : (connues[0] ?? null));
+  const [lieu, setLieu] = useState<Lieu | null>(params.adresse ? lireLieu(params.adresse) : (connues[0] ?? null));
   const [texteLieu, setTexteLieu] = useState(params.adresse ?? (connues[0] ? ecrireLieu(connues[0]) : ""));
   const [type, setType] = useState<(typeof LIEUX)[number]>("Domicile");
   const [trajet, setTrajet] = useState<Trajet | null>(null);
   const [jour, setJour] = useState(() => decalerJour(cleJour(), 1));
   const [heure, setHeure] = useState("");
+  const [code, setCode] = useState<Remise | null>(null);
   const [precisions, setPrecisions] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [paiement, setPaiement] = useState(false);
@@ -88,8 +91,9 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
   });
   const formule = formules.find((p) => p.packId === choixPack) ?? formules[0];
   const promotion = promotionEnCours(catalogue);
+  const secteur = trajet?.secteur;
   const { donnees: libres, erreur: erreurCreneaux, recharger: relireCreneaux } = useRequete<{ creneaux: string[] }>(
-    etape === 3 && formule ? `/api/reservation/creneaux?packId=${encodeURIComponent(formule.packId)}&jour=${jour}` : null
+    etape === 4 && formule ? `/api/reservation/creneaux?packId=${encodeURIComponent(formule.packId)}&jour=${jour}${secteur ? `&secteur=${secteur}` : ""}` : null
   );
 
   // L'état choisi à l'étape 1 vaut l'option du même nom ; elle n'est pas proposée deux fois.
@@ -106,18 +110,20 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
 
   const cleLieu = lieu ? ecrireLieu(lieu) : "";
   const route = trajet?.cle === cleLieu ? trajet : null;
-  const total = Math.round((prestations + (route?.frais ?? 0)) * 100) / 100;
+  // Comme le serveur : sur le prix déjà en promotion, options comprises, hors route.
+  const remise = code ? Math.round(prestations * code.pourcent) / 100 : 0;
+  const total = Math.round((prestations - remise + (route?.frais ?? 0)) * 100) / 100;
   const acompte = Math.round(total * catalogue.tauxAcompte * 100) / 100;
 
   /** Frais de route, dès que l'adresse est connue : hors zone, on le dit tout de suite. */
   const mesurer = useCallback(async (l: Lieu): Promise<Trajet> => {
-    const base = { cle: ecrireLieu(l), frais: 0, km: null, note: null, refus: null };
+    const base: Trajet = { cle: ecrireLieu(l), frais: 0, km: null, note: null, refus: false, secteur: null };
     let t: Trajet;
     try {
-      const r = await api<{ distanceKm: number; frais: number | null; horsBareme: boolean; distanceMaxKm: number | null }>("/api/reservation/deplacement", { corps: l, sansSession: true });
+      const r = await api<{ distanceKm: number; frais: number | null; horsBareme: boolean; distanceMaxKm: number | null; secteur?: string }>("/api/reservation/deplacement", { corps: l, sansSession: true });
       t = r.horsBareme
-        ? { ...base, refus: `Cette adresse est à ${Math.round(r.distanceKm)} km, au-delà de notre zone${r.distanceMaxKm ? ` de ${r.distanceMaxKm} km` : ""}. Appelez-nous pour un devis.` }
-        : { ...base, frais: r.frais ?? 0, km: r.distanceKm };
+        ? { ...base, refus: true }
+        : { ...base, frais: r.frais ?? 0, km: r.distanceKm, secteur: r.secteur ?? null };
     } catch (e) {
       // Adresse inconnue (404) ou calcul en panne (503) : comme sur le site,
       // cela ne bloque pas, mais le récapitulatif le dit.
@@ -150,7 +156,6 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
       setTexteLieu(ecrireLieu(l));
     }
     const r = trajet?.cle === ecrireLieu(l) ? trajet : await mesurer(l);
-    setErreur(r.refus);
     return !r.refus;
   };
 
@@ -167,6 +172,7 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
         corps: {
           packId: formule.packId, categorie, ...marqueEtModele(vehicule), ...lieu, jour, heure,
           precisions: [`Lieu : ${type.toLowerCase()}.`, sansOption.length > 0 && `État signalé : ${sansOption.join(", ")}.`, precisions.trim()].filter(Boolean).join(" "),
+          codePromo: code?.code,
           optionIds: choisies.flatMap((o) => Array<string>(o.n).fill(o.id)),
         },
       });
@@ -178,7 +184,7 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
       if (e instanceof ErreurApi && e.statut === 409) {
         // Pris par quelqu'un d'autre entre-temps : retour aux créneaux.
         setHeure("");
-        setEtape(3);
+        setEtape(4);
         void relireCreneaux();
       }
       avertir("Réservation impossible", e instanceof Error ? e.message : undefined);
@@ -187,15 +193,15 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
     }
   };
 
-  const pret = [!!categorie, !!formule, !!heure && !!texteLieu.trim(), true][etape - 1]!;
+  const pret = [!!texteLieu.trim(), !!categorie, !!formule, !!heure, true][etape - 1]!;
   const suite = async () => {
     if (!pret || verrou.current) return;
     verrou.current = true;
     setErreur(null);
     setEnCours(true);
     try {
-      if (etape === 4) await reserver();
-      else if (etape !== 3 || (await validerLieu())) setEtape(etape + 1);
+      if (etape === 5) await reserver();
+      else if (etape !== 1 || (await validerLieu())) setEtape(etape + 1);
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Une erreur est survenue.");
     } finally {
@@ -227,24 +233,44 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
       <Stack.Screen options={{ gestureEnabled: etape === 1 && !paiement }} />
       <Page
         key={etape}
-        barre={<EnTeteEtape rang={etape} total={4} retour={precedent} />}
-        pied={
+        barre={<EnTeteEtape rang={etape} total={5} retour={precedent} />}
+        pied={etape === 1 && route?.refus ? undefined : (
           <>
-            {etape === 2 && formule && (
+            {etape === 3 && formule && (
               <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
                 <T couleur={c.gris} taille={15} style={{ flex: 1 }} numberOfLines={1}>{choisies.length > 0 ? `${formule.titre} + ${choisies.map((o) => o.nom.toLowerCase()).join(", ")}` : formule.titre}</T>
                 <T poids="gras" taille={15}>{prix(prestations)}</T>
               </View>
             )}
-            {etape === 4 && !connecte && <T taille={14} couleur={c.gris} style={{ textAlign: "center" }}>Dernière étape avant de payer : votre compte. Votre réservation vous attend ici.</T>}
-            <Bouton enCours={enCours} inactif={!pret} icone={etape === 4 ? Lock : undefined} onPress={() => void suite()}>
-              {etape === 1 ? "Voir les formules" : etape === 2 ? "Choisir mon créneau" : etape === 3 ? (!texteLieu.trim() ? "Indiquez l'adresse" : !heure ? "Choisissez une heure" : "Continuer") : catalogue.paiementEnLigne ? `Payer l'acompte · ${euros(acompte)}` : "Réserver"}
+            {etape === 5 && !connecte && <T taille={14} couleur={c.gris} style={{ textAlign: "center" }}>Dernière étape avant de payer : votre compte. Votre réservation vous attend ici.</T>}
+            <Bouton enCours={enCours} inactif={!pret} icone={etape === 5 ? Lock : undefined} onPress={() => void suite()}>
+              {etape === 1 ? (texteLieu.trim() ? "Continuer" : "Indiquez l'adresse") : etape === 2 ? "Voir les formules" : etape === 3 ? "Choisir mon créneau" : etape === 4 ? (heure ? "Continuer" : "Choisissez une heure") : catalogue.paiementEnLigne ? `Bloquer l'acompte · ${euros(acompte)}` : "Réserver"}
             </Bouton>
           </>
-        }
+        )}
       >
         <Arrivee>
         {etape === 1 && (
+          <>
+            <TitrePage>Où est la voiture ?</TitrePage>
+            <ChampAdresse texte={texteLieu} choisi={!!lieu} connues={connues} onChoix={choisirLieu} onTexte={(t) => { setTexteLieu(t); setLieu(null); setErreur(null); }} />
+            {erreur && <Encart ton="rouge">{erreur}</Encart>}
+            {lieu && route?.refus ? <ListeAttente key={cleLieu} lieu={lieu} email={compte?.email} /> : (
+              <>
+                {route && (
+                  <T poids="demi" taille={14} couleur={route.note || route.frais > 0 ? c.encre : c.vert} accessibilityLiveRegion="polite">
+                    {route.note ? "Déplacement à confirmer avec vous" : route.frais > 0 ? `On vient chez vous. Déplacement : ${prix(route.frais)} (${Math.round(route.km ?? 0)} km)` : "On vient chez vous. Déplacement offert"}
+                  </T>
+                )}
+                <View style={{ flexDirection: "row", gap: 9 }}>
+                  {LIEUX.map((l) => <Case key={l} actif={type === l} label={l} onPress={() => setType(l)} style={{ flex: 1, height: 48 }}><T poids="demi" taille={14}>{l}</T></Case>)}
+                </View>
+              </>
+            )}
+          </>
+        )}
+
+        {etape === 2 && (
           <>
             <TitrePage>Quel véhicule on bichonne ?</TitrePage>
             {miennes.length > 1 && (
@@ -276,7 +302,7 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
           </>
         )}
 
-        {etape === 2 && (
+        {etape === 3 && (
           <>
             <TitrePage detail={[promotion?.partout && `${promotion.valeur} déjà appliqués`, `tarif ${nomCategorie(categorie).toLowerCase().replace("suv", "SUV")}`].filter(Boolean).join(" · ")}>Choisissez votre formule</TitrePage>
             {formules.map((p) => {
@@ -342,19 +368,10 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
           </>
         )}
 
-        {etape === 3 && (
+        {etape === 4 && (
           <>
-            <TitrePage>Où et quand ?</TitrePage>
-            <ChampAdresse texte={texteLieu} choisi={!!lieu} connues={connues} onChoix={choisirLieu} onTexte={(t) => { setTexteLieu(t); setLieu(null); setErreur(null); }} />
-            <View style={{ flexDirection: "row", gap: 9 }}>
-              {LIEUX.map((l) => <Case key={l} actif={type === l} label={l} onPress={() => setType(l)} style={{ flex: 1, height: 48 }}><T poids="demi" taille={14}>{l}</T></Case>)}
-            </View>
-            {route?.refus || erreur ? <Encart ton="rouge">{(erreur ?? route?.refus)!}</Encart> : (
-              <T poids="demi" taille={14} couleur={route && route.frais > 0 ? c.encre : c.vert} accessibilityLiveRegion="polite">
-                {route?.note ? "Déplacement à confirmer avec vous" : !route ? (catalogue.zone.offertKm > 0 ? `Déplacement offert jusqu'à ${catalogue.zone.offertKm} km` : "") : route.frais > 0 ? `Déplacement : ${prix(route.frais)} (${Math.round(route.km ?? 0)} km)` : "Déplacement offert"}
-              </T>
-            )}
-            <T poids="moyen" taille={14} style={{ marginTop: 8 }}>{moisAnnee(jour)}</T>
+            <TitrePage>Quel jour ?</TitrePage>
+            <T poids="moyen" taille={14}>{moisAnnee(jour)}</T>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
               {Array.from({ length: catalogue.horizonJours + 1 }, (_, i) => decalerJour(cleJour(), i)).map((j) => {
                 const { nom, numero } = morceauxJour(j);
@@ -380,7 +397,7 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
           </>
         )}
 
-        {etape === 4 && formule && lieu && (
+        {etape === 5 && formule && lieu && (
           <>
             <TitrePage>On confirme ?</TitrePage>
             {erreur && <Encart ton="rouge">{erreur}</Encart>}
@@ -399,18 +416,21 @@ function Parcours({ catalogue, passe, connecte }: { catalogue: Catalogue; passe:
                 <LignePrix vert nom={promotion?.partout && /^−\d/.test(promotion.valeur) ? `${promotion.nom} ${promotion.valeur}` : (formule.promotion?.nom ?? "Remise")} valeur={`−${euros(formule.tarif.prixPlein - formule.tarif.prix)}`} />
               )}
               {choisies.map((o) => <LignePrix key={o.id} nom={o.n > 1 ? `${o.nom} × ${o.n}` : o.nom} valeur={euros(o.prix * o.n)} />)}
+              {code && <LignePrix vert nom={`Code ${code.code} −${code.pourcent} %`} valeur={`−${euros(remise)}`} />}
               <LignePrix vert={!!route && !route.note && route.frais === 0} nom="Déplacement" valeur={!route || route.note ? "À confirmer" : route.frais ? euros(route.frais) : "Offert"} />
               <View style={{ borderTopWidth: 1, borderColor: c.trait, marginTop: 2, paddingTop: 11, flexDirection: "row", justifyContent: "space-between" }}>
                 <T poids="gras" taille={17}>Total</T>
                 <T poids="gras" taille={17}>{euros(total)}</T>
               </View>
               <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 10, backgroundColor: c.surface, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 12 }}>
-                <T poids="gras" taille={15} style={{ flexShrink: 1 }}>{`Acompte aujourd'hui (${Math.round(catalogue.tauxAcompte * 100)} %)`}</T>
+                <T poids="gras" taille={15} style={{ flexShrink: 1 }}>{`Acompte bloqué (${Math.round(catalogue.tauxAcompte * 100)} %)`}</T>
                 <T poids="gras" taille={15} couleur={c.encre}>{euros(acompte)}</T>
               </View>
               <LignePrix nom="Reste à régler sur place" valeur={euros(total - acompte)} />
             </View>
+            {catalogue.paiementEnLigne && <T taille={14}>L&apos;acompte est débité seulement quand un laveur accepte. Sinon, vous ne payez rien.</T>}
             {route?.note && <Encart ton="jaune">{route.note}</Encart>}
+            <CodePromo connecte={connecte} code={code} onCode={setCode} />
             <Champ placeholder="Une précision ? Code du portail, place…" value={precisions} onChangeText={setPrecisions} maxLength={350} />
             <T taille={13} couleur={c.gris}>
               Annulation gratuite jusqu&apos;à 24 h avant. Au-delà, l&apos;acompte reste acquis. Facture envoyée par e-mail. En réservant, vous acceptez les{" "}
@@ -440,6 +460,39 @@ function Arrivee({ children }: { children: ReactNode }) {
     Animated.timing(t, { toValue: 1, duration: 260, useNativeDriver: Platform.OS !== "web" }).start();
   }, [t]);
   return <Animated.View style={{ gap: 16, opacity: t, transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }}>{children}</Animated.View>;
+}
+
+type Remise = { code: string; pourcent: number };
+
+/** Un compte est nécessaire : la remise vaut pour une première réservation. */
+function CodePromo({ connecte, code, onCode }: { connecte: boolean; code: Remise | null; onCode: (r: Remise | null) => void }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [saisie, setSaisie] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  if (!connecte) return <T taille={14} couleur={c.gris}>Un code promo ? Vous pourrez l&apos;ajouter ici, une fois votre compte créé.</T>;
+  if (code) return <Bouton genre="accent" onPress={() => onCode(null)}>{`Retirer le code ${code.code}`}</Bouton>;
+  if (!ouvert) return <Bouton genre="pale" onPress={() => setOuvert(true)}>Ajouter un code promo</Bouton>;
+  const appliquer = async () => {
+    if (!saisie.trim() || enCours) return;
+    setEnCours(true);
+    setErreur(null);
+    try {
+      onCode(await api<Remise>("/api/client/code-promo", { corps: { code: saisie } }));
+      vibrer.succes();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Vérification impossible.");
+    } finally {
+      setEnCours(false);
+    }
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      <Champ nom="Code promo" value={saisie} onChangeText={(t) => { setSaisie(t); setErreur(null); }} autoCapitalize="characters" autoCorrect={false} maxLength={30} returnKeyType="done" onSubmitEditing={() => void appliquer()} />
+      {erreur && <Encart ton="rouge">{erreur}</Encart>}
+      <Bouton genre="pale" enCours={enCours} inactif={!saisie.trim()} onPress={() => void appliquer()}>Appliquer</Bouton>
+    </View>
+  );
 }
 
 const AvecIcone = ({ icone, children }: { icone: ReactNode; children: string }) => (

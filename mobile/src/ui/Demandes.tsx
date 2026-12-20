@@ -44,7 +44,7 @@ export function Disponible({ depart }: { depart: boolean }) {
         <T poids="demi" taille={17}>{oui ? "Vous êtes disponible" : "Se dire disponible"}</T>
         <T taille={14} couleur={c.gris}>{oui ? "Les clients voient un camion dans votre secteur, à un kilomètre près. Jamais votre nom." : "Les clients verront qu'un camion est prêt. Les demandes arrivent dans tous les cas."}</T>
       </View>
-      <Switch accessibilityLabel="Disponible" value={oui} disabled={enCours} onValueChange={(v) => void basculer(v)} trackColor={{ true: c.encre, false: c.inactif }} />
+      <Switch accessibilityLabel="Disponible" value={oui} disabled={enCours} onValueChange={(v) => void basculer(v)} trackColor={{ true: c.accent, false: c.inactif }} />
     </View>
   );
 }

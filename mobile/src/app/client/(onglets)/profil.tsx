@@ -1,4 +1,5 @@
 import FileText from "lucide-react-native/icons/file-text";
+import ShieldCheck from "lucide-react-native/icons/shield-check";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
 import { Linking, View } from "react-native";
@@ -64,6 +65,7 @@ function MonCompte() {
         {[
           <LigneNotifications key="n" />,
           <Ligne key="c" icone={FileText} titre="Conditions générales" onPress={() => void Linking.openURL(`${BASE}/conditions-generales`)} />,
+          <Ligne key="p" icone={ShieldCheck} titre="Confidentialité" onPress={() => void Linking.openURL(`${BASE}/confidentialite`)} />,
           <LigneDeconnexion key="d" sansEmail />,
           <Ligne key="s" icone={Trash2} ton="rouge" titre="Supprimer mon compte" onPress={() => setSuppression(!suppression)} />,
         ]}

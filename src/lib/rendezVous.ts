@@ -1,11 +1,13 @@
 // Actions sur les rendez-vous partagées entre les routes du back-office,
 // la réservation en ligne et l'assistante Lola : mêmes règles de prix,
 // d'affectation et de SMS automatiques, quel que soit le point d'entrée.
+import { acompteAilleurs, rattacherLicencie } from "@/lib/reseau";
 import type { RendezVous, SourceRendezVous, StatutRendezVous, Sms } from "@/lib/types";
 import { photosInitiales } from "@/lib/types";
-import { db, enregistrerRdv, genToken, historiserRdv, premierEvenement, versRdv, type Tx } from "@/lib/db";
+import { ConflitDeVersion, db, enregistrerRdv, genToken, historiserRdv, premierEvenement, versRdv, type Tx } from "@/lib/db";
 import { MODELES_SMS, smsAuClient } from "@/lib/sms";
 import { emailAffectationOperateur } from "@/lib/email";
+import { encaisserAcompte, libererAcompte } from "@/lib/paiement";
 import { formatParis } from "@/lib/heure";
 import { mentionPromotion } from "@/lib/promotions";
 import { promotionApplicable } from "@/lib/queries";
@@ -122,6 +124,11 @@ export async function creerRendezVous(
      * le client a entendu.
      */
     prixNegocie?: number | null;
+    /**
+     * Le total lu à l'écran avant de créer. S'il ne correspond plus (une
+     * promotion vient de finir), rien n'est créé ni envoyé au client.
+     */
+    prixAttendu?: number | null;
     /** Supplément de route, calculé par le serveur à partir de l'adresse. */
     fraisDeplacement?: number;
     /**
@@ -180,6 +187,12 @@ export async function creerRendezVous(
       donnees.prixNegocie != null
         ? Math.round(donnees.prixNegocie * 100) / 100
         : Math.round((prix.valeur.prixTotal - remiseMontant + fraisDeplacement) * 100) / 100;
+    if (donnees.prixAttendu != null && Math.abs(donnees.prixAttendu - prixTotal) > 0.005) {
+      return {
+        ok: false,
+        erreur: `Le prix a changé entre-temps : ${prixTotal.toFixed(2).replace(".", ",")} €. Rien n'a été créé, rouvrez la page pour vérifier.`,
+      };
+    }
     const acompte =
       donnees.acompte == null
         ? Math.round(prixTotal * TAUX_ACOMPTE * 100) / 100
@@ -237,6 +250,14 @@ export async function conflitsOperateur(operateurId: string, debut: Date, dureeM
   return candidats.map(versRdv).filter((r) => r.dateHeure.getTime() + r.dureeMinutes * 60000 > debut.getTime());
 }
 
+/** Les routes l'attrapent comme un conflit, et en montrent le message. */
+export class AffectationImpossible extends ConflitDeVersion {
+  constructor() {
+    super();
+    this.message = "L'acompte de ce client est réservé à un autre licencié. Annulez la demande (rien n'est débité tant qu'elle n'est pas acceptée) pour que le client réserve à nouveau.";
+  }
+}
+
 async function nomOperateur(operateurId: string) {
   const o = await db.operateur.findUnique({ where: { id: operateurId } });
   return o ? `${o.prenom} ${o.nom}`.replace(/\.$/, "") : operateurId;
@@ -245,12 +266,16 @@ async function nomOperateur(operateurId: string) {
 // Affecte un opérateur (validation humaine : proposé par le moteur ou
 // choisi manuellement). Ne fait rien si c'est déjà lui. Enregistre le RDV.
 export async function appliquerAffectation(rdv: RendezVous, operateurId: string) {
+  if (await acompteAilleurs(rdv, operateurId)) throw new AffectationImpossible();
   const changement = rdv.operateurId !== operateurId;
   rdv.operateurId = operateurId;
   await enregistrerRdv(rdv);
+  await rattacherLicencie(rdv.id, operateurId);
   await db.affectationCandidat.updateMany({ where: { rendezVousId: rdv.id }, data: { retenu: false } });
   await db.affectationCandidat.updateMany({ where: { rendezVousId: rdv.id, operateurId }, data: { retenu: true }});
   if (changement) await historiserRdv(rdv, `Affecté à ${await nomOperateur(operateurId)}.`);
+  // Affecter vaut accepter : la demande devient un rendez-vous ferme.
+  if (rdv.acompteStatut === "AUTORISE" && rdv.statut === "EN_ATTENTE") await changerStatut(rdv, "CONFIRME");
   return changement;
 }
 
@@ -284,6 +309,8 @@ export async function changerStatut(rdv: RendezVous, statut: StatutRendezVous, t
     EN_ATTENTE: "Rendez-vous remis en attente.",
   };
   await historiserRdv(rdv, libelles[statut] ?? `Statut : ${statut}.`, tx);
+  // Confirmer engage : l'acompte bloqué est débité. Annuler le rend.
+  if (rdv.acompteStatut === "AUTORISE" && tx === db) await (statut === "ANNULE" ? libererAcompte(rdv) : encaisserAcompte(rdv));
 }
 
 /** Somme des corrections de montant portées par un rendez-vous. */
@@ -359,7 +386,7 @@ function verifierTotal(rdv: RendezVous, total: number): string | null {
   // Un acompte encaissé ne se rembourse pas par une ligne de facture :
   // laisser le total passer dessous créerait un solde négatif que rien dans
   // le système ne sait rendre.
-  if (rdv.acompteStatut === "PAYE" && total < rdv.acompte) {
+  if ((rdv.acompteStatut === "PAYE" || rdv.acompteStatut === "AUTORISE") && total < rdv.acompte) {
     return `Le total ne peut pas descendre sous l'acompte déjà encaissé (${rdv.acompte} €).`;
   }
   return null;
@@ -380,5 +407,5 @@ export async function deplacerRendezVous(rdv: RendezVous, dateHeure: Date) {
 export function suppressionDefinitivePossible(
   rdv: Pick<RendezVous, "numeroFacture" | "acompteStatut" | "paiementConfirmeAt">
 ) {
-  return !rdv.numeroFacture && rdv.acompteStatut !== "PAYE" && !rdv.paiementConfirmeAt;
+  return !rdv.numeroFacture && rdv.acompteStatut !== "PAYE" && rdv.acompteStatut !== "AUTORISE" && !rdv.paiementConfirmeAt;
 }

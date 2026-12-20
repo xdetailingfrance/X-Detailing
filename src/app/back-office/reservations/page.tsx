@@ -166,6 +166,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
                 <td className="px-4 py-2.5 text-right tabular-nums">
                   {euros(r.prixTotal, 2)}
                   {r.acompteStatut === "PAYE" && <p className="text-xs text-[var(--success)]">acompte payé</p>}
+                  {r.acompteStatut === "AUTORISE" && <p className="text-xs text-[var(--warning)]">acompte bloqué</p>}
                 </td>
                 <td className="px-4 py-2.5">{r.operateur ? `${r.operateur.prenom} ${r.operateur.nom}` : <span className="text-[var(--warning)]">À affecter</span>}</td>
                 <td className="px-4 py-2.5">{LIBELLE[r.statut] ?? r.statut}</td>

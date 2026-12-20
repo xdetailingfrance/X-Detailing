@@ -3,6 +3,8 @@ import { db, sansDecimal } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { aLaPermission } from "@/lib/permissions";
 import { debutJourParis, debutMoisParis, debutSemaineParis, moisParis } from "@/lib/heure";
+import { partsEntre } from "@/lib/partsReseau";
+import { FACTURE_PAR_XD } from "@/lib/reseau";
 import DepensesForm from "./DepensesForm";
 import { commissionDe, lireReglages, tauxApplicable } from "@/lib/commission";
 
@@ -25,7 +27,8 @@ export default async function FinancesPage() {
 
     const rdvMois = sansDecimal(
       await db.rendezVous.findMany({
-        where: { statut: { not: "ANNULE" }, dateHeure: { gte: debutsPeriodes.mois } },
+        // Les lavages des licenciés sont leur chiffre d'affaires, pas le nôtre.
+        where: { statut: { not: "ANNULE" }, dateHeure: { gte: debutsPeriodes.mois }, ...FACTURE_PAR_XD },
         include: { operateur: true },
       })
     );
@@ -34,6 +37,7 @@ export default async function FinancesPage() {
       return rdvMois.filter((r) => r.dateHeure >= depuis).reduce((total, r) => total + r.prixTotal, 0);
     }
 
+  const reseau = await partsEntre(debutsPeriodes.mois, maintenant);
   const caJour = sommer(debutsPeriodes.jour);
   const caSemaine = sommer(debutsPeriodes.semaine);
   const caMois = sommer(debutsPeriodes.mois);
@@ -109,6 +113,13 @@ export default async function FinancesPage() {
             valeur={`${commissionMois.toFixed(0)} €`}
           />
         </div>
+
+        {reseau.lavages > 0 && (
+          <div className="grid grid-cols-2 gap-4">
+            <Carte titre="Commissions réseau (mois, TTC)" valeur={`${reseau.parts.toFixed(2)} €`} />
+            <Carte titre="Lavages des licenciés (leur CA)" valeur={`${reseau.lavages} · ${reseau.caLicencies.toFixed(0)} €`} />
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           <Carte titre="Acomptes payés en ligne (mois)" valeur={`${acomptesEncaissesMois.toFixed(2)} €`} />

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
-import { geocoderAdresse } from "@/lib/geo";
+import { geocoderAdresse, haversineKm } from "@/lib/geo";
 import { journaliser } from "@/lib/audit";
 
 /**
@@ -49,6 +49,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const point = ville ? await geocoderAdresse("", ville, null) : null;
   if (ville && !point) {
     return NextResponse.json({ error: `Ville « ${ville} » introuvable.` }, { status: 400 });
+  }
+
+  if (point && rayonKm) {
+    const prise = (await db.secteurCommune.findMany({ where: { secteurId: { not: id }, secteur: { reseau: true } }, include: { secteur: { select: { nom: true } } } })).find(
+      (c) => haversineKm(point.latitude, point.longitude, c.latitude, c.longitude) <= rayonKm
+    );
+    if (prise) return NextResponse.json({ error: `Ce rayon couvre ${prise.nom}, déjà dans le secteur ${prise.secteur.nom}.` }, { status: 409 });
   }
 
   const secteur = await db.secteur.update({

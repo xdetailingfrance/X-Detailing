@@ -22,7 +22,11 @@ export default async function DevisDetailPage({ params }: { params: Promise<{ id
         emailClient={devis.emailClient}
         adresse={`${devis.adresse}, ${devis.ville}`}
         vehiculeDescription={devis.vehiculeDescription}
-        pack={devis.pack.nom}
+        pack={devis.pack?.nom.trim() ?? null}
+        lignes={devis.lignes}
+        dureeMois={devis.dureeMois}
+        avecAcompte={devis.avecAcompte}
+        prixFixe={devis.prixNegocie != null}
         options={devis.options.map((o) => o.nom)}
         prixTotal={devis.prixTotal}
         acompte={devis.acompte}

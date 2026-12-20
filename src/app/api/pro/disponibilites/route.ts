@@ -1,3 +1,4 @@
+import { secteurReseauDeLAdresse } from "@/lib/reseau";
 import { NextResponse } from "next/server";
 import { contextePro, contratApplicable, entrepriseDuContexte } from "@/lib/espacePro";
 import { creneauxDisponibles } from "@/lib/disponibilites";
@@ -27,11 +28,13 @@ export async function GET(request: Request) {
   // La durée vient du contrat, pas du navigateur : un créneau réservé sur
   // une durée annoncée trop courte empiéterait sur le suivant.
   const packId = searchParams.get("packId");
+  const site = searchParams.get("site");
   const categorie = (searchParams.get("categorie") ?? "BERLINE") as CategorieVehicule;
   const tarif = packId ? tarifApplicable(contrat, packId, categorie) : null;
   if (packId && !tarif) return NextResponse.json({ creneaux: [] });
 
   const creneaux = await creneauxDisponibles(jour, tarif?.dureeMinutes ?? 120, undefined, {
+    secteurReseauId: site && entreprise.clientId ? await secteurReseauDeLAdresse(site) : null,
     pro: true,
     tamponMinutes: contrat.tamponTrajetMinutes,
     delaiMinimumMinutes: contrat.delaiMinHeures * 60,

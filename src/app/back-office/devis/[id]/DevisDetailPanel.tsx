@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { StatutDevis } from "@/lib/types";
 import { formatParis } from "@/lib/heure";
+import { euros } from "@/lib/pro";
+import { libelleDuree, libellePassages, totauxDevis, type LigneDevis } from "@/lib/devisSociete";
 
 const LIBELLE_STATUT: Record<StatutDevis, string> = {
   BROUILLON: "Brouillon",
@@ -27,6 +29,10 @@ export default function DevisDetailPanel({
   adresse,
   vehiculeDescription,
   pack,
+  lignes,
+  dureeMois,
+  avecAcompte,
+  prixFixe,
   options,
   prixTotal,
   acompte,
@@ -42,7 +48,12 @@ export default function DevisDetailPanel({
   emailClient: string | null;
   adresse: string;
   vehiculeDescription: string;
-  pack: string;
+  pack: string | null;
+  /** Devis de société : ses lignes libres, à la place d'une formule. */
+  lignes: LigneDevis[] | null;
+  dureeMois: number | null;
+  avecAcompte: boolean;
+  prixFixe: boolean;
   options: string[];
   prixTotal: number;
   acompte: number;
@@ -131,11 +142,24 @@ export default function DevisDetailPanel({
       <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 grid grid-cols-2 gap-4 text-sm">
         <Info titre="Client" valeur={`${nomClient} · ${telephoneClient}`} />
         <Info titre="Adresse" valeur={adresse} />
-        <Info titre="Véhicule" valeur={vehiculeDescription || "—"} />
-        <Info titre="Pack" valeur={pack} />
-        <Info titre="Options" valeur={options.length > 0 ? options.join(", ") : "Aucune"} />
-        <Info titre="Prix total" valeur={`${prixTotal} €`} />
-        <Info titre="Acompte" valeur={`${acompte} €`} />
+        {lignes ? (
+          <>
+            <Info titre="Durée" valeur={libelleDuree(dureeMois)} />
+            {lignes.map((l, i) => (
+              <Info key={i} titre={l.libelle} valeur={`${libellePassages(l)} · ${euros(l.prixHt)} HT`} />
+            ))}
+            <Info titre="Total HT" valeur={euros(totauxDevis(lignes, dureeMois).ht)} />
+            <Info titre="Total TTC" valeur={euros(prixTotal)} />
+          </>
+        ) : (
+          <>
+            <Info titre="Véhicule" valeur={vehiculeDescription || "—"} />
+            <Info titre="Pack" valeur={pack ?? "—"} />
+            <Info titre="Options" valeur={options.length > 0 ? options.join(", ") : "Aucune"} />
+            <Info titre="Prix total" valeur={`${euros(prixTotal)}${prixFixe ? " (prix fixé)" : ""}`} />
+            <Info titre="Acompte" valeur={avecAcompte ? euros(acompte) : "Sans acompte"} />
+          </>
+        )}
         <Info titre="Lien à envoyer au client" valeur={lienPublic} />
       </div>
 
@@ -201,11 +225,19 @@ export default function DevisDetailPanel({
           <p className="text-sm text-[var(--muted)]">En attente de la réponse du client sur son lien de devis.</p>
         )}
 
-      {etatStatut === "ACCEPTE" && (
-        <p className="text-sm text-[var(--muted)]">Le client doit encore régler l&apos;acompte depuis son lien dedevis.</p>
+      {etatStatut === "ACCEPTE" && lignes && (
+        <p className="text-sm text-[var(--muted)]">
+          La société a accepté.{" "}
+          <Link href="/back-office/espaces-pro" className="underline underline-offset-4">
+            Créer son contrat dans les Espaces Pro
+          </Link>
+        </p>
+      )}
+      {etatStatut === "ACCEPTE" && !lignes && avecAcompte && (
+        <p className="text-sm text-[var(--muted)]">Le client doit encore régler l&apos;acompte depuis son lien de devis.</p>
       )}
 
-      {etatStatut === "ACOMPTE_PAYE" && (
+      {!lignes && (etatStatut === "ACOMPTE_PAYE" || (etatStatut === "ACCEPTE" && !avecAcompte)) && (
         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">
           <h2 className="font-medium">Créer le rendez-vous</h2>
           <label className="flex flex-col gap-1 text-sm">

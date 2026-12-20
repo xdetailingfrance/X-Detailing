@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     nbReservations: k.nbReservations,
     nbTermines: k.nbTermines,
     panierMoyen: k.nbReservations ? Math.round(((k.caReserve + k.caRealise) / k.nbReservations) * 100) / 100 : null,
+    reseau: k.reseau,
     serie: serie.slice(-6),
   });
 }

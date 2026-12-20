@@ -15,7 +15,8 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import type { Facture } from "@/lib/facturation";
 import { lignesFacture, reglement } from "@/lib/facturation";
-import { ENTREPRISE, MENTIONS_PRO, adresseComplete, ventilerTva } from "@/lib/entreprise";
+import { emetteurDe, tvaDe } from "@/lib/emetteur";
+import { ENTREPRISE, MENTIONS_PRO } from "@/lib/entreprise";
 import { dureeLisible, formatParis } from "@/lib/heure";
 
 const A4 = { largeur: 595.28, hauteur: 841.89 };
@@ -32,8 +33,9 @@ export function nomFichierFacture(facture: Facture) {
 }
 
 export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
+  const emetteur = emetteurDe(facture);
   const doc = await PDFDocument.create();
-  doc.setTitle(`Facture ${facture.numeroFacture ?? ""} — ${ENTREPRISE.raisonSociale}`);
+  doc.setTitle(`Facture ${facture.numeroFacture ?? ""} — ${emetteur.raisonSociale}`);
   doc.setProducer(ENTREPRISE.raisonSociale);
   const page = doc.addPage([A4.largeur, A4.hauteur]);
   const normal = await doc.embedFont(StandardFonts.Helvetica);
@@ -56,18 +58,12 @@ export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
   };
 
   // En-tête : l'émetteur à gauche, la facture à droite.
-  ecrire(ENTREPRISE.raisonSociale, { taille: 15, police: gras });
+  ecrire(emetteur.raisonSociale, { taille: 15, police: gras });
   ecrire("FACTURE", { taille: 9, couleur: GRIS, droite: A4.largeur - MARGE });
   y -= 16;
   ecrire(facture.numeroFacture ?? "", { taille: 13, police: gras, droite: A4.largeur - MARGE });
 
-  const identite = [
-    `${ENTREPRISE.formeJuridique}${ENTREPRISE.capital ? ` au capital de ${ENTREPRISE.capital}` : ""}`,
-    adresseComplete(),
-    `SIRET ${ENTREPRISE.siret} · ${ENTREPRISE.rcs} ${ENTREPRISE.siren}`,
-    `TVA ${ENTREPRISE.tva} · NAF ${ENTREPRISE.naf.code}`,
-    [ENTREPRISE.email, ENTREPRISE.telephone].filter(Boolean).join(" · "),
-  ];
+  const identite = emetteur.lignes;
   for (const ligne of identite) {
     ecrire(ligne, { taille: 8, couleur: GRIS });
     y -= 11;
@@ -170,7 +166,7 @@ export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
   const tva =
     pro && facture.prixHt != null && facture.montantTva != null
       ? { assujetti: true as const, ht: facture.prixHt, tva: facture.montantTva, taux: facture.tauxTva ?? 0.2, mention: "" }
-      : ventilerTva(facture.prixTotal);
+      : tvaDe(emetteur, facture.prixTotal);
   const regle = reglement(facture);
   const encaisse = Math.round(facture.paiements.reduce((s, p) => s + p.montant, 0) * 100) / 100;
   const resteDu = Math.round((facture.prixTotal - encaisse) * 100) / 100;
@@ -218,6 +214,7 @@ export async function genererFacturePdf(facture: Facture): Promise<Uint8Array> {
         }. Facture acquittée, aucun solde restant dû.`,
         "En cas de retard de paiement, pénalités au taux d'intérêt légal majoré et indemnité forfaitaire de",
         "recouvrement de 40 € (articles L. 441-10 et D. 441-5 du code de commerce).",
+        emetteur.mention ?? "",
       ].filter(Boolean);
   for (const ligne of pied) {
     ecrire(ligne, { taille: 7.5, couleur: GRIS });

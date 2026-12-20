@@ -7,7 +7,7 @@ import Utilitaire from "./voiture/Utilitaire";
 import Agent from "./voiture/Agent";
 import type { OptionPublique, PrestationPublique } from "@/lib/prestationsPubliques";
 import { dateParis, decalerJour, formatParis, jourParis } from "@/lib/heure";
-import { DISTANCE_MAX_TARIFEE } from "@/lib/deplacement";
+import ListeAttente from "@/components/vitrine/ListeAttente";
 import { Bonnet, LignesFormule } from "@/components/vitrine/ui";
 import { prixCourt } from "@/lib/vitrine";
 
@@ -31,7 +31,7 @@ type Etape = 2 | 3 | 4 | 5 | 6;
 // l'adresse qui a servi au calcul : elle évite de relancer la requête pour
 // une adresse inchangée, sans recourir à un ref lu pendant le rendu.
 type Route = { cle: string } & (
-  | { distanceKm: number; frais: number | null; horsBareme: boolean; distanceMaxKm?: number; depuis?: string }
+  | { distanceKm: number; frais: number | null; horsBareme: boolean; distanceMaxKm?: number; depuis?: string; secteur?: string }
   | { erreur: string }
 );
 type Transition = "depart" | "domicile" | "final" | null;
@@ -79,6 +79,8 @@ type Confirmation = {
   acompte: number;
   // Acompte réellement payé (validé par Stripe côté serveur).
   paye: boolean;
+  // Bloqué sur la carte, débité quand un laveur accepte.
+  bloque?: boolean;
   smsEnvoye: boolean;
 };
 
@@ -368,6 +370,7 @@ function Parcours({
   const [choixOptions, setChoixOptions] = useState<string[]>([]);
   const [jour, setJour] = useState<string | null>(null);
   const [heure, setHeure] = useState<string | null>(null);
+  const [secteur, setSecteur] = useState<string | null>(null);
   const [coordonnees, setCoordonnees] = useState<Coordonnees>(
     retourPaiement ? { ...CHAMPS_VIDES, prenom: retourPaiement.prenom } : CHAMPS_VIDES
   );
@@ -603,6 +606,7 @@ function Parcours({
               <EtapeCreneau
                 titreRef={titreRef}
                 packId={prestation.packId}
+                secteur={secteur}
                 jour={jour}
                 heure={heure}
                 onJour={(j) => {
@@ -623,6 +627,7 @@ function Parcours({
               titreRef={titreRef}
               valeurs={coordonnees}
               onChange={setCoordonnees}
+              onSecteur={setSecteur}
               recap={(deplacement, totalAvecRoute) => (
                 <Recapitulatif
                   prestation={prestation}
@@ -651,7 +656,7 @@ function Parcours({
           {etape === 6 && confirmation && (
             <div className="pr-confirmation">
               <h2 id="pr-titre" ref={titreRef} tabIndex={-1} className="pr-titre">
-                {confirmation.paye ? "Réservation confirmée" : "Réservation enregistrée"}
+                {confirmation.bloque ? "Demande envoyée" : confirmation.paye ? "Réservation confirmée" : "Réservation enregistrée"}
               </h2>
               <p className="mt-2 text-sm text-[var(--chrome)]/75">
                 Référence <span className="font-semibold tracking-[0.15em] text-[var(--encre)]">{confirmation.reference}</span>
@@ -663,7 +668,13 @@ function Parcours({
                 <Info terme="Prix" valeur={`${euros(confirmation.prixTotal)} · acompte 10 % : ${euros(confirmation.acompte)}`} />
               </dl>
               <p className="mt-4 text-xs leading-relaxed text-[var(--chrome)]/60">
-                {confirmation.paye ? (
+                {confirmation.bloque ? (
+                  <>
+                    L&apos;acompte de {euros(confirmation.acompte)} est bloqué sur votre carte, pas débité. Il le sera
+                    seulement si un laveur accepte. Sinon, le blocage est levé et vous ne payez rien. Vous recevez la
+                    réponse par SMS.
+                  </>
+                  ) : confirmation.paye ? (
                   <>
                     Acompte de {euros(confirmation.acompte)} payé par carte (Stripe). Le solde de{" "}
                     {euros(Math.round((confirmation.prixTotal - confirmation.acompte) * 100) / 100)} se règle à la fin de
@@ -848,6 +859,7 @@ function Info({ terme, valeur, majuscule }: { terme: string; valeur: string; maj
 function EtapeCreneau({
   titreRef,
   packId,
+  secteur,
   jour,
   heure,
   onJour,
@@ -855,6 +867,8 @@ function EtapeCreneau({
 }: {
   titreRef: React.RefObject<HTMLHeadingElement | null>;
   packId: string;
+  /** Connu après une première saisie d'adresse : les créneaux sont ceux de son laveur. */
+  secteur: string | null;
   jour: string | null;
   heure: string | null;
   onJour: (j: string) => void;
@@ -867,7 +881,7 @@ function EtapeCreneau({
 
    useEffect(() => {
      let annule = false;
-     fetch(`/api/reservation/creneaux?packId=${encodeURIComponent(packId)}&jour=${jourChoisi}`)
+     fetch(`/api/reservation/creneaux?packId=${encodeURIComponent(packId)}&jour=${jourChoisi}${secteur ? `&secteur=${secteur}` : ""}`)
        .then((r) => r.json())
        .then((d) => {
          if (annule) return;
@@ -878,7 +892,7 @@ function EtapeCreneau({
      return () => {
        annule = true;
      };
-   }, [packId, jourChoisi]);
+   }, [packId, jourChoisi, secteur]);
 
    const creneaux = resultat?.jour === jourChoisi ? resultat.creneaux : null;
 
@@ -929,6 +943,7 @@ function EtapeCoordonnees({
   titreRef,
   valeurs,
   onChange,
+  onSecteur,
   recap,
   envoi,
   paiementEnLigne,
@@ -939,6 +954,7 @@ function EtapeCoordonnees({
   titreRef: React.RefObject<HTMLHeadingElement | null>;
   valeurs: Coordonnees;
   onChange: (v: Coordonnees) => void;
+  onSecteur: (id: string | null) => void;
   /**
    * Rendu à la demande plutôt que reçu tout fait : le supplément de route
    * n'est connu qu'ici, après la saisie de l'adresse, et un récapitulatif
@@ -981,6 +997,7 @@ function EtapeCoordonnees({
         body: JSON.stringify({ adresse: valeurs.adresse, ville: valeurs.ville, codePostal: valeurs.codePostal }),
       });
       const data = await res.json();
+      if (res.ok) onSecteur(data.secteur ?? null);
       setRoute(res.ok ? { cle, ...data } : { cle, erreur: data.error ?? "Calcul indisponible." });
     } catch {
       setRoute({ cle, erreur: "Calcul indisponible." });
@@ -1051,15 +1068,11 @@ function EtapeCoordonnees({
            )}
            {!routeEnCours && route && "distanceKm" in route && (
              horsBareme ? (
-               <p className="text-sm text-[var(--danger)]">
-                 Vous êtes à {Math.round(route.distanceKm)} km de {route.depuis ?? "notre point de départ"},
-                 au-delà de notre zone de {route.distanceMaxKm ?? DISTANCE_MAX_TARIFEE} km. Appelez-nous, nous vous
-                 faisons un devis avec un tarif de déplacement adapté.
-               </p>
+               <ListeAttente ville={valeurs.ville.trim()} codePostal={valeurs.codePostal.trim()} />
              ) : (
                <div className="rounded-md border border-[var(--encre)]/10 bg-black/[0.03] px-3 py-2 text-xs">
                  <p className="text-[var(--chrome)]/70">
-                   {Math.round(route.distanceKm)} km depuis {route.depuis ?? "notre point de départ"} ·{" "}
+                   {Math.round(route.distanceKm)} km de trajet ·{" "}
                    <strong className="text-[var(--encre)]">
                      {frais === 0 ? "déplacement offert" : `frais de déplacement ${euros(frais)}`}
                    </strong>
@@ -1091,13 +1104,13 @@ function EtapeCoordonnees({
               : enCours
                 ? "Enregistrement…"
                 : paiementEnLigne
-                  ? `Payer l'acompte · ${euros(acompte)}`
+                  ? `Bloquer l'acompte · ${euros(acompte)}`
                   : "Confirmer la réservation"}
           </button>
           {paiementEnLigne && (
             <p className="col-span-2 text-center text-[11px] leading-relaxed text-[var(--chrome)]/55">
-              Paiement sécurisé par Stripe. Votre créneau est réservé 30 minutes le temps du paiement ; le solde se
-              règle à la fin de la prestation.
+              Paiement sécurisé par Stripe. L&apos;acompte est bloqué sur votre carte, et débité seulement quand un
+              laveur accepte. Le solde se règle à la fin de la prestation.
             </p>
           )}
         </form>

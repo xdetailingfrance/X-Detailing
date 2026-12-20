@@ -62,7 +62,8 @@ export default function Inscription() {
       <Bouton enCours={enCours} inactif={!complet} onPress={() => void demander()}>Continuer</Bouton>
       <T taille={13} couleur={c.gris} style={{ textAlign: "center" }}>
         En continuant, vous acceptez les{" "}
-        <T taille={13} poids="demi" couleur={c.encre} accessibilityRole="link" onPress={() => void Linking.openURL(`${BASE}/conditions-generales`)}>conditions générales</T>.
+        <T taille={13} poids="demi" couleur={c.encre} accessibilityRole="link" onPress={() => void Linking.openURL(`${BASE}/conditions-generales`)}>conditions générales</T>{" "}et la{" "}
+        <T taille={13} poids="demi" couleur={c.encre} accessibilityRole="link" onPress={() => void Linking.openURL(`${BASE}/confidentialite`)}>politique de confidentialité</T>.
       </T>
     </Porte>
   );

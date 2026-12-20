@@ -36,11 +36,12 @@ export default function Lavage() {
   }, [recharger]);
   // Tout juste payé : la confirmation de Stripe peut suivre de quelques secondes.
   const attend = !!nouveau && !!d?.acompteAPayer;
+  const cherche = !!d?.reponseAvant;
   useEffect(() => {
-    if (!attend) return;
-    const t = setInterval(() => void recharger(), 4000);
+    if (!attend && !cherche) return;
+    const t = setInterval(() => void recharger(), attend ? 4000 : 10000);
     return () => clearInterval(t);
-  }, [attend, recharger]);
+  }, [attend, cherche, recharger]);
 
   const executer = async (quoi: NonNullable<typeof enCours>, titre: string, action: () => Promise<void>) => {
     setEnCours(quoi);
@@ -66,14 +67,16 @@ export default function Lavage() {
     });
   };
 
-  if (nouveau && d && !d.acompteAPayer && d.statut !== "ANNULE") return <Reserve d={d} />;
+  if (nouveau && d && !d.acompteAPayer && d.statut !== "ANNULE") return d.reponseAvant ? <Envoyee d={d} limite={d.reponseAvant} /> : <Reserve d={d} />;
 
   const comparaison = d && vueComparable(d.photosAvant, d.photosApres);
   const pied = d?.acompteAPayer ? (
     <>
-      <Bouton enCours={enCours === "payer"} onPress={() => void payer()}>{`Payer l'acompte · ${euros(d.acompte)}`}</Bouton>
+      <Bouton enCours={enCours === "payer"} onPress={() => void payer()}>{`Bloquer l'acompte · ${euros(d.acompte)}`}</Bouton>
       <Bouton genre="pale" enCours={enCours === "annuler"} onPress={() => void annuler()}>Annuler la réservation</Bouton>
     </>
+  ) : d?.reponseAvant ? (
+    <Bouton genre="pale" enCours={enCours === "annuler"} onPress={() => void annuler()}>Annuler ma demande</Bouton>
   ) : d?.suivi ? (
     <Bouton icone={MapPin} onPress={() => router.push(`/client/suivi/${d.id}`)}>{d.statut === "EN_ROUTE" ? "Suivre mon opérateur" : "Suivre ma prestation"}</Bouton>
   ) : d && (d.statut === "TERMINE" || d.statut === "ANNULE") ? (
@@ -92,7 +95,9 @@ export default function Lavage() {
             <T poids="demi" taille={17}>{`${heure(d.dateHeure)} · environ ${duree(d.dureeMinutes)}`}</T>
             {d.operateur ? <T couleur={c.gris}>{`Avec ${d.operateur}`}</T> : d.statut === "CONFIRME" && <T couleur={c.gris}>Votre laveur est en cours d&apos;attribution.</T>}
           </View>
-          {d.acompteAPayer && <Encart ton="orange">Votre créneau est gardé 30 minutes. La réservation est confirmée dès que l&apos;acompte est payé.</Encart>}
+          {d.acompteAPayer && <Encart ton="orange">Votre créneau est gardé 30 minutes. L&apos;acompte est bloqué sur votre carte, et débité seulement quand un laveur accepte.</Encart>}
+          {d.reponseAvant && <Encart>{`On cherche votre laveur. Réponse au plus tard ${avant(d.reponseAvant)}. L'acompte de ${euros(d.acompte)} est bloqué, pas débité.`}</Encart>}
+          {d.acompteRendu && <Encart>Cette demande n&apos;a pas abouti. L&apos;acompte n&apos;a pas été débité.</Encart>}
           <View style={{ gap: 12, borderTopWidth: 1, borderColor: c.trait, paddingTop: 16 }}>
             <Info nom="Formule" valeur={d.prestation} />
             {d.options.length > 0 && <Info nom="Options" valeur={d.options.join("\n")} />}
@@ -119,7 +124,7 @@ export default function Lavage() {
           {d.statut === "TERMINE" && <Rappel />}
           <Galerie titre="Avant" photos={d.photosAvant} />
           <Galerie titre="Après" photos={d.photosApres} />
-          {!d.acompteAPayer && d.statut !== "TERMINE" && d.statut !== "ANNULE" && (
+          {!d.acompteAPayer && !d.reponseAvant && d.statut !== "TERMINE" && d.statut !== "ANNULE" && (
             <Carte style={{ gap: 12 }}>
               <T couleur={c.gris}>{d.statut === "EN_ATTENTE" || d.statut === "CONFIRME" ? "Pour déplacer ou annuler ce rendez-vous, appelez-nous." : "Une question sur votre lavage ?"}</T>
               <Bouton genre="pale" icone={Phone} onPress={() => void appeler(TELEPHONE)}>Appeler X Detailing</Bouton>
@@ -140,6 +145,36 @@ function Avis({ id, note, lien }: { id: string; note: number | null; lien: strin
       <Etoiles id={id} depart={note} surNote={() => setDonnee(true)} />
       {donnee && <Bouton genre="pale" onPress={() => void Linking.openURL(lien)}>Laisser un avis Google</Bouton>}
     </Carte>
+  );
+}
+
+/** « aujourd'hui à 16h30 », « demain à 10h », sinon le jour en entier. */
+function avant(date: string) {
+  const jour = cleJour(date);
+  const quand = jour === cleJour() ? "aujourd'hui" : jour === decalerJour(cleJour(), 1) ? "demain" : jourLong(date).toLowerCase();
+  return `${quand} à ${heure(date)}`;
+}
+
+/** L'acompte est bloqué, la demande est chez les laveurs. L'écran suit la réponse. */
+function Envoyee({ d, limite }: { d: DetailLavage; limite: string }) {
+  return (
+    <Page
+      pied={
+        <>
+          <Bouton onPress={() => router.dismissTo("/client")}>Retour à l&apos;accueil</Bouton>
+          <Bouton genre="pale" onPress={() => router.setParams({ nouveau: undefined })}>Voir ma demande</Bouton>
+        </>
+      }
+    >
+      <Succes titre="Demande envoyée" />
+      <T couleur={c.gris} taille={16} style={{ textAlign: "center", paddingHorizontal: 20, lineHeight: 23 }}>{`${d.prestation} · ${jourLong(d.dateHeure)} à ${heure(d.dateHeure)}\n${d.adresse.adresse}, ${d.adresse.ville}`}</T>
+      <Carte style={{ gap: 9, marginTop: 4 }}>
+        <T poids="demi">{`Réponse au plus tard ${avant(limite)}`}</T>
+        <T>{`Votre acompte de ${euros(d.acompte)} est bloqué, pas débité. Il le sera seulement si un laveur accepte.`}</T>
+        <T couleur={c.gris}>Sans réponse à temps, tout s&apos;annule et vous ne payez rien.</T>
+      </Carte>
+      <ProposerNotifications />
+    </Page>
   );
 }
 

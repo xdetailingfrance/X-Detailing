@@ -89,7 +89,7 @@ export function questionsAccueil(prestations: PrestationPublique[], offre: Offre
     },
     {
       q: "Comment se passent le paiement et l’annulation ?",
-      r: `Un acompte de ${ACOMPTE} est réglé en ligne à la réservation, le solde sur place une fois la prestation terminée. L’annulation est gratuite jusqu’à ${DELAI_ANNULATION_HEURES} h avant le rendez-vous.`,
+      r: `Un acompte de ${ACOMPTE} est bloqué sur votre carte à la réservation, et débité seulement quand un laveur accepte. Le solde se règle sur place une fois la prestation terminée. L’annulation est gratuite jusqu’à ${DELAI_ANNULATION_HEURES} h avant le rendez-vous.`,
     },
     {
       q: "Quelle différence entre un lavage auto et du detailing ?",
@@ -120,7 +120,7 @@ export function questionsTarifs(prestations: PrestationPublique[]): QuestionRepo
       q: "Quels moyens de paiement acceptez-vous ?",
       // Les moyens de paiement sont ceux de l'article 6 des conditions
       // générales : acompte par carte en ligne, solde par carte ou en espèces.
-      r: `Un acompte de ${ACOMPTE} est réglé en ligne par carte bancaire, le solde sur place, par carte ou en espèces.`,
+      r: `Un acompte de ${ACOMPTE} est bloqué en ligne sur votre carte bancaire, et débité quand un laveur accepte ; le solde sur place, par carte ou en espèces.`,
     }
   );
   return liste;

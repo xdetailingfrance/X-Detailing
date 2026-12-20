@@ -7,6 +7,7 @@ import { etatPromotion, meilleurePromotion, mentionPromotion } from "@/lib/promo
 import { listerPromotions } from "@/lib/queries";
 import { titrePrestation } from "@/lib/prestationsPubliques";
 import NouvellePromotion from "./NouvellePromotion";
+import CodesPromo from "./CodesPromo";
 import ListePromotions from "./ListePromotions";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +23,11 @@ export default async function PromotionsPage() {
   const session = await getSession();
   if (!session || !aLaPermission(session.role, "tarifs")) redirect("/back-office");
 
-  const [packs, promotions] = await Promise.all([
+  const [packs, promotions, codes, utilises] = await Promise.all([
     db.pack.findMany({ where: { actif: true }, include: { tarifs: true }, orderBy: { createdAt: "asc" } }),
     listerPromotions(),
+    db.codePromo.findMany({ orderBy: { createdAt: "desc" } }),
+    db.rendezVous.groupBy({ by: ["codePromo"], where: { codePromo: { not: null }, statut: { not: "ANNULE" } }, _count: true }),
   ]);
   const maintenant = new Date();
   const actives = promotions.filter((p) => etatPromotion(p, maintenant) === "EN_COURS");
@@ -77,6 +80,22 @@ export default async function PromotionsPage() {
       <Section titre="Opérations" aide="Les rendez-vous déjà pris gardent le prix qui leur a été annoncé.">
         <ListePromotions lignes={lignes} />
       </Section>
+
+      {codes.length > 0 && (
+        <Section titre="Codes promo" aide="La remise s'ajoute à l'opération en cours, hors frais de déplacement.">
+          <CodesPromo
+            codes={codes.map((c) => ({
+              code: c.code,
+              pourcent: c.pourcent.toNumber(),
+              fin: c.fin?.toISOString() ?? null,
+              premiereReservation: c.premiereReservation,
+              actif: c.actif,
+              expire: c.fin !== null && c.fin <= maintenant,
+              utilisations: utilises.find((u) => u.codePromo === c.code)?._count ?? 0,
+            }))}
+          />
+        </Section>
+      )}
     </div>
   );
 }

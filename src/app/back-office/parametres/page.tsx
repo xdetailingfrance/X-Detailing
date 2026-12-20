@@ -5,6 +5,7 @@ import { LIBELLE_ROLE } from "@/lib/permissions";
 import { formatParis } from "@/lib/heure";
 import { EnTete, Panneau, Section } from "@/components/backoffice/ui";
 import { HEURES_CRENEAUX, HEURES_CRENEAUX_DIMANCHE, HEURES_CRENEAUX_SAMEDI } from "@/lib/disponibilites";
+import ReglageDelai from "./ReglageDelai";
 import ReglagesPro from "./ReglagesPro";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export default async function ParametresPage() {
   });
 
   // Réglages qui pilotent les disponibilités professionnelles.
-  const reglages = await db.reglages.findUnique({ where: { verrou: 1 }, select: { tamponTrajetMinutes: true } });
+  const reglages = await db.reglages.findUnique({ where: { verrou: 1 }, select: { tamponTrajetMinutes: true, delaiAcceptationMinutes: true } });
   const plagesPro = await db.plageReserveePro.findMany({ orderBy: [{ jourSemaine: "asc" }, { heure: "asc" }] });
 
   const integrations = [
@@ -50,6 +51,12 @@ export default async function ParametresPage() {
              <p className="mt-1 text-sm text-[var(--muted)]">Connexions, paiements, tarifs, affectations, annulations.</p>
           </a>
         </div>
+
+      <Section titre="Réservations en ligne" aide="Temps laissé aux laveurs pour accepter">
+        <Panneau>
+          <ReglageDelai initial={reglages?.delaiAcceptationMinutes ?? 120} />
+        </Panneau>
+      </Section>
 
       <Section titre="Espaces Pro" aide="Temps de route et créneaux réservés">
         <Panneau>

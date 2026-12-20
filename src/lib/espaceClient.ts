@@ -6,6 +6,7 @@
  * et à laquelle confirmations et factures ont déjà été envoyées. Le téléphone
  * n'ouvre rien : personne ne l'a vérifié.
  */
+import { fermerDemande } from "@/lib/delaiReponse";
 import { abandonnerReservation, creerSessionPaiementSolde, paiementEnLigneActif, relireAcompte, soldeDu } from "@/lib/paiement";
 import { etapesDuRdv } from "@/lib/mobile";
 import { appliquerActionWorkflow } from "@/lib/workflow";
@@ -80,6 +81,8 @@ function ligne(r: RdvComplet) {
     ville: r.adresse.ville,
     prixTotal: r.prixTotal,
     acompteAPayer: r.acompteStatut === "EN_ATTENTE_PAIEMENT" && r.statut !== "ANNULE",
+    // La demande est partie : elle attend qu'un laveur l'accepte.
+    reponseAvant: r.acompteStatut === "AUTORISE" && r.statut === "EN_ATTENTE" ? r.reponseAvant : null,
   };
 }
 
@@ -101,6 +104,7 @@ function detail(r: RdvComplet) {
     adresse: { adresse: r.adresse.adresse, codePostal: r.adresse.codePostal, ville: r.adresse.ville },
     operateur: r.operateur?.prenom ?? null,
     acompte: r.acompte,
+    acompteRendu: r.acompteStatut === "LIBERE" && r.statut === "ANNULE",
     acompteRegle: r.acompteStatut === "PAYE" ? r.acompte : 0,
     fraisDeplacement: r.fraisDeplacement,
     resteAPayer: r.paiementConfirmeAt || r.statut === "ANNULE" ? 0 : soldeDu(r),
@@ -238,10 +242,11 @@ export async function reprendrePaiement(compte: CompteClient, id: string) {
   return rdv && relireAcompte(rdv);
 }
 
-/** Annulation avant paiement seulement : après, l'acompte relève des conditions de vente. */
+/** Annulation avant acceptation seulement : après, l'acompte relève des conditions de vente. */
 export async function annulerAvantPaiement(compte: CompteClient, id: string): Promise<"ok" | "introuvable" | "impossible"> {
   const rdv = await rdvDuCompte(compte, id);
   if (!rdv) return "introuvable";
+  if (rdv.acompteStatut === "AUTORISE") return (await fermerDemande(id, "Demande annulée par le client, acompte non débité.")) ? "ok" : "impossible";
   // L'attribution automatique confirme parfois le créneau avant le paiement.
   if (rdv.acompteStatut !== "EN_ATTENTE_PAIEMENT" || !["EN_ATTENTE", "CONFIRME"].includes(rdv.statut) || !paiementEnLigneActif()) return "impossible";
   return (await abandonnerReservation(rdv)) ? "ok" : "impossible";

@@ -13,7 +13,17 @@ const LIBELLE_STATUT: Record<StatutDevis, string> = {
   REFUSE: "Refusé",
 };
 
-export default function DevisActions({ token, statut }: { token: string; statut: StatutDevis }) {
+export default function DevisActions({
+  token,
+  statut,
+  avecAcompte,
+  societe,
+}: {
+  token: string;
+  statut: StatutDevis;
+  avecAcompte: boolean;
+  societe: boolean;
+}) {
   const [etatStatut, setEtatStatut] = useState(statut);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -38,7 +48,7 @@ export default function DevisActions({ token, statut }: { token: string; statut:
 
    return (
      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">
-       <p className="text-sm font-medium">{LIBELLE_STATUT[etatStatut]}</p>
+       <p className="text-sm font-medium">{etatStatut === "ACCEPTE" && !avecAcompte ? "Devis accepté" : LIBELLE_STATUT[etatStatut]}</p>
        {erreur && <p className="text-sm text-[var(--warning)]">{erreur}</p>}
 
       {(etatStatut === "ENVOYE" || etatStatut === "CONSULTE") && (
@@ -51,7 +61,13 @@ export default function DevisActions({ token, statut }: { token: string; statut:
         </button>
       )}
 
-      {etatStatut === "ACCEPTE" && (
+      {etatStatut === "ACCEPTE" && !avecAcompte && (
+        <p className="text-sm text-[var(--muted)]">
+          Merci ! Notre équipe vous contacte pour {societe ? "mettre en place les passages" : "fixer le rendez-vous"}.
+        </p>
+      )}
+
+      {etatStatut === "ACCEPTE" && avecAcompte && (
         <button
           onClick={() => appeler("payer-acompte")}
           disabled={enCours}

@@ -20,6 +20,7 @@ import { prevenirOperateurRdv } from "@/lib/notificationsRdv";
 import { appliquerAffectation, changerStatut, notifierAffectation } from "@/lib/rendezVous";
 import { evaluerCandidats } from "@/lib/affectation";
 import { journaliser } from "@/lib/audit";
+import { EQUIPE, laveurDuSecteur, secteurReseau } from "@/lib/reseau";
 
 export type Attribution =
   | { attribue: true; operateurId: string; motif: "perimetre" | "unique" | "meilleur" }
@@ -28,7 +29,7 @@ export type Attribution =
 /** Opérateurs actifs dont le secteur couvre ce point. */
 export async function operateursCouvrant(latitude: number, longitude: number, tx: Tx = db) {
   const operateurs = await tx.operateur.findMany({
-    where: { statut: "ACTIF", secteur: { isNot: null } },
+    where: { statut: "ACTIF", secteur: { isNot: null }, ...EQUIPE },
     include: { secteur: true },
   });
   return operateurs.filter((o) => {
@@ -47,15 +48,17 @@ export async function operateursCouvrant(latitude: number, longitude: number, tx
 export async function operateursAlertables(rdv: RendezVous) {
   const operateurs = await db.operateur.findMany({
     where: { statut: "ACTIF", utilisateur: { actif: true } },
-    include: { secteur: true, utilisateur: { select: { id: true, role: true, _count: { select: { appareils: true } } } } },
+    include: { secteur: true, licencie: { select: { id: true } }, utilisateur: { select: { id: true, role: true, _count: { select: { appareils: true } } } } },
   });
   const point = await assurerGeocodage(rdv.adresseId);
-  let zone = operateurs;
-  if (point) {
+  const reseau = point && (await secteurReseau(point.latitude, point.longitude));
+  const duReseau = reseau ? laveurDuSecteur(reseau)?.id : undefined;
+  let zone = operateurs.filter((o) => (reseau ? o.id === duReseau : !o.licencie));
+  if (point && !reseau) {
     const couvrants = new Set((await operateursCouvrant(point.latitude, point.longitude)).map((o) => o.id));
     zone = couvrants.size
-      ? operateurs.filter((o) => couvrants.has(o.id))
-      : operateurs.filter((o) => o.secteur?.latitude == null || o.secteur.longitude == null || o.secteur.rayonKm == null);
+      ? zone.filter((o) => couvrants.has(o.id))
+      : zone.filter((o) => o.secteur?.latitude == null || o.secteur.longitude == null || o.secteur.rayonKm == null);
   }
   const occupes = await Promise.all(zone.map((o) => occupe(o.id, rdv)));
   return zone.filter((_, i) => !occupes[i]);
@@ -79,20 +82,21 @@ export async function occupe(operateurId: string, rdv: RendezVous, tx: Tx = db) 
 export async function attribuerAutomatiquement(rdv: RendezVous): Promise<Attribution> {
   if (rdv.operateurId) return { attribue: true, operateurId: rdv.operateurId, motif: "perimetre" };
 
-  const actifs = await db.operateur.count({ where: { statut: "ACTIF" } });
+  const point = await assurerGeocodage(rdv.adresseId);
+  const reseau = point && (await secteurReseau(point.latitude, point.longitude));
+  const actifs = reseau ? (laveurDuSecteur(reseau) ? 1 : 0) : await db.operateur.count({ where: { statut: "ACTIF", ...EQUIPE } });
   if (actifs === 0) return { attribue: false, motif: "aucun-operateur" };
 
   // Réservé en ligne, et plusieurs laveurs peuvent y aller : on leur propose
   // (src/lib/alertes.ts), une fois l'acompte payé, au lieu de choisir pour eux.
-  if (rdv.source === "SITE_CLIENT" && actifs > 1 && (await operateursAlertables(rdv)).length > 1) {
+  if (rdv.source === "SITE_CLIENT" && (reseau || (actifs > 1 && (await operateursAlertables(rdv)).length > 1))) {
     return { attribue: false, motif: "alerte" };
   }
 
-  const point = await assurerGeocodage(rdv.adresseId);
-  let choisi: string | null = null;
+  let choisi: string | null = reseau ? laveurDuSecteur(reseau)!.id : null;
   let motif: "perimetre" | "unique" | "meilleur" = "perimetre";
 
-  if (point) {
+  if (point && !choisi) {
     const couvrants = await operateursCouvrant(point.latitude, point.longitude);
     if (couvrants.length === 1) {
       choisi = couvrants[0].id;
@@ -117,7 +121,7 @@ export async function attribuerAutomatiquement(rdv: RendezVous): Promise<Attribu
   // seul opérateur actif, la question ne se pose pas : tout est pour lui.
   if (!choisi) {
     if (actifs > 1) return { attribue: false, motif: point ? "hors-perimetre" : "adresse-inconnue" };
-    const seul = await db.operateur.findFirstOrThrow({ where: { statut: "ACTIF" } });
+    const seul = await db.operateur.findFirstOrThrow({ where: { statut: "ACTIF", ...EQUIPE } });
     choisi = seul.id;
     motif = "unique";
   }

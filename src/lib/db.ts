@@ -111,7 +111,7 @@ export function versRdv<T extends Db.RendezVous>(ligne: T): AvecJsonRdv<T> {
   } as AvecJsonRdv<T>;
 }
 
-type AvecJsonDevis<T> = Omit<SansDecimal<T>, "historique"> & { historique: EvenementHistorique[] };
+type AvecJsonDevis<T> = Omit<SansDecimal<T>, "historique" | "lignes"> & { historique: EvenementHistorique[]; lignes: Devis["lignes"] };
 
 export function versDevis<T extends Db.Devis>(ligne: T): AvecJsonDevis<T> {
   return { ...sansDecimal(ligne), historique: lireHistorique(ligne.historique) } as AvecJsonDevis<T>;

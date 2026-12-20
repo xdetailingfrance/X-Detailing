@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { relancerAlertes } from "@/lib/alertes";
+import { rattraperRetards } from "@/lib/delaiReponse";
 import { dateParis, decalerJour } from "@/lib/heure";
 import { annoncerTournees } from "@/lib/notificationsRdv";
 import { oublierAppareilsPerdus } from "@/lib/push";
@@ -21,6 +22,7 @@ export async function GET(request: Request) {
   const envoyes = await envoyerRappels(demain, "automatique");
   // Après les SMS : un souci ici ne doit pas priver un client de son rappel.
   await annoncerTournees(dateParis(demain), dateParis(decalerJour(demain, 1))).catch((e) => console.error("Tournées non annoncées", e));
+  await rattraperRetards().catch((e) => console.error("Retards non rattrapés", e));
   await relancerAlertes().catch((e) => console.error("Alertes non relancées", e));
   await oublierAppareilsPerdus().catch((e) => console.error("Téléphones non vérifiés", e));
   return NextResponse.json({ envoyes: envoyes.length });

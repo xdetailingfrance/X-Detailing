@@ -1,7 +1,7 @@
 // Pipeline commercial (générateur de devis) : transitions serveur, comme
-// src/lib/workflow.ts pour le RDV. Le prix d'un devis est calculé une seule
-// fois à la création (grille PackTarif + options, jamais transmis par le
-// client) et reste figé jusqu'à conversion en RDV.
+// src/lib/workflow.ts pour le RDV. Le prix est établi par `preparerDevis` à la
+// création et à la reprise, puis reste figé jusqu'à conversion en RDV.
+import { secteurReseau } from "@/lib/reseau";
 import { annoncerDevis } from "@/lib/notificationsRdv";
 import type { Devis } from "@/lib/types";
 import { photosInitiales } from "@/lib/types";
@@ -11,6 +11,10 @@ import { geocoderDansLaZone } from "@/lib/zone";
 import { creneauxDisponibles } from "@/lib/disponibilites";
 import { attribuerNumero } from "@/lib/workflow";
 import { packAvecTarifs } from "@/lib/queries";
+import { calculerPrix, TAUX_ACOMPTE } from "@/lib/rendezVous";
+import { CATEGORIES_VEHICULE } from "@/lib/clients";
+import { lireLignes, totauxDevis } from "@/lib/devisSociete";
+import { Prisma } from "@/generated/prisma/client";
 import { dateParis } from "@/lib/heure";
 import { heureParis, jourParis } from "@/lib/heure";
 
@@ -147,7 +151,8 @@ function diviserNom(nomComplet: string): { prenom: string; nom: string } {
 export async function resoudreCreneauSouhaite(
   packId: string,
   jour: unknown,
-  heure: unknown
+  heure: unknown,
+  secteurReseauId?: string
 ): Promise<
   | { ok: true; dateHeure: Date | null }
   | { ok: false; error: string; statut: 400 | 409; creneaux?: string[] }
@@ -162,7 +167,7 @@ export async function resoudreCreneauSouhaite(
   const pack = await packAvecTarifs(packId);
   if (!pack) return { ok: false, error: "prestation inconnue", statut: 400 };
 
-  const libres = await creneauxDisponibles(j, pack.dureeMinMinutes);
+  const libres = await creneauxDisponibles(j, pack.dureeMinMinutes, undefined, { secteurReseauId });
   if (!libres.includes(h)) {
     // Les créneaux encore libres accompagnent le refus : le commercial en
     // choisit un autre sans recharger la page.
@@ -176,21 +181,144 @@ export async function resoudreCreneauSouhaite(
   return { ok: true, dateHeure };
 }
 
+/** Champs d'un devis vérifiés et chiffrés, prêts à écrire en base. */
+export type DevisPrepare =
+  | { ok: true; donnees: Omit<Prisma.DevisUncheckedCreateInput, "token" | "creeParUtilisateurId" | "historique"> }
+  | { ok: false; error: string; statut: 400 | 409; creneaux?: string[] };
+
+const arrondi = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Lit et chiffre un devis, à la création comme à la reprise.
+ *
+ * Deux formes. Le devis d'une prestation part du tarif plein : une promotion
+ * n'y descend pas seule, mais la direction peut fixer le prix exact
+ * (`prixNegocie`), y compris celui de la promotion que l'écran lui montre. Le
+ * devis de société additionne ses lignes libres, hors taxes, sur sa durée.
+ */
+export async function preparerDevis(body: Record<string, unknown>): Promise<DevisPrepare> {
+  const refuser = (error: string): DevisPrepare => ({ ok: false, error, statut: 400 });
+  const societe = body.lignes != null;
+  const requis = ["typeClient", "nomClient", "telephoneClient", "adresse", "ville", ...(societe ? [] : ["categorieVehicule", "packId"])];
+  for (const champ of requis) if (!body[champ]) return refuser(`${champ} requis`);
+  if (body.typeClient !== "PARTICULIER" && body.typeClient !== "PRO") return refuser("typeClient invalide");
+
+  const commun = {
+    typeClient: body.typeClient,
+    nomClient: String(body.nomClient),
+    telephoneClient: String(body.telephoneClient),
+    emailClient: body.emailClient ? String(body.emailClient) : null,
+    raisonSociale: body.typeClient === "PRO" && body.raisonSociale ? String(body.raisonSociale) : null,
+    adresse: String(body.adresse),
+    ville: String(body.ville),
+    codePostal: body.codePostal ? String(body.codePostal).trim().slice(0, 10) : null,
+    vehiculeDescription: body.vehiculeDescription ? String(body.vehiculeDescription) : "",
+    precisions: typeof body.precisions === "string" && body.precisions.trim() ? body.precisions.trim().slice(0, 1000) : null,
+  } as const;
+
+  if (societe) {
+    if (body.typeClient !== "PRO") return refuser("Un devis sur plusieurs passages s'adresse à une société.");
+    const lu = lireLignes(body.lignes, body.dureeMois);
+    if (!lu.ok) return refuser(lu.error);
+    return {
+      ok: true,
+      donnees: {
+        ...commun,
+        lignes: lu.lignes,
+        dureeMois: lu.dureeMois,
+        packId: null,
+        categorieVehicule: null,
+        optionIds: [],
+        dateHeureSouhaitee: null,
+        prixNegocie: null,
+        remisePourcent: 0,
+        fraisDeplacement: 0,
+        // Les passages se facturent un à un : rien n'est demandé d'avance.
+        avecAcompte: false,
+        acompte: 0,
+        prixTotal: totauxDevis(lu.lignes, lu.dureeMois).ttc,
+      },
+    };
+  }
+
+  const categorie = CATEGORIES_VEHICULE.find((c) => c === body.categorieVehicule);
+  if (!categorie) return refuser("catégorie de véhicule invalide");
+  const packId = String(body.packId);
+  const optionIds = Array.isArray(body.optionIds) ? body.optionIds.filter((id): id is string => typeof id === "string") : [];
+  const prix = await calculerPrix(packId, categorie, optionIds);
+  if (!prix.ok) return refuser(prix.erreur);
+
+  const fraisDeplacement = arrondi(Math.max(0, Number(body.fraisDeplacement) || 0));
+  const prixNegocie = body.prixNegocie == null || body.prixNegocie === "" ? null : Number(body.prixNegocie);
+  if (prixNegocie != null) {
+    const plancher = arrondi(prix.valeur.lignes.reduce((t, l) => t + l.prixUnitaire * l.quantite, 0) + fraisDeplacement);
+    if (!Number.isFinite(prixNegocie) || prixNegocie < 0) return refuser("Prix invalide.");
+    // Les lignes de la facture doivent s'additionner jusqu'au total annoncé.
+    if (prixNegocie < plancher) {
+      return refuser(`Le prix doit couvrir au moins les options et le déplacement, soit ${plancher.toFixed(2).replace(".", ",")} €.`);
+    }
+  }
+  const remisePourcent = prixNegocie != null ? 0 : Math.min(100, Math.max(0, Number(body.remisePourcent) || 0));
+
+  // Le créneau est confronté aux disponibilités réelles : le navigateur a pu
+  // afficher une liste vieille de plusieurs minutes.
+  const creneau = await resoudreCreneauSouhaite(packId, body.jour, body.heure);
+  if (!creneau.ok) return creneau;
+
+  const prixTotal = arrondi(prixNegocie ?? prix.valeur.prixPlein * (1 - remisePourcent / 100) + fraisDeplacement);
+  const avecAcompte = body.avecAcompte !== false;
+  return {
+    ok: true,
+    donnees: {
+      ...commun,
+      lignes: Prisma.DbNull,
+      dureeMois: null,
+      packId,
+      categorieVehicule: categorie,
+      optionIds,
+      dateHeureSouhaitee: creneau.dateHeure,
+      prixNegocie: prixNegocie == null ? null : arrondi(prixNegocie),
+      remisePourcent,
+      fraisDeplacement,
+      avecAcompte,
+      prixTotal,
+      acompte: avecAcompte ? arrondi(prixTotal * TAUX_ACOMPTE) : 0,
+    },
+  };
+}
+
+export const detailsJournal = (d: Extract<DevisPrepare, { ok: true }>["donnees"]) => ({
+  prixTotal: Number(d.prixTotal),
+  acompte: Number(d.acompte),
+  remisePourcent: Number(d.remisePourcent),
+  fraisDeplacement: Number(d.fraisDeplacement),
+  prixFixe: d.prixNegocie != null,
+  dureeMois: d.dureeMois ?? null,
+});
+
+/** Accepté et acompte réglé, ou accepté sans qu'aucun acompte soit demandé. */
+export const pretPourRdv = (d: Pick<Devis, "statut" | "avecAcompte" | "lignes">) =>
+  !d.lignes && (d.statut === "ACOMPTE_PAYE" || (d.statut === "ACCEPTE" && !d.avecAcompte));
+
 /** Levée dans la transaction de conversion : le créneau n'est plus libre. */
 class CreneauIndisponible extends Error {}
 
 export async function convertirDevisEnRdv(devis: Devis, dateHeure: Date): Promise<{ ok: true; rendezVousId: string } | { ok: false; error: string }> {
-  if (devis.statut !== "ACOMPTE_PAYE") {
-    return { ok: false, error: "L'acompte doit être payé avant de créer le rendez-vous." };
+  const { packId, categorieVehicule } = devis;
+  if (!packId || !categorieVehicule) return { ok: false, error: "Ce devis couvre plusieurs passages : créez le contrat de la société." };
+  if (!pretPourRdv(devis)) {
+    return { ok: false, error: devis.avecAcompte ? "L'acompte doit être payé avant de créer le rendez-vous." : "Le client doit d'abord accepter le devis." };
   }
+  const acompteRegle = devis.avecAcompte ? "acompte déjà payé" : "sans acompte";
   if (Number.isNaN(dateHeure.getTime())) return { ok: false, error: "Date invalide." };
 
    const { prenom, nom } = diviserNom(devis.nomClient);
     // Géocodage avant la transaction : c'est un appel réseau, et sans
     // coordonnées le rendez-vous créé serait inaffectable.
     const point = await geocoderDansLaZone(devis.adresse, devis.ville, devis.codePostal);
+    const secteurReseauId = point ? (await secteurReseau(point.latitude, point.longitude))?.id : undefined;
     const rendezVousId = await db.$transaction(async (tx) => {
-      const pack = await tx.pack.findUniqueOrThrow({ where: { id: devis.packId } });
+      const pack = await tx.pack.findUniqueOrThrow({ where: { id: packId } });
 
       /*
        * Le créneau est vérifié ici, et pas seulement à la saisie : rien ne
@@ -205,7 +333,7 @@ export async function convertirDevisEnRdv(devis: Devis, dateHeure: Date): Promis
       const jour = jourParis(dateHeure);
       const heure = heureParis(dateHeure);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`reservation:${jour}`}))`;
-      if (!(await creneauxDisponibles(jour, pack.dureeMinMinutes, tx)).includes(heure)) {
+      if (!(await creneauxDisponibles(jour, pack.dureeMinMinutes, tx, { secteurReseauId })).includes(heure)) {
         throw new CreneauIndisponible();
       }
       const options = await tx.option.findMany({ where: { id: { in: devis.optionIds } } });
@@ -225,7 +353,7 @@ export async function convertirDevisEnRdv(devis: Devis, dateHeure: Date): Promis
               longitude: point?.longitude ?? null,
             },
           },
-          vehicules: { create: { categorie: devis.categorieVehicule, marque: devis.vehiculeDescription || null } },
+          vehicules: { create: { categorie: categorieVehicule, marque: devis.vehiculeDescription || null } },
         },
         include: { adresses: true, vehicules: true },
       });
@@ -234,8 +362,9 @@ export async function convertirDevisEnRdv(devis: Devis, dateHeure: Date): Promis
           clientId: client.id,
           vehiculeId: client.vehicules[0].id,
           adresseId: client.adresses[0].id,
-          packId: devis.packId,
-          categorieVehicule: devis.categorieVehicule,
+          secteurId: secteurReseauId,
+          packId,
+          categorieVehicule,
           dateHeure,
           dureeMinutes: pack.dureeMinMinutes,
           prixTotal: devis.prixTotal,
@@ -244,14 +373,14 @@ export async function convertirDevisEnRdv(devis: Devis, dateHeure: Date): Promis
           // pouvoir en faire une ligne, pas le noyer dans le total.
           fraisDeplacement: devis.fraisDeplacement,
           source: "DEVIS",
-          notes: `Converti depuis le devis ${devis.id} (acompte déjà payé).`,
+          notes: `Converti depuis le devis ${devis.id} (${acompteRegle}).`,
           suiviToken: genToken(),
           photosAvant: photosInitiales(),
           photosApres: photosInitiales(),
           historique: premierEvenement(
             point
-              ? "Rendez-vous créé depuis le devis accepté (acompte déjà payé)."
-              : "Rendez-vous créé depuis le devis accepté (acompte déjà payé). Adresse non reconnue : à vérifier avant d'affecter un opérateur."
+              ? `Rendez-vous créé depuis le devis accepté (${acompteRegle}).`
+              : `Rendez-vous créé depuis le devis accepté (${acompteRegle}). Adresse non reconnue : à vérifier avant d'affecter un opérateur.`
           ),
           options: { create: options.map((o) => ({ optionId: o.id, prixUnitaire: o.prix })) },
         },

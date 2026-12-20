@@ -21,7 +21,7 @@ export function confirmer(titre: string, message: string, valider: string, dange
   );
 }
 
-async function ouvrir(url: string, echec: string) {
+export async function ouvrir(url: string, echec: string) {
   try {
     await Linking.openURL(url);
   } catch {

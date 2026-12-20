@@ -1,5 +1,5 @@
 import { db, sansDecimal, type Tx } from "@/lib/db";
-import { attribuerNumero } from "@/lib/workflow";
+import { attribuerNumero, attribuerNumeroLicencie } from "@/lib/workflow";
 import { historiserRdv } from "@/lib/db";
 import type { RendezVous } from "@/lib/types";
 
@@ -60,7 +60,9 @@ export async function etablirAvoir(
     };
   }
 
-  const numero = await attribuerNumero(tx, "AVOIR");
+  // L'avoir sort de la même suite que la facture qu'il annule.
+  const licencie = rdv.emetteur && rdv.licencieId ? await tx.licencie.findUnique({ where: { id: rdv.licencieId }, select: { numero: true } }) : null;
+  const numero = licencie ? await attribuerNumeroLicencie(tx, licencie.numero, true) : await attribuerNumero(tx, "AVOIR");
   await tx.avoir.create({
     data: {
       numero,

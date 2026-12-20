@@ -8,7 +8,7 @@ import { useRequete } from "@/lib/requete";
 import { Barre, Bouton, Champ, Choix, Etat, Page, Puce } from "@/ui/base";
 import { ChoixJour } from "@/ui/ChoixCreneau";
 import { Bascule, Bloc, nombre } from "@/ui/formulaire";
-import type { Formules } from "./nouveau-devis";
+import type { Formules } from "@/lib/prix";
 
 export default function NouvellePromotion() {
   const { donnees: catalogue, erreur, recharger } = useRequete<Formules>("/api/direction/formules");

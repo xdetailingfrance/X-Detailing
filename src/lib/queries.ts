@@ -32,6 +32,21 @@ export async function listerPacksAvecTarifs() {
   return sansDecimal(packs);
 }
 
+/**
+ * Les formules telles que la direction les vend : à côté du tarif plein, le
+ * prix que la promotion en cours donne réellement au client.
+ */
+export async function listerFormulesAVendre() {
+  const [packs, promos] = await Promise.all([listerPacksAvecTarifs(), promotionsEnCours()]);
+  return packs.map((p) => ({
+    ...p,
+    tarifs: p.tarifs.map((t) => {
+      const retenue = meilleurePromotion(t.prix, promos, p.id);
+      return { categorie: t.categorie, prix: t.prix, prixPromo: retenue?.prix ?? null, promotion: retenue?.promotion.nom ?? null };
+    }),
+  }));
+}
+
 export async function listerOptionsActives() {
   return sansDecimal(await db.option.findMany({ where: { actif: true }, orderBy: [{ ordre: "asc" }, { createdAt:"asc" }] }));
 }
