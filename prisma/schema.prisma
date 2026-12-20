@@ -349,6 +349,9 @@ model Operateur {
     dispoLatitude         Float?
     dispoLongitude        Float?
     dispoAt               DateTime?
+    /// Lien à usage unique envoyé au laveur pour choisir son mot de passe.
+    accesJetonHash        String?               @unique
+    accesExpireLe         DateTime?
     createdAt             DateTime              @default(now())
     updatedAt             DateTime              @updatedAt
     rendezVous            RendezVous[]

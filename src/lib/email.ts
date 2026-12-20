@@ -1254,6 +1254,23 @@ export async function emailAccesLicencie(l: ContactLicencie, jeton: string) {
   });
 }
 
+/** Au laveur de l'équipe : il choisit son mot de passe. */
+export async function emailAccesLaveur(o: { id: string; prenom: string; nom: string; email: string }, jeton: string) {
+  return envoyerEmail({
+    destinataire: o.email,
+    nom: `${o.prenom} ${o.nom}`,
+    sujet: "Votre accès à X Detailing",
+    html: gabarit(
+      "Votre accès est prêt",
+      `<p>Bonjour ${echapper(o.prenom)},</p><p>Choisissez votre mot de passe, puis connectez-vous dans l'application X Detailing avec cette adresse e-mail. Vous y trouverez votre planning et vos lavages.</p><p style="margin-top:16px;font-size:14px;color:#6b6b78">Ce lien est personnel. Il sert une fois et expire dans sept jours.</p>`,
+      { libelle: "Choisir mon mot de passe", href: `${origineSite()}/licence/acces/${jeton}` }
+    ),
+    action: "EMAIL_ACCES_LAVEUR",
+    entite: "Operateur",
+    entiteId: o.id,
+  });
+}
+
 export async function emailFactureReseau(p: { destinataire: string; factureId: string; numero: string; mois: string; totalTtc: number; reste: number }) {
   return envoyerEmail({
     destinataire: p.destinataire,

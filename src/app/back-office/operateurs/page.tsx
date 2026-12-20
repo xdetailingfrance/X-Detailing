@@ -4,6 +4,7 @@ import { getSession } from "@/lib/session";
 import { aLaPermission } from "@/lib/permissions";
 import NouvelOperateurForm from "./NouvelOperateurForm";
 import StatutToggle from "./StatutToggle";
+import AccesLaveur from "./AccesLaveur";
 import HorairesForm from "./HorairesForm";
 import CommissionForm from "./CommissionForm";
 import ReglagesCommission from "./ReglagesCommission";
@@ -20,7 +21,7 @@ export default async function OperateursPage() {
   const session = await getSession();
   if (!session || !aLaPermission(session.role, "operateurs")) redirect("/back-office");
 
-  const operateurs = await db.operateur.findMany({ where: EQUIPE, include: { secteur: true }, orderBy: [{ statut: "asc" }, { nom: "asc" }] });
+  const operateurs = await db.operateur.findMany({ where: EQUIPE, include: { secteur: true, utilisateur: { select: { email: true } } }, orderBy: [{ statut: "asc" }, { nom: "asc" }] });
   const reglages = await lireReglages();
   const secteurs = await db.secteur.findMany({ where: { reseau: false }, include: { operateurs: true }, orderBy: { nom: "asc" } });
   const attente = await db.inscriptionAttente.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
@@ -67,11 +68,14 @@ export default async function OperateursPage() {
           </section>
         )}
 
+        <ReglagesCommission commissionActive={reglages.commissionActive} tauxCommissionDefaut={reglages.tauxCommissionDefaut} />
+
         <div className="rounded-lg border border-[var(--border)] overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">
             <thead className="bg-[var(--surface)] text-[var(--muted)] text-left">
               <tr>
                 <th className="px-4 py-2">Nom</th>
+                <th className="px-4 py-2">Accès à l&apos;application</th>
                 <th className="px-4 py-2">Secteur</th>
                 <th className="px-4 py-2">Domicile (départ des trajets)</th>
                 <th className="px-4 py-2">Horaires</th>
@@ -83,20 +87,25 @@ export default async function OperateursPage() {
             <tbody>
               {operateurs.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-6 text-center text-[var(--muted)]">
+                  <td colSpan={8} className="px-4 py-6 text-center text-[var(--muted)]">
                     Aucun opérateur pour le moment.
                   </td>
                 </tr>
               )}
-              <ReglagesCommission
-        commissionActive={reglages.commissionActive}
-        tauxCommissionDefaut={reglages.tauxCommissionDefaut}
-      />
 
       {operateurs.map((op) => (
                 <tr key={op.id} className="border-t border-[var(--border)]">
                   <td className="px-4 py-2">
                     {op.prenom} {op.nom}
+                  </td>
+                  <td className="px-4 py-2 align-top">
+                    {op.utilisateur ? (
+                      <span className="break-all text-[var(--muted)]">{op.utilisateur.email}</span>
+                    ) : session.role === "OWNER" ? (
+                      <AccesLaveur operateurId={op.id} nom={`${op.prenom} ${op.nom}`} email={op.email} envoye={op.accesExpireLe !== null} />
+                    ) : (
+                      <span className="text-[var(--muted)]">Pas d&apos;accès</span>
+                    )}
                   </td>
                   <td className="px-4 py-2">{op.secteur?.nom ?? "—"}</td>
                   <td className="px-4 py-2 align-top">
