@@ -157,16 +157,6 @@ html[data-intro] .intro {
    -webkit-mask-repeat: no-repeat;
    mask-repeat: no-repeat;
 }
-.intro-reflet--x {
-  -webkit-mask-image: url(/marque/x-640.webp);
-  mask-image: url(/marque/x-640.webp);
-  animation: intro-reflets 2600ms ease-in-out 2600ms both;
-}
-.intro-reflet--texte {
-  -webkit-mask-image: url(/marque/detailing-640.webp);
-  mask-image: url(/marque/detailing-640.webp);
-  animation: intro-reflet-unique 900ms ease-in-out 3900ms both;
-}
 
 /* 5. « DETAILING » net au centre */
 .intro-texte {

@@ -181,11 +181,11 @@ permissions, outils de Lola.
 - **Page d'accueil publique et réservation en ligne immersive** (`/`,
   `src/components/accueil/`) :
   - *Thème* : site en fond blanc (encre, violet), l'ouverture restant sur
-    noir ; sur blanc, le mot DETAILING du logo passe en noir.
+    noir ; le logo garde partout son fond noir.
   - *Animation d'accueil* : après l'ouverture, le titre monte mot par mot
     et l'utilitaire traverse la page, sa traînée devenant le trait du titre.
-  - *Ouverture* : le logo officiel (`public/marque/`, découpé sans
-    retouche par `scripts/calques-logo.py`) — un X violet se dessine sur
+  - *Ouverture* : le logo officiel (`public/marque/`, décliné sans
+    retouche par `scripts/logos.mjs`) — un X violet se dessine sur
     fond noir, se révèle en métal avec reflets, « DETAILING » apparaît, puis
     le logo rejoint l'en-tête et les prestations apparaissent. Passable d'un
     tap, jouée une fois par session, ignorée si « réduire les animations ».

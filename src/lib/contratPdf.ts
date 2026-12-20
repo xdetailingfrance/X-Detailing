@@ -78,7 +78,7 @@ let logoCache: Uint8Array | null | undefined;
 async function logo(): Promise<Uint8Array | null> {
   if (logoCache !== undefined) return logoCache;
   try {
-    logoCache = new Uint8Array(await readFile(path.join(process.cwd(), "public/marque/x-mark.png")));
+    logoCache = new Uint8Array(await readFile(path.join(process.cwd(), "public/marque/logo-360.png")));
   } catch {
     logoCache = null;
   }
@@ -176,9 +176,9 @@ export async function genererContratPdf(
   if (marque) {
     try {
       const image = await doc.embedPng(marque);
-      const hauteur = 30;
+      const hauteur = 36;
       const largeur = (image.width / image.height) * hauteur;
-      page.drawImage(image, { x: MARGE, y: y - hauteur + 8, width: largeur, height: hauteur });
+      page.drawImage(image, { x: MARGE, y: y - hauteur + 14, width: largeur, height: hauteur });
       ecrire(ENTREPRISE.raisonSociale, { taille: 15, police: gras, x: MARGE + largeur + 10 });
     } catch {
       ecrire(ENTREPRISE.raisonSociale, { taille: 15, police: gras });

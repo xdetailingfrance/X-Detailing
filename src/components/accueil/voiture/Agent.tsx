@@ -40,8 +40,8 @@ export default function Agent({ className = "" }: { className?: string }) {
         <path d="M132 166 L150 196 L168 166" fill="none" stroke="#9b5cf6" strokeWidth="3" strokeLinejoin="round"/>
         <path d="M150 196 L150 232" stroke="#000" strokeOpacity="0.5" strokeWidth="2" />
         <path d="M88 334 L212 334" stroke="#9b5cf6" strokeOpacity="0.6" strokeWidth="2" />
-        {/* Logo brodé sur la poitrine (calques officiels) */}
-        <image href="/marque/x-640.webp" x="168" y="204" width="34" height="34" />
+        {/* Logo brodé sur la poitrine officiel */}
+        <image href="/marque/logo-transparent-640.webp" x="168" y="204" width="34" height="32" />
 
         {/* Cou et tête */}
         <path d="M138 140 L162 140 L164 168 L136 168 Z" fill="url(#agent-peau)" />

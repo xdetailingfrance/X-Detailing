@@ -721,8 +721,8 @@ function Parcours({
             ) : transition === "final" ? (
               <Studio>
                 <div className="pr-final-logo">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- calque du logo officiel */}
-                  <img src="/marque/x-640.webp" alt="" />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- logo officiel */}
+                  <img src="/marque/logo-transparent-640.webp" alt="" />
                 </div>
               </Studio>
             ) : (

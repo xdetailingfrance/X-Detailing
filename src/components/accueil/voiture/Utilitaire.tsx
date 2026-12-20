@@ -1,9 +1,7 @@
-import contour from "../contour-x.json";
-
 // Utilitaire de service X Detailing (silhouette d'utilitaire compact type
 // Kangoo, sans logo de constructeur), aux couleurs de la marque : noir
-// laqué, bande violette, logo officiel X Detailing (calques découpés dans
-// le fichier original) sur le panneau latéral. Les roues tournent quand il
+// laqué, bande violette, logo officiel X Detailing sur le
+// panneau latéral. Les roues tournent quand il
 // roule (classe .roule, voir utilitaire.css).
 
 const CAISSE =
@@ -28,8 +26,6 @@ function Roue({ cx }: { cx: number }) {
 }
 
 export default function Utilitaire({ className = "" }: { className?: string }) {
-  const { hauteur, bande } = contour;
-  const LOGO = { x: 600, y: 112, taille: 196 };
   return (
     <div className={`utilitaire ${className}`} aria-hidden="true">
       <svg viewBox="0 0 1000 420">
@@ -86,15 +82,7 @@ export default function Utilitaire({ className = "" }: { className?: string }) {
               <path d="M60 300 L960 300 L960 318 L60 318 Z" fill="url(#utilitaire-bande)" opacity="0.9" />
               <path d="M60 296 L960 296" stroke="#e9e2ff" strokeOpacity="0.35" strokeWidth="1" />
             </g>
-            <image href="/marque/x-640.webp" x={LOGO.x} y={LOGO.y} width={LOGO.taille} height={LOGO.taille} />
-            <image
-              href="/marque/detailing-640.webp"
-              x={LOGO.x}
-              y={LOGO.y + (bande[0] / hauteur) * LOGO.taille}
-              width={LOGO.taille}
-              height={((bande[1] - bande[0]) / hauteur) * LOGO.taille}
-              preserveAspectRatio="none"
-            />
+            <image href="/marque/logo-transparent-640.webp" x="605" y="112" width="186" height="175" />
 
         {/* Lumières */}
         <path d="M84 262 C110 250 150 244 190 240" className="utilitaire-phare" fill="none" strokeWidth="5" strokeLinecap="round" />
