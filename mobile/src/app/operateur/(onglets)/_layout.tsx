@@ -9,7 +9,7 @@ export default function Onglets() {
   return (
     <Tabs screenOptions={options} screenListeners={ecouteOnglets}>
       <Tabs.Screen name="index" options={onglet("Aujourd'hui", House)} />
-      <Tabs.Screen name="semaine" options={onglet("Semaine", CalendarDays)} />
+      <Tabs.Screen name="semaine" options={onglet("Planning", CalendarDays)} />
       <Tabs.Screen name="profil" options={onglet("Profil", User)} />
     </Tabs>
   );

@@ -44,19 +44,19 @@ export default function Aujourdhui() {
             <Chiffre icone={List} titre="Cette semaine" valeur={`${donnees.rendezVous.length} RDV`} onPress={() => router.navigate("/operateur/semaine")} />
           </View>
           {prochain && (
-            <View style={{ backgroundColor: c.nuit, borderRadius: rayon.photo, padding: 20, gap: 4 }}>
+            <View style={{ backgroundColor: c.accent, borderRadius: rayon.photo, padding: 20, gap: 4 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
-                <T poids="demi" taille={14} couleur={c.accentClair}>
+                <T poids="demi" taille={14} couleur={c.surAccent}>
                   {`${prochain.statut === "CONFIRME" || prochain.statut === "EN_ATTENTE" ? "Prochain rendez-vous" : STATUTS[prochain.statut].libelle} · ${heure(prochain.dateHeure)}`}
                 </T>
                 <Pastille ton={prochain.pro ? "orange" : "gris"}>{prochain.pro ? "Pro" : "Particulier"}</Pastille>
               </View>
               <T poids="gras" taille={24} couleur="#fff">{prochain.client}</T>
-              <T couleur={c.grisNuit}>{[prochain.prestation, prochain.vehicule].filter(Boolean).join(" · ")}</T>
-              <T couleur={c.grisNuit}>{prochain.ville}</T>
-              <View style={{ height: 1, backgroundColor: c.traitNuit, marginVertical: 10 }} />
+              <T couleur={c.surAccent}>{[prochain.prestation, prochain.vehicule].filter(Boolean).join(" · ")}</T>
+              <T couleur={c.surAccent}>{prochain.ville}</T>
+              <View style={{ height: 1, backgroundColor: c.traitAccent, marginVertical: 10 }} />
               <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
-                <T couleur={c.grisNuit}>{prochain.pro ? "Réglé sur facture" : "Reste à encaisser sur place"}</T>
+                <T couleur={c.surAccent}>{prochain.pro ? "Réglé sur facture" : "Reste à encaisser sur place"}</T>
                 {!prochain.pro && <T poids="gras" taille={17} couleur="#fff">{euros(prochain.aEncaisser)}</T>}
               </View>
               <Bouton genre="blanc" onPress={() => ouvrir(prochain.id)}>{prochain.statut === "CONFIRME" || prochain.statut === "EN_ATTENTE" ? "Ouvrir le rendez-vous" : "Reprendre"}</Bouton>
@@ -69,9 +69,9 @@ export default function Aujourdhui() {
                 <LigneRendezVous
                   key={r.id}
                   rdv={{ ...r, operateur: null }}
-                  couleur={r.pro ? c.orange : c.encre}
+                  couleur={r.pro ? c.orange : c.accent}
                   onPress={() => ouvrir(r.id)}
-                  extra={r.aEncaisser > 0 && r.statut !== "TERMINE" ? <T poids="demi" taille={13} couleur={c.encre}>{`${euros(r.aEncaisser)} à encaisser`}</T> : null}
+                  extra={r.aEncaisser > 0 && r.statut !== "TERMINE" ? <T poids="demi" taille={13} couleur={c.accent}>{`${euros(r.aEncaisser)} à encaisser`}</T> : null}
                 />
               ))}
             </Liste>

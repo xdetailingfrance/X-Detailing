@@ -18,15 +18,15 @@ export function ChoixFormule({ formules, valeur, onChange }: { formules: ReturnT
             onPress={() => onChange(p.id)}
             accessibilityState={{ selected: actif }}
             accessibilityLabel={`${p.nom}, ${euros(promo ?? p.tarif.prix)}${promo != null ? ` au lieu de ${euros(p.tarif.prix)}` : ""}`}
-            style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, backgroundColor: actif ? c.encre : c.surface }}
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, backgroundColor: actif ? c.accent : c.surface }}
           >
             <View style={{ flex: 1 }}>
               <T poids="demi" couleur={encre}>{p.nom}</T>
-              <T taille={14} couleur={actif ? "#d4d4d4" : c.gris}>{[duree(p.dureeMinutes), promo != null && p.tarif.promotion].filter(Boolean).join(" · ")}</T>
+              <T taille={14} couleur={actif ? c.surAccent : c.gris}>{[duree(p.dureeMinutes), promo != null && p.tarif.promotion].filter(Boolean).join(" · ")}</T>
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <T poids="gras" taille={17} couleur={encre}>{euros(promo ?? p.tarif.prix)}</T>
-              {promo != null && <T taille={14} couleur={actif ? "#d4d4d4" : c.gris} style={{ textDecorationLine: "line-through" }}>{euros(p.tarif.prix)}</T>}
+              {promo != null && <T taille={14} couleur={actif ? c.surAccent : c.gris} style={{ textDecorationLine: "line-through" }}>{euros(p.tarif.prix)}</T>}
             </View>
           </Touche>
         );

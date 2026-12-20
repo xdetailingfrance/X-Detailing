@@ -1,8 +1,9 @@
 /**
  * Un seul système pour toute l'application : noir, blanc, gris, à plat.
  * Le violet de X Detailing marque l'action principale d'un écran (une seule),
- * la progression, les interrupteurs allumés et les promotions. Un choix
- * sélectionné reste noir : sinon tout serait violet, et plus rien ne guiderait.
+ * la progression, les interrupteurs allumés et les promotions. Chez le client,
+ * un choix sélectionné reste noir. Côté direction et opérateur, choix, icônes
+ * et cartes fortes sont violets aussi : voir `ui/teinte.tsx`.
  */
 export const c = {
   fond: "#FFFFFF",
@@ -22,6 +23,9 @@ export const c = {
   accentPale: "#F1EBFC",
   accentPalePresse: "#E4D9F9",
   accentClair: "#B79CFA",
+  /** Sur fond violet : texte second et filet. */
+  surAccent: "#E4D9F9",
+  traitAccent: "#8B57E0",
   vert: "#0E8345",
   vertPale: "#EAF6ED",
   jaune: "#7A5200",

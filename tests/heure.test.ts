@@ -1,7 +1,7 @@
 // Heure de Paris indépendante du fuseau du serveur (lancé en TZ=UTC).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateParis, debutSemaineParis, decalerJour, dureeLisible, formatParis, heureParis, jourParis, jourSemaineParis, lireDateSaisie, plageDureeLisible } from "@/lib/heure";
+import { dateParis, debutSemaineParis, decalerJour, dureeLisible, formatParis, heureParis, jourParis, jourSemaineParis, lireDateSaisie, lirePeriode, plageDureeLisible } from "@/lib/heure";
 
 test("08:30 à Paris en hiver = 07:30 UTC, en été = 06:30 UTC", () => {
   assert.equal(dateParis("2026-01-15", "08:30").toISOString(), "2026-01-15T07:30:00.000Z");
@@ -39,4 +39,13 @@ test("durées annoncées en heures, pas en minutes", () => {
   // Deux bornes égales se disent d'une seule voix, pas « 2h30 à 2h30 ».
   assert.equal(plageDureeLisible(150, 150), "2h30");
   assert.equal(plageDureeLisible(150, 180), "2h30 à 3h");
+});
+
+test("période d'un calendrier : jour, semaine ou mois, bornée à six semaines", () => {
+  const lire = (q: string) => lirePeriode(new URLSearchParams(q), { du: "2026-12-21", jours: 7 });
+  assert.deepEqual(lire("du=2026-11-30&jours=35"), { du: "2026-11-30", jours: 35 });
+  assert.deepEqual(lire("du=2026-12-24&jours=1"), { du: "2026-12-24", jours: 1 });
+  assert.deepEqual(lire(""), { du: "2026-12-21", jours: 7 });
+  assert.deepEqual(lire("du=demain&jours=400"), { du: "2026-12-21", jours: 42 });
+  assert.deepEqual(lire("jours=-3"), { du: "2026-12-21", jours: 1 });
 });

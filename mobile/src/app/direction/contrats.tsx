@@ -38,13 +38,13 @@ export default function Contrats() {
       <Etat erreur={erreur} vide={!d} reessayer={() => void recharger()} />
       {d && (
         <>
-          <View style={{ backgroundColor: c.encre, borderRadius: rayon.surface, padding: 20, gap: 4 }}>
-            <T couleur={c.grisNuit}>Prestations pro du mois</T>
+          <View style={{ backgroundColor: c.accent, borderRadius: rayon.surface, padding: 20, gap: 4 }}>
+            <T couleur={c.surAccent}>Prestations pro du mois</T>
             <T poids="gras" taille={32} couleur="#fff">{`${euros(d.totaux.ht)} HT`}</T>
-            <View style={{ height: 1, backgroundColor: c.traitNuit, marginVertical: 10 }} />
+            <View style={{ height: 1, backgroundColor: c.traitAccent, marginVertical: 10 }} />
             <View style={{ flexDirection: "row" }}>
               {[["Sociétés", String(d.totaux.actifs)], ["Véhicules", String(d.totaux.vehicules)], ["Reste dû TTC", euros(d.totaux.resteDu, 0)]].map(([nom, v]) => (
-                <View key={nom} style={{ flex: 1 }}><T taille={13} couleur={c.grisNuit}>{nom}</T><T poids="gras" taille={18} couleur="#fff">{v}</T></View>
+                <View key={nom} style={{ flex: 1 }}><T taille={13} couleur={c.surAccent}>{nom}</T><T poids="gras" taille={18} couleur="#fff">{v}</T></View>
               ))}
             </View>
           </View>

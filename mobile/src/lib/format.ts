@@ -12,6 +12,7 @@ export const heure = (iso: string) => date(iso, { hour: "2-digit", minute: "2-di
 export const jourLong = (iso: string) => majuscule(date(iso, { weekday: "long", day: "numeric", month: "long" }));
 export const jourCourt = (iso: string) => date(iso, { weekday: "short", day: "numeric", month: "short" });
 export const jourMois = (iso: string) => date(iso, { day: "numeric", month: "long" });
+export const jourCourtMois = (iso: string) => date(iso, { day: "numeric", month: "short" });
 export const dateCourte = (iso: string) => date(iso, { day: "2-digit", month: "2-digit", year: "numeric" });
 
 /** AAAA-MM-JJ, à Paris. */
@@ -22,6 +23,13 @@ export function decalerJour(jour: string, n: number) {
   const d = new Date(`${jour}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
+}
+/** Lundi de la semaine, 1er du mois, 1er d'un autre mois : des clés de jour. */
+export const lundiDe = (jour: string) => decalerJour(jour, -((new Date(`${jour}T12:00:00Z`).getUTCDay() + 6) % 7));
+export const premierDuMois = (jour: string) => `${jour.slice(0, 7)}-01`;
+export function decalerMois(jour: string, n: number) {
+  const [a, m] = jour.split("-").map(Number);
+  return new Date(Date.UTC(a!, m! - 1 + n, 1, 12)).toISOString().slice(0, 10);
 }
 /** Midi : une clé de jour affichée ne bascule jamais sur la veille. */
 export const midi = (jour: string) => `${jour}T12:00:00Z`;

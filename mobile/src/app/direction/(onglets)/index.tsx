@@ -51,15 +51,15 @@ export default function AccueilDirection() {
               <Chiffre icone={Euro} titre="Reste à recevoir" valeur={euros(f.resteARecevoir, 0)} detail="prestations terminées" onPress={() => router.push("/direction/factures")} />
             </View>
           )}
-          <Titre droite={<Pressable hitSlop={12} accessibilityRole="button" onPress={() => router.navigate("/direction/planning")}><T poids="demi" couleur={c.gris}>Voir le planning</T></Pressable>}>
+          <Titre droite={<Pressable hitSlop={12} accessibilityRole="button" onPress={() => router.navigate("/direction/planning")}><T poids="demi" couleur={c.accent}>Voir le planning</T></Pressable>}>
             Aujourd&apos;hui
           </Titre>
           {donnees.duJour.length === 0 ? <Vide>Aucun rendez-vous aujourd&apos;hui.</Vide> : (
             <Liste>
-              {donnees.duJour.map((r) => <LigneRendezVous key={r.id} rdv={r} couleur={r.pro ? c.orange : c.encre} onPress={() => router.push(`/direction/rdv/${r.id}`)} />)}
+              {donnees.duJour.map((r) => <LigneRendezVous key={r.id} rdv={r} couleur={r.pro ? c.orange : c.accent} onPress={() => router.push(`/direction/rdv/${r.id}`)} />)}
             </Liste>
           )}
-          <Bouton genre="pale" onPress={() => router.push("/direction/nouveau")}>Nouveau rendez-vous</Bouton>
+          <Bouton genre="accent" onPress={() => router.push("/direction/nouveau")}>Nouveau rendez-vous</Bouton>
         </>
       )}
     </Page>

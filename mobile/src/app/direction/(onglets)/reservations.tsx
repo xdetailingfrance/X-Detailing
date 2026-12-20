@@ -53,7 +53,7 @@ export default function Reservations() {
               key={r.id}
               rdv={r}
               avecJour
-              couleur={r.pro ? c.orange : c.encre}
+              couleur={r.pro ? c.orange : c.accent}
               onPress={() => router.push(`/direction/rdv/${r.id}`)}
               droite={<ChevronRight color={c.encre} size={18} />}
               extra={

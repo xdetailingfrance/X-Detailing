@@ -49,7 +49,7 @@ export default function Client() {
       {x.vehicules.length > 0 && <Rubrique>Véhicules</Rubrique>}
       {x.vehicules.length > 0 && <Liste>{x.vehicules.map((v) => <Ligne key={v.id} icone={Car} titre={v.nom ?? v.categorie.toLowerCase()} detail={[v.nom && v.categorie.toLowerCase(), v.immatriculation].filter(Boolean).join(" · ")} />)}</Liste>}
       {x.rendezVous.length > 0 && <Rubrique>Rendez-vous</Rubrique>}
-      {x.rendezVous.length > 0 && <Liste>{x.rendezVous.map((r) => <LigneRendezVous key={r.id} rdv={r} avecJour couleur={r.pro ? c.orange : c.encre} onPress={() => router.push(`/direction/rdv/${r.id}`)} />)}</Liste>}
+      {x.rendezVous.length > 0 && <Liste>{x.rendezVous.map((r) => <LigneRendezVous key={r.id} rdv={r} avecJour couleur={r.pro ? c.orange : c.accent} onPress={() => router.push(`/direction/rdv/${r.id}`)} />)}</Liste>}
     </Page>
   );
 }

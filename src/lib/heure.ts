@@ -137,3 +137,12 @@ export function plageDureeLisible(minMinutes: number, maxMinutes: number): strin
     ? dureeLisible(minMinutes)
     : `${dureeLisible(minMinutes)} à ${dureeLisible(maxMinutes)}`;
 }
+
+// Période d'un calendrier de l'application : « du » et un nombre de jours.
+// Six semaines au plus, ce que montre un mois affiché en semaines entières.
+export function lirePeriode(params: URLSearchParams, parDefaut: { du: string; jours: number }) {
+  const demande = params.get("du") ?? "";
+  const du = /^\d{4}-\d{2}-\d{2}$/.test(demande) ? demande : parDefaut.du;
+  const jours = Math.min(42, Math.max(1, Math.trunc(Number(params.get("jours"))) || parDefaut.jours));
+  return { du, jours };
+}

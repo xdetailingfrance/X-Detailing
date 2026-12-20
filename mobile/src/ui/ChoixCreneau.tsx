@@ -6,9 +6,11 @@ import { cleJour, decalerJour, midi, jourLong, moisAnnee, morceauxJour } from "@
 import { useRequete } from "@/lib/requete";
 import { c, rayon } from "@/lib/theme";
 import { BoutonIcone, Champ, Encart, Puce, Puces, T } from "@/ui/base";
+import { useTeinte } from "@/ui/teinte";
 
 /** Sept jours à la fois, en bandeau. */
 export function ChoixJour({ jour, onChange, horizon }: { jour: string; onChange: (j: string) => void; horizon?: number }) {
+  const teinte = useTeinte();
   const aujourdhui = cleJour();
   const [debut, setDebut] = useState(jour && jour > aujourdhui ? jour : aujourdhui);
   const limite = horizon ? decalerJour(aujourdhui, horizon) : null;
@@ -26,7 +28,7 @@ export function ChoixJour({ jour, onChange, horizon }: { jour: string; onChange:
           const ferme = !!limite && j > limite;
           return (
             <Pressable key={j} disabled={ferme} onPress={() => onChange(j)} accessibilityRole="button" accessibilityLabel={jourLong(midi(j))} accessibilityState={{ selected: actif, disabled: ferme }}
-              style={{ flex: 1, alignItems: "center", paddingVertical: 10, borderRadius: rayon.surface, backgroundColor: actif ? c.encre : c.surface, opacity: ferme ? 0.4 : 1 }}>
+              style={{ flex: 1, alignItems: "center", paddingVertical: 10, borderRadius: rayon.surface, backgroundColor: actif ? teinte : c.surface, opacity: ferme ? 0.4 : 1 }}>
               <T taille={12} couleur={actif ? "#fff" : c.gris}>{nom}</T>
               <T poids="gras" taille={17} couleur={actif ? "#fff" : c.encre}>{numero}</T>
             </Pressable>
