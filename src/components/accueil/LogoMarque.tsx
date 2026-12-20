@@ -1,16 +1,8 @@
-// Logo officiel X Detailing, servi tel quel.
+// Logo officiel X Detailing, servi tel quel, sur son fond noir d'origine : le
+// mot DETAILING est clair, il disparaîtrait sur une page blanche.
 //
-// Il n'est pas découpé en calques : sur la version définitive, le mot
-// DETAILING traverse le X au lieu d'être posé dessous, et les deux ne sont
-// plus séparables.
-//
-// Il garde son fond blanc d'origine, y compris sur les pages sombres : le mot
-// DETAILING est en encre noire, le détourer le rendrait invisible sur un fond
-// foncé, et le recolorer reviendrait à modifier la marque. La pastille claire
-// est donc un choix, pas un oubli.
-//
-// Aucune retouche : ni détourage, ni recoloration, ni changement de forme ou
-// de typographie — seulement un redimensionnement.
+// Aucune retouche, seulement un redimensionnement : scripts/logos.mjs tire
+// toutes les versions du même fichier.
 export default function LogoMarque({
   id,
   className,

@@ -142,12 +142,10 @@ export function Barre({ titre, droite, retour: versRetour = retour }: { titre: s
   );
 }
 
-/** Le logo officiel est dessiné pour un fond noir : il garde le sien. */
+/** Le logo officiel, sur son fond noir. */
 export function Logo({ taille = 44 }: { taille?: number }) {
   return (
-    <View style={{ width: taille, height: taille, borderRadius: taille * 0.23, backgroundColor: c.nuit, alignItems: "center", justifyContent: "center" }}>
-      <Image source={require("../../assets/logo.png")} style={{ width: taille * 0.8, height: taille * 0.65 }} resizeMode="contain" accessibilityLabel="X Detailing" />
-    </View>
+    <Image source={require("../../assets/logo.png")} style={{ width: taille, height: taille, borderRadius: taille * 0.23 }} accessibilityLabel="X Detailing" />
   );
 }
 

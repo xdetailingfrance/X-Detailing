@@ -6,8 +6,8 @@ const nextConfig: NextConfig = {
   // ligne, le PDF partirait sans logo en production — et seulement en
   // production, ce qui est la pire façon de s'en apercevoir.
   outputFileTracingIncludes: {
-    "/api/contrats/[id]/pdf": ["./public/marque/x-mark.png"],
-    "/api/pro/contrat/pdf": ["./public/marque/x-mark.png"],
+    "/api/contrats/[id]/pdf": ["./public/marque/logo-360.png"],
+    "/api/pro/contrat/pdf": ["./public/marque/logo-360.png"],
   },
 };
 

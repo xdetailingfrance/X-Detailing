@@ -21,7 +21,7 @@
     "android": {
       "package": "fr.xdetailing.app",
       "adaptiveIcon": {
-        "backgroundColor": "#09050F",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
