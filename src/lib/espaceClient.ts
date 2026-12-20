@@ -73,6 +73,7 @@ function ligne(r: RdvComplet) {
     dateHeure: r.dateHeure,
     dureeMinutes: r.dureeMinutes,
     statut: r.statut,
+    packId: r.packId,
     prestation: titrePrestation(r.packId, r.pack.nom),
     vehicule: [r.vehicule.marque, r.vehicule.modele].filter(Boolean).join(" ") || null,
     categorie: r.categorieVehicule,
@@ -95,7 +96,6 @@ const EN_COURS = ["EN_ROUTE", "ARRIVE", "CONTROLE", "PHOTOS_AVANT", "LAVAGE", "P
 function detail(r: RdvComplet) {
   return {
     ...ligne(r),
-    packId: r.packId,
     options: r.options.map((o) => (o.quantite > 1 ? `${o.option.nom} × ${o.quantite}` : o.option.nom)),
     immatriculation: r.vehicule.immatriculation,
     adresse: { adresse: r.adresse.adresse, codePostal: r.adresse.codePostal, ville: r.adresse.ville },
@@ -242,6 +242,7 @@ export async function reprendrePaiement(compte: CompteClient, id: string) {
 export async function annulerAvantPaiement(compte: CompteClient, id: string): Promise<"ok" | "introuvable" | "impossible"> {
   const rdv = await rdvDuCompte(compte, id);
   if (!rdv) return "introuvable";
-  if (rdv.acompteStatut !== "EN_ATTENTE_PAIEMENT" || rdv.statut !== "EN_ATTENTE" || !paiementEnLigneActif()) return "impossible";
+  // L'attribution automatique confirme parfois le créneau avant le paiement.
+  if (rdv.acompteStatut !== "EN_ATTENTE_PAIEMENT" || !["EN_ATTENTE", "CONFIRME"].includes(rdv.statut) || !paiementEnLigneActif()) return "impossible";
   return (await abandonnerReservation(rdv)) ? "ok" : "impossible";
 }

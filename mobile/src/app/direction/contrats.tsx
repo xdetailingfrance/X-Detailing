@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import { euros, jourCourt, pluriel } from "@/lib/format";
 import { useRequete } from "@/lib/requete";
-import { c } from "@/lib/theme";
+import { c, rayon } from "@/lib/theme";
 import { Barre, Carte, Etat, Page, Pastille, T, Vide } from "@/ui/base";
 
 type Reponse = {
@@ -17,17 +17,17 @@ const dureeContrat = (m: number | null) => (m == null ? "Libre" : m % 12 === 0 ?
 export default function Contrats() {
   const { donnees: d, erreur, chargement, recharger } = useRequete<Reponse>("/api/direction/contrats");
   return (
-    <Page rafraichir={() => void recharger()} enCours={chargement} entete={<Barre titre="Contrats pro" />}>
+    <Page rafraichir={() => void recharger()} enCours={chargement} barre={<Barre titre="Contrats pro" />}>
       <Etat erreur={erreur} vide={!d} reessayer={() => void recharger()} />
       {d && (
         <>
-          <View style={{ backgroundColor: c.violet, borderRadius: 24, padding: 20, gap: 4 }}>
-            <T couleur="#E9DDFD">Prestations pro du mois</T>
-            <T poids="tresGras" taille={32} couleur="#fff">{`${euros(d.totaux.ht)} HT`}</T>
-            <View style={{ height: 1, backgroundColor: "#8B5CF6", marginVertical: 10 }} />
+          <View style={{ backgroundColor: c.encre, borderRadius: rayon.surface, padding: 20, gap: 4 }}>
+            <T couleur={c.grisNuit}>Prestations pro du mois</T>
+            <T poids="gras" taille={32} couleur="#fff">{`${euros(d.totaux.ht)} HT`}</T>
+            <View style={{ height: 1, backgroundColor: c.traitNuit, marginVertical: 10 }} />
             <View style={{ flexDirection: "row" }}>
               {[["Sociétés", String(d.totaux.actifs)], ["Véhicules", String(d.totaux.vehicules)], ["Reste dû TTC", euros(d.totaux.resteDu, 0)]].map(([nom, v]) => (
-                <View key={nom} style={{ flex: 1 }}><T taille={13} couleur="#E9DDFD">{nom}</T><T poids="gras" taille={18} couleur="#fff">{v}</T></View>
+                <View key={nom} style={{ flex: 1 }}><T taille={13} couleur={c.grisNuit}>{nom}</T><T poids="gras" taille={18} couleur="#fff">{v}</T></View>
               ))}
             </View>
           </View>
@@ -39,7 +39,7 @@ export default function Contrats() {
                 <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <T poids="gras" taille={17}>{e.nom}</T>
-                    <T taille={13.5} couleur={c.gris}>{`${pluriel(e.nbRdv, "passage")}${e.demo ? " · démonstration" : ""}`}</T>
+                    <T taille={14} couleur={c.gris}>{`${pluriel(e.nbRdv, "passage")}${e.demo ? " · démonstration" : ""}`}</T>
                   </View>
                   {e.statut !== "ACTIVE" ? <Pastille ton="jaune">{e.statut === "EN_ATTENTE" ? "Demande" : "Suspendue"}</Pastille>
                     : bientot ? <Pastille ton="jaune">À renouveler</Pastille>
@@ -48,7 +48,7 @@ export default function Contrats() {
                 </View>
                 <View style={{ flexDirection: "row" }}>
                   {[["Durée", e.contrat ? dureeContrat(e.contrat.dureeMois) : "—"], ["Volume / mois", e.contrat?.volumeMensuel ? String(e.contrat.volumeMensuel) : "—"], ["Prochain passage", e.prochain ? jourCourt(e.prochain) : "—"]].map(([nom, v]) => (
-                    <View key={nom} style={{ flex: 1 }}><T taille={12.5} couleur={c.gris}>{nom}</T><T poids="gras" taille={14.5}>{v}</T></View>
+                    <View key={nom} style={{ flex: 1 }}><T taille={13} couleur={c.gris}>{nom}</T><T poids="gras" taille={15}>{v}</T></View>
                   ))}
                 </View>
               </Carte>

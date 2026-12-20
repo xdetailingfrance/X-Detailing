@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ecouterExpiration, ErreurApi } from "@/lib/api";
 import { ecrireJeton, effacerJeton, lireJeton } from "@/lib/stockage";
+import { quitterNotifications } from "@/lib/notifications";
+import { oublier } from "@/lib/requete";
 import { arreterPartage } from "@/lib/trajet";
 import type { Compte } from "@/lib/types";
 
@@ -38,6 +40,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     ecouterExpiration(() => {
       void arreterPartage();
+      void quitterNotifications();
+      oublier();
       setCompte(null);
     });
     // Tout l'état est écrit après la lecture du jeton, jamais dans l'effet.
@@ -48,6 +52,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const entrer = useCallback(async (jeton: string) => {
     await ecrireJeton(jeton);
+    oublier();
     setCompte(await api<Compte>("/api/auth/moi"));
   }, []);
   const connecter = useCallback(async (email: string, motDePasse: string) => {
@@ -57,7 +62,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const deconnecter = useCallback(async () => {
     await arreterPartage();
+    await quitterNotifications();
     await effacerJeton();
+    oublier();
     setCompte(null);
   }, []);
 

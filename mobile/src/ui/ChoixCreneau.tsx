@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { cleJour, decalerJour, midi, jourLong, moisAnnee, morceauxJour } from "@/lib/format";
 import { useRequete } from "@/lib/requete";
-import { c } from "@/lib/theme";
+import { c, rayon } from "@/lib/theme";
 import { BoutonIcone, Champ, Encart, Puce, Puces, T } from "@/ui/base";
 
 /** Sept jours à la fois, en bandeau. */
@@ -26,8 +26,8 @@ export function ChoixJour({ jour, onChange, horizon }: { jour: string; onChange:
           const ferme = !!limite && j > limite;
           return (
             <Pressable key={j} disabled={ferme} onPress={() => onChange(j)} accessibilityRole="button" accessibilityLabel={jourLong(midi(j))} accessibilityState={{ selected: actif, disabled: ferme }}
-              style={{ flex: 1, alignItems: "center", paddingVertical: 10, borderRadius: 13, backgroundColor: actif ? c.violet : "#fff", opacity: ferme ? 0.4 : 1 }}>
-              <T taille={11.5} couleur={actif ? "#fff" : c.gris}>{nom}</T>
+              style={{ flex: 1, alignItems: "center", paddingVertical: 10, borderRadius: rayon.surface, backgroundColor: actif ? c.encre : c.surface, opacity: ferme ? 0.4 : 1 }}>
+              <T taille={12} couleur={actif ? "#fff" : c.gris}>{nom}</T>
               <T poids="gras" taille={17} couleur={actif ? "#fff" : c.encre}>{numero}</T>
             </Pressable>
           );

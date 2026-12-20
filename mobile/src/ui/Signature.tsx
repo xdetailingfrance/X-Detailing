@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Pressable, View, type GestureResponderEvent } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { c } from "@/lib/theme";
+import { c, rayon } from "@/lib/theme";
 import { T } from "@/ui/base";
 
 export type Trace = { chemins: string[]; largeur: number; hauteur: number };
@@ -40,7 +40,7 @@ export function Signature({ titre, trace, onChange, onDessin }: {
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <T poids="gras" taille={17}>{titre}</T>
         <Pressable hitSlop={12} accessibilityRole="button" onPress={() => onChange(traceVide)}>
-          <T poids="demi" couleur={c.violet}>Effacer</T>
+          <T poids="demi" couleur={c.encre}>Effacer</T>
         </Pressable>
       </View>
       <View
@@ -59,7 +59,7 @@ export function Signature({ titre, trace, onChange, onDessin }: {
         onResponderTerminate={() => onDessin(false)}
         accessibilityLabel={`${titre} : zone à signer du doigt`}
         onLayout={(e) => setLargeur(Math.round(e.nativeEvent.layout.width))}
-        style={{ height: HAUTEUR, borderRadius: 18, borderWidth: 1.5, borderStyle: "dashed", borderColor: "#CBD5E1", backgroundColor: "#fff", overflow: "hidden" }}
+        style={{ height: HAUTEUR, borderRadius: rayon.surface, backgroundColor: c.surface, overflow: "hidden" }}
       >
         <View pointerEvents="none" style={{ flex: 1 }}>
           <Svg width="100%" height="100%">

@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { dateParis, decalerJour } from "@/lib/heure";
+import { annoncerTournees } from "@/lib/notificationsRdv";
+import { oublierAppareilsPerdus } from "@/lib/push";
 import { demainParis, envoyerRappels } from "@/lib/sms";
 
 // Rappels SMS de la veille, déclenchés chaque soir par Vercel Cron (voir
@@ -13,7 +16,11 @@ export async function GET(request: Request) {
   if (request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }
-  const envoyes = await envoyerRappels(demainParis(), "automatique");
+  const demain = demainParis();
+  const envoyes = await envoyerRappels(demain, "automatique");
+  // Après les SMS : un souci ici ne doit pas priver un client de son rappel.
+  await annoncerTournees(dateParis(demain), dateParis(decalerJour(demain, 1))).catch((e) => console.error("Tournées non annoncées", e));
+  await oublierAppareilsPerdus().catch((e) => console.error("Téléphones non vérifiés", e));
   return NextResponse.json({ envoyes: envoyes.length });
 }
 

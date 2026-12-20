@@ -1,5 +1,5 @@
 /**
- * Le centre de notifications de l'Espace Pro.
+ * Le centre de notifications : Espace Pro, équipe et application mobile.
  *
  * Une notification est posée en base, pas seulement envoyée par e-mail :
  * un message parti dans les indésirables disparaît, une cloche reste. Les
@@ -13,6 +13,7 @@ import { aLaPermissionPro, type PermissionPro } from "@/lib/permissions";
 import { estRolePro } from "@/lib/pro";
 import type { RendezVous } from "@/lib/types";
 import { libelleDateHeure } from "@/lib/heure";
+import { pousser } from "@/lib/push";
 
 export type Notification = {
   type: string;
@@ -21,7 +22,7 @@ export type Notification = {
   lien?: string | null;
 };
 
-/** Pose la même notification pour plusieurs comptes. */
+/** Pose la même notification pour plusieurs comptes, et la fait sonner sur leurs téléphones. */
 export async function notifier(utilisateurIds: string[], notification: Notification, tx: Tx = db) {
   if (utilisateurIds.length === 0) return 0;
   const { count } = await tx.notificationPro.createMany({
@@ -33,6 +34,8 @@ export async function notifier(utilisateurIds: string[], notification: Notificat
       lien: notification.lien ?? null,
     })),
   });
+  // Dans une transaction, l'écriture peut encore être défaite : on ne sonne pas.
+  if (tx === db) await pousser(utilisateurIds, notification);
   return count;
 }
 

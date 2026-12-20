@@ -170,6 +170,8 @@ export async function changerMotDePasse(corps: Record<string, unknown> | null): 
   const compte = await db.utilisateur.findFirst({ where: { email: code.valeur.email, role: "CLIENT", actif: true } });
   if (!compte) return refus(400, "Code invalide ou expiré.");
   const apres = await db.utilisateur.update({ where: { id: compte.id }, data: { passwordHash: await hashMotDePasse(corps!.motDePasse as string) } });
+  // Les anciennes sessions tombent : leurs téléphones ne sonnent plus non plus.
+  await db.appareilMobile.deleteMany({ where: { utilisateurId: compte.id } });
   await journaliser({ acteur: { sub: compte.id, email: compte.email }, action: "MOT_DE_PASSE_CHANGE", entite: "Utilisateur", entiteId: compte.id });
   return { ok: true, valeur: apres };
 }

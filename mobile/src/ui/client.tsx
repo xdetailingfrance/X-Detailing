@@ -1,30 +1,36 @@
 import Camera from "lucide-react-native/icons/camera";
 import Check from "lucide-react-native/icons/check";
 import MoveHorizontal from "lucide-react-native/icons/move-horizontal";
+import Share from "lucide-react-native/icons/share";
 import Star from "lucide-react-native/icons/star";
+import X from "lucide-react-native/icons/x";
+import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Image, Pressable, StyleSheet, View } from "react-native";
+import { Image } from "expo-image";
+import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { avertir } from "@/lib/actions";
 import { api, BASE } from "@/lib/api";
-import { cc } from "@/lib/theme";
+import { partagerPhoto } from "@/lib/pdf";
+import { c, rayon } from "@/lib/theme";
+import { vibrer } from "@/lib/vibrer";
 import type { PhotoLavage } from "@/lib/types";
-import { Barre, T } from "@/ui/base";
+import { Barre, Logo, T, Touche } from "@/ui/base";
 import { Attente } from "@/ui/dessins";
 
 /** Barres de progression : réservation en 4 temps, jour J en 5. */
 export function Barres({ rang, total, titre }: { rang: number; total: number; titre?: string }) {
   return (
     <View style={{ flexDirection: "row", gap: 6 }} accessibilityLabel={`Étape ${rang} sur ${total}${titre ? ` : ${titre}` : ""}`}>
-      {Array.from({ length: total }, (_, i) => <View key={i} style={{ flex: 1, height: 4.5, borderRadius: 3, backgroundColor: i < rang ? cc.violet : cc.trait }} />)}
+      {Array.from({ length: total }, (_, i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i < rang ? c.encre : c.trait }} />)}
     </View>
   );
 }
 
 export function EnTeteEtape({ rang, total, retour }: { rang: number; total: number; retour: () => void }) {
   return (
-    <View style={{ gap: 18 }}>
-      <Barre titre={`Étape ${rang} sur ${total}`} retour={retour} discret />
+    <View style={{ gap: 12 }}>
+      <Barre titre={`Étape ${rang} sur ${total}`} retour={retour} />
       <Barres rang={rang} total={total} />
     </View>
   );
@@ -32,29 +38,40 @@ export function EnTeteEtape({ rang, total, retour }: { rang: number; total: numb
 
 export function TitrePage({ children, detail }: { children: string; detail?: string }) {
   return (
-    <View style={{ gap: 2 }}>
-      <T poids="tresGras" taille={27} style={{ letterSpacing: -0.4 }} accessibilityRole="header">{children}</T>
-      {!!detail && <T couleur={cc.gris} taille={14.5}>{detail}</T>}
+    <View style={{ gap: 4 }}>
+      <T poids="gras" taille={32} accessibilityRole="header">{children}</T>
+      {!!detail && <T couleur={c.gris} taille={17}>{detail}</T>}
     </View>
   );
 }
 
 /** Case sélectionnable : catégorie, jour, heure, lieu. */
-export function Case({ actif, onPress, label, children, style, clair = false }: { actif: boolean; onPress: () => void; label: string; children: ReactNode; style?: object; clair?: boolean }) {
+export function Case({ actif, onPress, label, children, style }: { actif: boolean; onPress: () => void; label: string; children: ReactNode; style?: ViewStyle }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: actif }} style={[s.case, clair && { backgroundColor: cc.fond }, actif && s.caseActive, style]}>
+    <Touche
+      onPress={() => {
+        vibrer.choix();
+        onPress();
+      }}
+      accessibilityLabel={label}
+      accessibilityState={{ selected: actif }}
+      style={[s.case, actif && s.caseActive, style]}
+    >
       {children}
-    </Pressable>
+    </Touche>
   );
 }
 
 export function Succes({ titre }: { titre: string }) {
+  const [echelle] = useState(() => new Animated.Value(0.4));
+  useEffect(() => {
+    vibrer.succes();
+    Animated.spring(echelle, { toValue: 1, useNativeDriver: Platform.OS !== "web", speed: 10, bounciness: 14 }).start();
+  }, [echelle]);
   return (
     <View style={{ alignItems: "center", gap: 20, marginTop: 40 }}>
-      <View style={{ width: 95, height: 95, borderRadius: 48, backgroundColor: cc.vertPale, alignItems: "center", justifyContent: "center" }}>
-        <View style={{ width: 63, height: 63, borderRadius: 32, backgroundColor: cc.vertVif, alignItems: "center", justifyContent: "center" }}><Check color="#fff" size={32} strokeWidth={3} /></View>
-      </View>
-      <T poids="tresGras" taille={27} style={{ textAlign: "center", letterSpacing: -0.4 }} accessibilityRole="header">{titre}</T>
+      <Animated.View style={{ transform: [{ scale: echelle }], width: 72, height: 72, borderRadius: 36, backgroundColor: c.vert, alignItems: "center", justifyContent: "center" }}><Check color="#fff" size={36} strokeWidth={3} /></Animated.View>
+      <T poids="gras" taille={32} style={{ textAlign: "center" }} accessibilityRole="header">{titre}</T>
     </View>
   );
 }
@@ -62,11 +79,11 @@ export function Succes({ titre }: { titre: string }) {
 /** Signature demandée sur le téléphone de l'opérateur : en attente, puis verte. */
 export function CarteSignature({ signe, titre, detail }: { signe: boolean; titre: string; detail: string }) {
   return (
-    <View accessibilityLiveRegion="polite" style={[s.signature, signe && { backgroundColor: cc.vertPale, borderColor: "#B5DFC3" }]}>
-      {signe ? <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: cc.vertVif, alignItems: "center", justifyContent: "center" }}><Check color="#fff" size={18} strokeWidth={3} /></View> : <Attente />}
+    <View accessibilityLiveRegion="polite" style={[s.signature, signe && { backgroundColor: c.vertPale }]}>
+      {signe ? <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.vert, alignItems: "center", justifyContent: "center" }}><Check color="#fff" size={18} strokeWidth={3} /></View> : <Attente />}
       <View style={{ flex: 1 }}>
-        <T poids="gras" taille={15.5}>{titre}</T>
-        <T couleur={cc.gris} taille={14.5}>{detail}</T>
+        <T poids="gras" taille={16}>{titre}</T>
+        <T couleur={c.gris} taille={15}>{detail}</T>
       </View>
     </View>
   );
@@ -82,10 +99,10 @@ export function VuesPrises({ photos }: { photos: PhotoLavage[] }) {
         const photo = photos.find((p) => p.libelle === cle || p.chemin === cle);
         return (
           <View key={cle} style={{ width: "33.333%", padding: 4.5 }}>
-            <View accessible accessibilityLabel={`${nom} : ${photo ? "photo prise" : "pas encore de photo"}`} style={[s.vue, photo && { borderStyle: "solid", borderColor: cc.violet, backgroundColor: cc.violetPale }]}>
+            <View accessible accessibilityLabel={`${nom} : ${photo ? "photo prise" : "pas encore de photo"}`} style={[s.vue, photo && { borderColor: c.encre }]}>
               {photo && <Image source={{ uri: `${BASE}${photo.chemin}` }} style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} />}
-              <Camera color={photo ? cc.violet : "#77737F"} size={21} />
-              <T poids="demi" taille={13} couleur={photo ? "#3B1588" : "#5E5A67"} style={{ textAlign: "center" }} numberOfLines={1}>{nom}</T>
+              <Camera color={photo ? c.encre : c.gris} size={21} />
+              <T poids="demi" taille={13} couleur={photo ? c.encre : c.gris} style={{ textAlign: "center" }} numberOfLines={1}>{nom}</T>
               {photo && <View style={s.coche}><Check color="#fff" size={12} strokeWidth={3} /></View>}
             </View>
           </View>
@@ -116,16 +133,16 @@ export function Comparateur({ avant, apres }: { avant: PhotoLavage; apres: Photo
       accessibilityLabel={`Comparer avant et après, ${apres.libelle}`}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
       onAccessibilityAction={(e) => setX(trait + (e.nativeEvent.actionName === "increment" ? 0.2 : -0.2) * largeur)}
-      style={{ width: "100%", aspectRatio: 1.4, borderRadius: 18, overflow: "hidden", backgroundColor: cc.violetPale }}
+      style={{ width: "100%", aspectRatio: 1.4, borderRadius: rayon.surface, overflow: "hidden", backgroundColor: c.surface }}
     >
-      <Image source={{ uri: `${BASE}${apres.chemin}` }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <Image source={{ uri: `${BASE}${apres.chemin}` }} style={StyleSheet.absoluteFill} contentFit="cover" />
       <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: trait, overflow: "hidden" }}>
-        <Image source={{ uri: `${BASE}${avant.chemin}` }} style={{ width: largeur, height: "100%" }} resizeMode="cover" />
+        <Image source={{ uri: `${BASE}${avant.chemin}` }} style={{ width: largeur, height: "100%" }} contentFit="cover" />
       </View>
-      <View style={[s.etiquette, { left: 12, backgroundColor: "#55525C" }]}><T poids="gras" taille={11.5} couleur="#fff" style={{ letterSpacing: 0.8 }}>AVANT</T></View>
-      <View style={[s.etiquette, { right: 12, backgroundColor: cc.violet }]}><T poids="gras" taille={11.5} couleur="#fff" style={{ letterSpacing: 0.8 }}>APRÈS</T></View>
+      <View style={[s.etiquette, { left: 12, backgroundColor: "rgba(0,0,0,0.65)" }]}><T poids="gras" taille={12} couleur="#fff">Avant</T></View>
+      <View style={[s.etiquette, { right: 12, backgroundColor: c.encre }]}><T poids="gras" taille={12} couleur="#fff">Après</T></View>
       <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: trait - 1.5, width: 3, backgroundColor: "#fff" }} />
-      <View pointerEvents="none" style={[s.poignee, { left: trait - 21 }]}><MoveHorizontal color={cc.violet} size={18} /></View>
+      <View pointerEvents="none" style={[s.poignee, { left: trait - 21 }]}><MoveHorizontal color={c.encre} size={18} /></View>
     </View>
   );
 }
@@ -138,12 +155,35 @@ export function vueComparable(avant: PhotoLavage[], apres: PhotoLavage[]) {
   return null;
 }
 
+/** Photos en plein écran, qu'on fait glisser. */
+export function Visionneuse({ photos, depart, fermer }: { photos: PhotoLavage[]; depart: number; fermer: () => void }) {
+  const marges = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const [rang, setRang] = useState(depart);
+  return (
+    <Modal animationType="fade" onRequestClose={fermer} statusBarTranslucent>
+      <StatusBar style="light" />
+      <View style={{ flex: 1, backgroundColor: c.nuit }}>
+        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: depart * width, y: 0 }} onMomentumScrollEnd={(e) => setRang(Math.round(e.nativeEvent.contentOffset.x / width))}>
+          {photos.map((p) => <Image key={p.chemin} source={{ uri: `${BASE}${p.chemin}` }} style={{ width, height }} contentFit="contain" accessibilityLabel={p.libelle} />)}
+        </ScrollView>
+        <View pointerEvents="box-none" style={{ position: "absolute", top: marges.top + 8, left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Touche onPress={fermer} accessibilityLabel="Fermer" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" }}><X color="#fff" size={22} /></Touche>
+          <T poids="demi" taille={17} couleur="#fff" style={{ flex: 1, textAlign: "center" }}>{`${photos[rang]?.libelle ?? ""} · ${rang + 1}/${photos.length}`}</T>
+          <Touche onPress={() => void partagerPhoto(photos[rang]!.chemin).catch((e) => avertir("Partage impossible", e instanceof Error ? e.message : undefined))} accessibilityLabel="Partager cette photo" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" }}><Share color="#fff" size={20} /></Touche>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 /** Une note, une fois. */
 export function Etoiles({ id, depart, surNote }: { id: string; depart: number | null; surNote?: () => void }) {
   const [note, setNote] = useState(depart);
   const [envoi, setEnvoi] = useState(false);
   const noter = async (n: number) => {
     if (envoi || note !== null) return;
+    vibrer.appui();
     setEnvoi(true);
     setNote(n);
     try {
@@ -160,7 +200,7 @@ export function Etoiles({ id, depart, surNote }: { id: string; depart: number | 
     <View style={{ flexDirection: "row", justifyContent: "center", gap: 8 }}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Pressable key={n} disabled={envoi || note !== null} onPress={() => void noter(n)} accessibilityRole="button" accessibilityLabel={`${n} sur 5`} accessibilityState={{ selected: note !== null && n <= note }} style={{ width: 45, height: 45, alignItems: "center", justifyContent: "center" }}>
-          <Star size={32} color="#EE8A10" fill={note !== null && n <= note ? "#EE8A10" : "none"} strokeWidth={1.8} />
+          <Star size={32} color={c.encre} fill={note !== null && n <= note ? c.encre : "none"} strokeWidth={1.8} />
         </Pressable>
       ))}
     </View>
@@ -186,25 +226,26 @@ export function Bandeau({ message }: { message: { cle: string; texte: string } |
   if (!message) return null;
   return (
     <Animated.View pointerEvents="none" accessibilityLiveRegion="assertive" style={[s.bandeau, { top: marges.top + 8, opacity: y, transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [-110, 0] }) }] }]}>
-      <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: cc.nuit, alignItems: "center", justifyContent: "center" }}><Image source={require("../../assets/logo.png")} style={{ width: 34, height: 28 }} resizeMode="contain" /></View>
+      <Logo taille={40} />
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           <T poids="gras" taille={14}>X Detailing</T>
-          <T taille={13} couleur={cc.gris}>maintenant</T>
+          <T taille={13} couleur={c.gris}>maintenant</T>
         </View>
-        <T taille={14.5}>{message.texte}</T>
+        <T taille={15}>{message.texte}</T>
       </View>
     </Animated.View>
   );
 }
 
 const s = StyleSheet.create({
-  case: { backgroundColor: cc.carte, borderWidth: 1, borderColor: cc.trait, borderRadius: 13, alignItems: "center", justifyContent: "center" },
-  caseActive: { backgroundColor: cc.violetPale, borderColor: cc.violet },
-  signature: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: cc.trait, backgroundColor: cc.carte },
-  vue: { aspectRatio: 1, borderRadius: 16, borderWidth: 1.2, borderStyle: "dashed", borderColor: "#CBC8D4", backgroundColor: cc.carte, alignItems: "center", justifyContent: "center", gap: 7, overflow: "hidden" },
-  coche: { position: "absolute", top: 7, right: 7, width: 20, height: 20, borderRadius: 10, backgroundColor: cc.violet, alignItems: "center", justifyContent: "center" },
-  etiquette: { position: "absolute", top: 12, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  // Le filet est toujours là, pour que rien ne bouge au moment du choix.
+  case: { backgroundColor: c.surface, borderWidth: 2, borderColor: c.surface, borderRadius: rayon.surface, alignItems: "center", justifyContent: "center" },
+  caseActive: { backgroundColor: c.fond, borderColor: c.encre },
+  signature: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: rayon.surface, backgroundColor: c.surface },
+  vue: { aspectRatio: 1, borderRadius: rayon.surface, borderWidth: 2, borderColor: c.surface, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", gap: 6, overflow: "hidden" },
+  coche: { position: "absolute", top: 6, right: 6, width: 20, height: 20, borderRadius: 10, backgroundColor: c.encre, alignItems: "center", justifyContent: "center" },
+  etiquette: { position: "absolute", top: 12, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5 },
   poignee: { position: "absolute", top: "50%", marginTop: -21, width: 42, height: 42, borderRadius: 21, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
-  bandeau: { position: "absolute", left: 9, right: 9, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 12, padding: 13, borderRadius: 20, backgroundColor: "rgba(254,254,254,0.97)", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
+  bandeau: { position: "absolute", left: 10, right: 10, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16, backgroundColor: "#fff", shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 10 },
 });

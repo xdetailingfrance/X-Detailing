@@ -1,14 +1,3 @@
-import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
-import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
-import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
-import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
-import { Inter_800ExtraBold } from "@expo-google-fonts/inter/800ExtraBold";
-import { Manrope_400Regular } from "@expo-google-fonts/manrope/400Regular";
-import { Manrope_500Medium } from "@expo-google-fonts/manrope/500Medium";
-import { Manrope_600SemiBold } from "@expo-google-fonts/manrope/600SemiBold";
-import { Manrope_700Bold } from "@expo-google-fonts/manrope/700Bold";
-import { Manrope_800ExtraBold } from "@expo-google-fonts/manrope/800ExtraBold";
-import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -19,10 +8,14 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 // l'application en arrière-plan sans passer par un écran.
 import "@/lib/trajet";
 import { SessionProvider, useSession } from "@/lib/session";
-import { c, HabillageClient } from "@/lib/theme";
+import { c } from "@/lib/theme";
 import { Etat } from "@/ui/base";
+import { BrancherNotifications } from "@/ui/Notifications";
 
 void SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ fade: true, duration: 300 });
+/** On change de monde, pas de page : les espaces se fondent, leurs écrans glissent. */
+const FONDU = { animation: "fade" } as const;
 
 function Navigation() {
   const { compte, erreur, recharger } = useSession();
@@ -41,40 +34,38 @@ function Navigation() {
   const pro = !!compte?.role.startsWith("PRO_");
   const client = compte?.role === "CLIENT";
   return (
-    <HabillageClient.Provider value={!compte || client}>
+    <>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.fond } }}>
-      <Stack.Screen name="index" />
+      <Stack.Screen name="index" options={FONDU} />
       <Stack.Protected guard={!compte}>
-        <Stack.Screen name="bienvenue" />
+        <Stack.Screen name="bienvenue" options={FONDU} />
         <Stack.Screen name="connexion" />
         <Stack.Screen name="inscription" />
         <Stack.Screen name="mot-de-passe" />
       </Stack.Protected>
       <Stack.Protected guard={!!compte?.operateur}>
-        <Stack.Screen name="operateur" />
+        <Stack.Screen name="operateur" options={FONDU} />
       </Stack.Protected>
       <Stack.Protected guard={!!compte && !pro && !client && compte.role !== "OPERATEUR"}>
-        <Stack.Screen name="direction" />
+        <Stack.Screen name="direction" options={FONDU} />
       </Stack.Protected>
       {/* Sans compte, on regarde les formules et on prépare sa réservation. */}
       <Stack.Protected guard={!compte || client}>
-        <Stack.Screen name="client" />
+        <Stack.Screen name="client" options={FONDU} />
+      </Stack.Protected>
+      <Stack.Protected guard={!!compte}>
+        <Stack.Screen name="notifications" />
       </Stack.Protected>
       <Stack.Protected guard={pro}>
-        <Stack.Screen name="pro" />
+        <Stack.Screen name="pro" options={FONDU} />
       </Stack.Protected>
     </Stack>
-    </HabillageClient.Provider>
+    {compte && <BrancherNotifications compte={compte} />}
+    </>
   );
 }
 
 export default function Racine() {
-  const [polices, echec] = useFonts({
-    Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold,
-    Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold,
-  });
-  // Une police absente ne doit pas bloquer l'ouverture.
-  if (!polices && !echec) return null;
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />

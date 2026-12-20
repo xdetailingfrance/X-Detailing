@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { etapesDuRdv } from "@/lib/mobile";
+import { transmettreMessage } from "@/lib/notificationsRdv";
 import { rendezVousAvecRelations } from "@/lib/queries";
 import { getSession } from "@/lib/session";
 
@@ -35,5 +36,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Beaucoup de messages déjà : appelez plutôt votre client." }, { status: 429 });
   }
   await db.messagePrestation.create({ data: { rendezVousId: rdv.id, texte } });
+  await transmettreMessage(rdv, texte);
   return NextResponse.json({ ok: true }, { status: 201 });
 }

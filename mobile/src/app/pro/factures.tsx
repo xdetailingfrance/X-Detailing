@@ -36,7 +36,7 @@ export default function FacturesPro() {
         <Carte style={{ gap: 4 }}>
           <View style={{ marginBottom: 8 }}><Tuile icone={Euro} ton={dues.length ? "jaune" : "vert"} /></View>
           <T couleur={c.gris}>À régler</T>
-          <T poids="tresGras" taille={28}>{`${euros(d.resteDu)} TTC`}</T>
+          <T poids="gras" taille={28}>{`${euros(d.resteDu)} TTC`}</T>
           <T taille={14} couleur={c.gris}>{dues.length ? `${pluriel(dues.length, "facture")}${echeance ? ` · prochaine échéance le ${dateCourte(echeance)}` : ""}` : "Tout est réglé."}</T>
           {dues.length > 0 && <T taille={14} couleur={c.gris}>Règlement par virement : les coordonnées bancaires figurent sur chaque facture.</T>}
         </Carte>

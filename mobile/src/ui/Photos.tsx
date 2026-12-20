@@ -1,13 +1,14 @@
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import Camera from "lucide-react-native/icons/camera";
+import Check from "lucide-react-native/icons/check";
 import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
 import { ActivityIndicator, Image, Platform, Pressable, View } from "react-native";
 import { avertir, confirmer } from "@/lib/actions";
 import type { PhotoLocale } from "@/lib/brouillon";
 import { pluriel } from "@/lib/format";
-import { c } from "@/lib/theme";
+import { c, rayon } from "@/lib/theme";
 import type { Photo } from "@/lib/types";
 import { T } from "@/ui/base";
 
@@ -96,11 +97,11 @@ export function GrillePhotos({ titre, locales, envoyees, ajouter, retirer, suppr
                 disabled={enCours !== null}
                 accessibilityRole="button"
                 accessibilityLabel={ajout ? "Ajouter une photo de détail" : `${libelle}${faite ? ", photo prise" : ", à prendre"}`}
-                style={{ aspectRatio: 1, borderRadius: 16, borderWidth: 1.3, borderStyle: faite ? "solid" : "dashed", borderColor: faite ? c.violet : "#CBD5E1", backgroundColor: faite ? c.violetPale : "#fff", alignItems: "center", justifyContent: "center", overflow: "hidden", gap: 5 }}
+                style={{ aspectRatio: 1, borderRadius: rayon.surface, borderWidth: 2, borderColor: faite ? c.encre : c.surface, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", overflow: "hidden", gap: 5 }}
               >
                 {locale && <Image source={{ uri: locale.uri }} style={{ position: "absolute", inset: 0, opacity: 0.45 }} />}
-                {enCours === libelle ? <ActivityIndicator color={c.violet} /> : faite ? <T couleur={c.violet} poids="gras" taille={18}>✓</T> : <Ic color="#334155" size={22} />}
-                <T poids="demi" taille={13} couleur={faite ? c.violet : "#334155"} style={{ textAlign: "center" }}>{ajout ? "Détail" : libelle}</T>
+                {enCours === libelle ? <ActivityIndicator color={c.encre} /> : faite ? <Check color={c.encre} size={22} strokeWidth={3} /> : <Ic color={c.encre} size={22} />}
+                <T poids="demi" taille={13} couleur={faite ? c.encre : c.gris} style={{ textAlign: "center" }}>{ajout ? "Détail" : libelle}</T>
               </Pressable>
             </View>
           );

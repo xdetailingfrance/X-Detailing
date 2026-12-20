@@ -24,7 +24,7 @@ export function CarteTrajet({ operateur, destination, trace }: CarteTrajetProps)
     <View style={{ flex: 1, backgroundColor: "#E3E7EE" }} onLayout={({ nativeEvent: { layout } }) => setT({ l: layout.width, h: layout.height })}>
       {camion && ici && t.l > 0 && (
         <>
-          <Svg width={t.l} height={t.h}><Polyline points={camion.reste.map((p) => Object.values(place(p)).join(",")).join(" ")} stroke="#0C0810" strokeWidth={5} fill="none" strokeLinejoin="round" strokeLinecap="round" /></Svg>
+          <Svg width={t.l} height={t.h}><Polyline points={camion.reste.map((p) => Object.values(place(p)).join(",")).join(" ")} stroke="#000000" strokeWidth={5} fill="none" strokeLinejoin="round" strokeLinecap="round" /></Svg>
           <View style={{ position: "absolute", left: ici.x - CAMION.longueur / 2, top: ici.y - CAMION.longueur / 2 }}><Camion cap={camion.cap} /></View>
         </>
       )}

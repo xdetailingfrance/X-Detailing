@@ -1,12 +1,13 @@
 import { router } from "expo-router";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Search from "lucide-react-native/icons/search";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { useDiffere } from "@/lib/differe";
-import { initiales, jourCourt, pluriel } from "@/lib/format";
+import { jourCourt, pluriel } from "@/lib/format";
 import { useRequete } from "@/lib/requete";
 import { c } from "@/lib/theme";
-import { Champ, Etat, GrandTitre, Liste, Page, Puce, Puces, T, Vide } from "@/ui/base";
+import { Avatar, Champ, Etat, GrandTitre, Liste, Page, Puce, Puces, T, Touche, Vide } from "@/ui/base";
 
 type Reponse = {
   total: number; pros: number; tronque: boolean;
@@ -17,7 +18,7 @@ export default function Clients() {
   const [q, setQ] = useState("");
   const [type, setType] = useState<"tous" | "particuliers" | "pros">("tous");
   const recherche = useDiffere(q);
-  const { donnees, erreur, chargement, recharger } = useRequete<Reponse>(`/api/direction/clients?type=${type}&q=${encodeURIComponent(recherche)}`);
+  const { donnees, erreur, chargement, recharger } = useRequete<Reponse>(`/api/direction/clients?type=${type}&q=${encodeURIComponent(recherche)}`, true);
   // Les totaux ne dépendent pas du filtre : on garde les derniers connus.
   const [totaux, setTotaux] = useState<{ total: number; pros: number } | null>(null);
   if (donnees && (totaux?.total !== donnees.total || totaux.pros !== donnees.pros)) setTotaux({ total: donnees.total, pros: donnees.pros });
@@ -25,35 +26,33 @@ export default function Clients() {
 
   return (
     <Page rafraichir={() => void recharger()} enCours={chargement} entete={<GrandTitre>Clients</GrandTitre>}>
-      <Champ placeholder="Nom, e-mail, téléphone, ville…" value={q} onChangeText={setQ} autoCorrect={false} clearButtonMode="while-editing" />
-      <Puces>
+      <Champ icone={Search} placeholder="Nom, e-mail, téléphone, ville…" value={q} onChangeText={setQ} autoCorrect={false} clearButtonMode="while-editing" />
+      <Puces defile>
         {([["tous", "Tous"], ["particuliers", "Particuliers"], ["pros", "Pros"]] as const).map(([v, l]) => (
-          <Puce key={v} ton="nuit" actif={type === v} onPress={() => setType(v)}>{`${l}  ${compte(v)}`.trim()}</Puce>
+          <Puce key={v} actif={type === v} onPress={() => setType(v)}>{`${l}  ${compte(v)}`.trim()}</Puce>
         ))}
       </Puces>
       <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
-      {donnees?.clients.length === 0 && <Vide>Aucun client trouvé.</Vide>}
+      {donnees?.clients.length === 0 && <Vide icone={Search} titre="Aucun client trouvé">Essayez un nom, un téléphone ou une ville.</Vide>}
       {!!donnees?.clients.length && (
         <Liste>
           {donnees.clients.map((x) => (
-            <Pressable key={x.id} accessibilityRole="button" onPress={() => router.push(`/direction/client/${x.id}`)} style={{ flexDirection: "row", alignItems: "center", gap: 13, padding: 15 }}>
-              <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: x.pro ? c.orangePale : c.violetPale, alignItems: "center", justifyContent: "center" }}>
-                <T poids="gras" couleur={x.pro ? c.orange : c.violet}>{initiales(x.nom)}</T>
-              </View>
+            <Touche key={x.id} onPress={() => router.push(`/direction/client/${x.id}`)} style={{ flexDirection: "row", alignItems: "center", gap: 13, padding: 16 }}>
+              <Avatar nom={x.nom} ton={x.pro ? "orange" : undefined} />
               <View style={{ flex: 1 }}>
                 <T poids="demi">{x.nom}</T>
-                <T taille={13.5} couleur={c.gris}>{[x.ville, x.pro ? pluriel(x.nbVehicules, "véhicule") : x.vehicule].filter(Boolean).join(" · ")}</T>
+                <T taille={14} couleur={c.gris}>{[x.ville, x.pro ? pluriel(x.nbVehicules, "véhicule") : x.vehicule].filter(Boolean).join(" · ")}</T>
               </View>
               <View style={{ alignItems: "flex-end" }}>
-                <T poids="demi" taille={14.5}>{`${x.nbRdv} RDV`}</T>
+                <T poids="demi" taille={15}>{`${x.nbRdv} RDV`}</T>
                 {x.dernierRdv && <T taille={13} couleur={c.gris}>{jourCourt(x.dernierRdv)}</T>}
               </View>
-              <ChevronRight color={c.grisClair} size={18} />
-            </Pressable>
+              <ChevronRight color={c.encre} size={18} />
+            </Touche>
           ))}
         </Liste>
       )}
-      {donnees?.tronque && <T taille={13.5} couleur={c.gris} style={{ textAlign: "center" }}>Seuls les 100 plus récents sont affichés : précisez la recherche.</T>}
+      {donnees?.tronque && <T taille={14} couleur={c.gris} style={{ textAlign: "center" }}>Seuls les 100 plus récents sont affichés : précisez la recherche.</T>}
     </Page>
   );
 }

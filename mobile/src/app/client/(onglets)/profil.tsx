@@ -1,14 +1,14 @@
 import FileText from "lucide-react-native/icons/file-text";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
-import { Linking } from "react-native";
+import { Linking, View } from "react-native";
 import { avertir, confirmer } from "@/lib/actions";
 import { api, BASE } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import { Bouton, Carte, Champ, Ligne, Liste, Page, Rubrique, T } from "@/ui/base";
-import { TitrePage } from "@/ui/client";
+import { Bouton, Carte, Champ, Identite, Ligne, Liste, Page, Rubrique, T } from "@/ui/base";
 import { LigneDeconnexion } from "@/ui/Compte";
 import { Invite } from "@/ui/Invite";
+import { LigneNotifications } from "@/ui/Notifications";
 
 export default function Profil() {
   const { compte } = useSession();
@@ -51,18 +51,20 @@ function MonCompte() {
   };
 
   return (
-    <Page entete={<TitrePage>Profil</TitrePage>}>
+    <Page entete={<Identite nom={[depart.prenom, depart.nom].filter(Boolean).join(" ") || "Profil"} detail={compte?.email} />}>
       <Rubrique>Mes coordonnées</Rubrique>
-      <Carte style={{ gap: 14 }}>
+      <View style={{ gap: 16 }}>
         <Champ nom="Prénom" autoCapitalize="words" maxLength={60} {...champ("prenom")} />
         <Champ nom="Nom" autoCapitalize="words" maxLength={60} {...champ("nom")} />
         <Champ nom="Téléphone" keyboardType="phone-pad" maxLength={20} {...champ("telephone")} />
         {modifie && <Bouton enCours={enCours} onPress={() => void enregistrer()}>Enregistrer</Bouton>}
-      </Carte>
+      </View>
+      <Rubrique>Compte</Rubrique>
       <Liste>
         {[
+          <LigneNotifications key="n" />,
           <Ligne key="c" icone={FileText} titre="Conditions générales" onPress={() => void Linking.openURL(`${BASE}/conditions-generales`)} />,
-          <LigneDeconnexion key="d" />,
+          <LigneDeconnexion key="d" sansEmail />,
           <Ligne key="s" icone={Trash2} ton="rouge" titre="Supprimer mon compte" onPress={() => setSuppression(!suppression)} />,
         ]}
       </Liste>

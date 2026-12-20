@@ -5,7 +5,7 @@ import House from "lucide-react-native/icons/house";
 import LayoutGrid from "lucide-react-native/icons/layout-grid";
 import Users from "lucide-react-native/icons/users";
 import { useSession } from "@/lib/session";
-import { onglet, useOptionsOnglets } from "@/ui/onglets";
+import { ecouteOnglets, onglet, useOptionsOnglets } from "@/ui/onglets";
 
 export default function Onglets() {
   const options = useOptionsOnglets();
@@ -13,7 +13,7 @@ export default function Onglets() {
   const permissions = useSession().compte?.permissions ?? [];
   const planning = permissions.includes("planning");
   return (
-    <Tabs screenOptions={options}>
+    <Tabs screenOptions={options} screenListeners={ecouteOnglets}>
       <Tabs.Protected guard={planning}>
         <Tabs.Screen name="index" options={onglet("Accueil", House)} />
         <Tabs.Screen name="planning" options={onglet("Planning", CalendarDays)} />

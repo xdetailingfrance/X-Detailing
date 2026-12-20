@@ -31,7 +31,7 @@ export default function Promotions() {
     return p.debut && p.debut > maintenant ? ["Programmée", "jaune"] : ["En cours", "vert"];
   };
   return (
-    <Page rafraichir={() => void recharger()} enCours={chargement} entete={<Barre titre="Promotions" />}>
+    <Page rafraichir={() => void recharger()} enCours={chargement} barre={<Barre titre="Promotions" />}>
       <Etat erreur={erreur} vide={!donnees} reessayer={() => void recharger()} />
       {donnees?.promotions.length === 0 && <Vide>Aucune promotion. Elles se créent dans le back-office.</Vide>}
       {donnees?.promotions.map((p) => (
@@ -40,9 +40,9 @@ export default function Promotions() {
             <Pastille ton={etat(p)[1]}>{etat(p)[0]}</Pastille>
             <T poids="gras" taille={17}>{p.nom}</T>
             <T>{`−${p.type === "POURCENT" ? `${p.valeur} %` : euros(p.valeur, 0)} sur ${p.pack ?? "toutes les formules"}`}</T>
-            <T taille={13.5} couleur={c.gris}>{p.fin ? `Jusqu'au ${jourMois(p.fin)}` : "Sans date de fin"}</T>
+            <T taille={14} couleur={c.gris}>{p.fin ? `Jusqu'au ${jourMois(p.fin)}` : "Sans date de fin"}</T>
           </View>
-          <Switch accessibilityLabel={`${p.nom} active`} value={p.actif} disabled={enCours === p.id} onValueChange={() => void basculer(p)} trackColor={{ true: c.violet, false: "#CBD5E1" }} />
+          <Switch accessibilityLabel={`${p.nom} active`} value={p.actif} disabled={enCours === p.id} onValueChange={() => void basculer(p)} trackColor={{ true: c.encre, false: c.surfaceForte }} />
         </Carte>
       ))}
     </Page>

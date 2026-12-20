@@ -1,33 +1,35 @@
+import { Image } from "expo-image";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Image, Pressable, ScrollView, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRequete } from "@/lib/requete";
-import { cc } from "@/lib/theme";
+import { c, rayon } from "@/lib/theme";
 import type { Catalogue } from "@/lib/types";
-import { Bouton, T } from "@/ui/base";
-import { Halo } from "@/ui/Reflet";
+import { Bouton, Logo, T } from "@/ui/base";
+import { PHOTOS } from "@/ui/photos-maison";
 
-/** Ouverture. Rien n'exige un compte avant de payer. */
+/** Ouverture : le camion, une phrase, deux boutons. Rien n'exige un compte avant de payer. */
 export default function Bienvenue() {
   const marges = useSafeAreaInsets();
-  const { donnees } = useRequete<Catalogue>("/api/reservation/catalogue");
+  const { width, height } = useWindowDimensions();
+  const { donnees } = useRequete<Catalogue>("/api/reservation/catalogue", true);
   return (
-    <View style={{ flex: 1, backgroundColor: cc.nuit }}>
+    <View style={{ flex: 1, backgroundColor: c.fond }}>
       <StatusBar style="light" />
-      <Halo cx={0.5} cy={0.72} rayon={0.6} force={0.55} />
-      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 24, paddingTop: marges.top + 20, paddingBottom: 12 }}>
-        <Image source={require("../../assets/logo.png")} style={{ width: "86%", aspectRatio: 1.236, alignSelf: "center" }} resizeMode="contain" accessibilityLabel="X Detailing" />
-        <T poids="gras" taille={27} couleur="#fff" style={{ textAlign: "center", marginTop: 26, letterSpacing: -0.4 }} accessibilityRole="header">{"Le lavage premium\nqui vient à vous."}</T>
-        <T taille={14.5} couleur="#A29DAE" style={{ textAlign: "center", marginTop: 10, minHeight: 40 }}>
-          {`Domicile, bureau ou parking · Bordeaux${donnees ? ` et ${donnees.zone.maxKm} km autour` : " et ses alentours"}`}
-        </T>
+      <ScrollView bounces={false} contentContainerStyle={{ flexGrow: 1 }}>
+        <Image source={PHOTOS.camion} style={{ flexGrow: 1, minHeight: height * 0.28, backgroundColor: c.nuit }} contentFit="cover" contentPosition={{ left: "50%", top: "38%" }} accessibilityLabel="Le camion-atelier X Detailing" />
+        <View style={{ marginTop: -rayon.feuille, backgroundColor: c.fond, borderTopLeftRadius: rayon.feuille, borderTopRightRadius: rayon.feuille, paddingHorizontal: 24, paddingTop: 28, paddingBottom: 24, gap: 10 }}>
+          <View style={{ marginBottom: 10 }}><Logo taille={56} /></View>
+          <T poids="gras" taille={width < 350 ? 30 : 36} accessibilityRole="header">{"Le lavage premium\nqui vient à vous."}</T>
+          <T taille={17} couleur={c.gris}>
+            {`À domicile, au bureau ou au parking. Bordeaux${donnees ? ` et ${donnees.zone.maxKm} km autour.` : " et ses alentours."}`}
+          </T>
+        </View>
       </ScrollView>
-      <View style={{ paddingHorizontal: 24, paddingBottom: Math.max(marges.bottom, 16) + 16, gap: 12 }}>
+      <View style={{ paddingHorizontal: 24, paddingTop: 4, paddingBottom: Math.max(marges.bottom, 16) + 8, gap: 10 }}>
         <Bouton onPress={() => router.push("/client")}>Réserver un lavage</Bouton>
-        <Pressable onPress={() => router.push("/connexion")} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 52, borderRadius: 15, borderWidth: 1, borderColor: "#2D2739", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-          <T poids="demi" taille={16} couleur="#fff">J&apos;ai déjà un compte</T>
-        </Pressable>
+        <Bouton genre="pale" onPress={() => router.push("/connexion")}>J&apos;ai déjà un compte</Bouton>
       </View>
     </View>
   );

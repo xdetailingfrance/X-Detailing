@@ -80,12 +80,12 @@ export type StatutPaiement = "A_PAYER" | "EN_RETARD" | "PARTIEL" | "PAYEE";
 
 // Espace d'un particulier (src/lib/espaceClient.ts du site).
 export type Lavage = {
-  id: string; dateHeure: string; dureeMinutes: number; statut: Statut; prestation: string;
+  id: string; dateHeure: string; dureeMinutes: number; statut: Statut; packId: string; prestation: string;
   vehicule: string | null; categorie: Categorie; ville: string; prixTotal: number; acompteAPayer: boolean;
 };
 export type PhotoLavage = { libelle: string; chemin: string };
 export type DetailLavage = Lavage & {
-  packId: string; options: string[]; immatriculation: string | null;
+  options: string[]; immatriculation: string | null;
   adresse: { adresse: string; codePostal: string | null; ville: string };
   operateur: string | null; acompte: number; acompteRegle: number; fraisDeplacement: number; resteAPayer: number;
   numeroFacture: string | null; facture: string | null; suivi: string | null;
