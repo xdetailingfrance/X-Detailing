@@ -12,6 +12,7 @@ import { creneauxDisponibles, dateLocale } from "@/lib/disponibilites";
 import { deplacementPourAdresse } from "@/lib/bareme";
 import { distanceHorsDePortee, geocoderDansLaZone } from "@/lib/zone";
 import { verifierCode } from "@/lib/codePromo";
+import { lireEmailSaisi } from "@/lib/adresseEmail";
 import { emailConfirmationReservation, emailNouvelleReservation } from "@/lib/email";
 import { MODELES_SMS, smsAuClient } from "@/lib/sms";
 import { titrePrestation } from "@/lib/prestationsPubliques";
@@ -79,7 +80,10 @@ export async function reserverEnLigne(
   const prenom = compte?.prenom ?? texte(body.prenom, 60);
   const nom = compte?.nom ?? texte(body.nom, 60);
   const telephone = compte?.telephone ?? texte(body.telephone, 20);
-  const email = compte?.email ?? (texte(body.email, 120) || null);
+  // Une adresse mal tapée enverrait confirmation et lien de suivi dans le vide.
+  const saisie = compte ? null : lireEmailSaisi(body.email);
+  if (saisie && !saisie.ok) return reponse({ error: saisie.erreur }, { status: 400 });
+  const email = compte?.email ?? (saisie?.ok ? saisie.email : null);
   const adresse = texte(body.adresse, 160);
   const ville = texte(body.ville, 80);
   if (!prenom || !nom || !adresse || !ville || telephone.replace(/\D/g, "").length < 10) {

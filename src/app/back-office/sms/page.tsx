@@ -11,6 +11,7 @@ const LIBELLE_MOTIF: Record<string, string> = {
   MODIFICATION_RDV: "RDV déplacé",
   ANNULATION_RDV: "Annulation",
   RAPPEL_VEILLE: "Rappel veille",
+  OPERATEUR_EN_ROUTE: "Laveur en route",
   MANUEL: "Message",
 };
 

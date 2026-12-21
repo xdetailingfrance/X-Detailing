@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ConflitDeVersion, db } from "@/lib/db";
-import { emailFacture, emailFacturePro, emailLienPaiement, emailOperateurEnRoute } from "@/lib/email";
+import { annoncerDepart } from "@/lib/departClient";
+import { emailFacture, emailFacturePro, emailLienPaiement } from "@/lib/email";
 import { notifierEntreprise } from "@/lib/notificationsPro";
 import { prevenirClientRdv } from "@/lib/notificationsRdv";
 import { jourParis } from "@/lib/heure";
@@ -165,16 +166,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           lien: "/espace-pro/factures",
         });
       }
-      // Départ de l'opérateur : le client est prévenu et reçoit le lien de
-      // suivi au moment où il lui sert, et non des semaines plus tôt dans
-      // l'e-mail de confirmation.
-      if (action.type === "DEMARRER_ROUTE" && rdv.statut === "EN_ROUTE") {
-        await emailOperateurEnRoute(rdv);
-      }
+      // Le lien de suivi part au moment où il sert, et non des semaines plus
+      // tôt dans l'e-mail de confirmation.
+      if (action.type === "DEMARRER_ROUTE") await annoncerDepart(rdv);
       // Les temps forts, sur le téléphone du client. Les étapes
       // intermédiaires se lisent dans le direct : une notification par geste
       // ferait couper le son.
-      if (action.type === "DEMARRER_ROUTE") await prevenirClientRdv(rdv, "EN_ROUTE");
       if (action.type === "CONFIRMER_ARRIVEE") await prevenirClientRdv(rdv, "ARRIVE");
       if (action.type === "TERMINER_LAVAGE") await prevenirClientRdv(rdv, "PRET");
       if (action.type === "PASSER_PAIEMENT" && soldeDu(rdv) > 0) await prevenirClientRdv(rdv, "SOLDE", soldeDu(rdv));

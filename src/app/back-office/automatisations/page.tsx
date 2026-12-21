@@ -43,6 +43,13 @@ export default async function AutomatisationsPage() {
       envois: nb("RAPPEL_VEILLE"),
     },
     {
+      nom: "Départ du laveur",
+      declencheur: "Le laveur démarre son trajet",
+      action: "SMS au client avec le lien pour suivre son arrivée (particuliers), et le même lien par e-mail",
+      actif: true,
+      envois: nb("OPERATEUR_EN_ROUTE"),
+    },
+    {
       nom: "Libération des créneaux non payés",
       declencheur: "Paiement de l'acompte non finalisé en 30 minutes",
       action: "Réservation annulée, créneau remis en vente",
