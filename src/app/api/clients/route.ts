@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { CATEGORIES_VEHICULE, creerClient } from "@/lib/clients";
 import { getSession } from "@/lib/session";
 import { journaliser } from "@/lib/audit";
+import { lireEmailSaisi } from "@/lib/adresseEmail";
 
 // Recherche par nom, prénom ou téléphone (50 résultats au plus).
 export async function GET(request: Request) {
@@ -43,12 +44,14 @@ export async function POST(request: Request) {
     if (body.adresse && (!body.adresse.adresse || !body.adresse.ville)) {
       return NextResponse.json({ error: "adresse et ville requises" }, { status: 400 });
     }
+    const email = lireEmailSaisi(body.email);
+    if (!email.ok) return NextResponse.json({ error: email.erreur }, { status: 400 });
 
     const client = await creerClient({
       prenom: body.prenom.trim(),
       nom: body.nom.trim(),
       telephone: body.telephone.trim(),
-      email: body.email || null,
+      email: email.email,
       adresse: body.adresse ?? null,
       vehicule: body.vehicule ?? null,
     });
