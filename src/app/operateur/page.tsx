@@ -55,7 +55,10 @@ export default async function EspaceOperateurPage() {
      <div className="flex flex-col gap-8 max-w-3xl">
        <div>
          <h1 className="text-2xl font-semibold">Ma semaine</h1>
-         {licencie && <Link href="/operateur/licence" className="mt-1 inline-block text-sm text-[var(--accent)] hover:underline">Ma licence</Link>}
+         <div className="mt-1 flex flex-wrap items-center gap-4 text-sm">
+           {licencie && <Link href="/operateur/licence" className="text-[var(--accent)] hover:underline">Ma licence</Link>}
+           <Link href="/operateur/absences" className="text-[var(--accent)] hover:underline">Mes absences</Link>
+         </div>
          <p className="text-4xl font-bold text-[var(--accent)] mt-2">
            {rendezVous.length} RDV DÉJÀ PLANIFIÉS
          </p>

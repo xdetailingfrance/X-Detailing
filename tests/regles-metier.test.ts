@@ -1341,14 +1341,19 @@ test("terminer une prestation la fait basculer du CA réservé au CA réalisé",
   // règlement est validé. Annoncer de l'argent qu'on n'a pas est la faute
   // que cette séparation évite.
   const rdv = await nouveauRdv();
-  const avant = await indicateurs({ periode: "mois" });
+  // La période mesurée doit contenir le rendez-vous. « Ce mois-ci » cessait
+  // de le contenir dès que le prochain lundi tombait le mois suivant : le
+  // test virait au rouge fin décembre sans qu'aucune règle ait bougé.
+  const jourDuRdv = jourParis(rdv.dateHeure);
+  const periode = { periode: "personnalisee" as const, du: jourDuRdv, au: jourDuRdv };
+  const avant = await indicateurs(periode);
   assert.ok(avant.caReserve >= rdv.prixTotal);
   const encaisseAvant = avant.encaisseVerifie;
 
   assert.ok((await appliquerActionWorkflow(rdv, { type: "TERMINER_PRESTATION" })).ok);
   assert.equal(rdv.statut, "TERMINE");
 
-  const apres = await indicateurs({ periode: "mois" });
+  const apres = await indicateurs(periode);
   assert.equal(apres.caReserve, Math.round((avant.caReserve - rdv.prixTotal) * 100) / 100);
   assert.equal(apres.caRealise, Math.round((avant.caRealise + rdv.prixTotal) * 100) / 100);
   assert.equal(apres.encaisseVerifie, encaisseAvant);

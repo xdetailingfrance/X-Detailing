@@ -359,8 +359,32 @@ model Operateur {
     candidatures          AffectationCandidat[]
     utilisateur           Utilisateur?
     licencie              Licencie?
+    indisponibilites      Indisponibilite[]
 
     @@index([secteurId])
+}
+
+/// Un jour, ou un seul créneau de ce jour, où l'opérateur ne travaille pas :
+/// congés, repos, rendez-vous personnel. Le créneau cesse d'être proposé à
+/// la réservation en ligne, et l'affectation ne le propose plus non plus.
+///
+/// `heure` nulle vaut pour la journée entière, quels que soient les horaires
+/// de départ de ce jour-là — des vacances ne se recalculent pas si la grille
+/// des créneaux change ensuite.
+model Indisponibilite {
+  id          String    @id @default(cuid())
+  operateurId String
+  operateur   Operateur @relation(fields: [operateurId], references: [id], onDelete: Cascade)
+  /// Jour concerné, en heure de Paris.
+  jour        DateTime  @db.Date
+  /// Heure de départ bloquée (« 08:30 »), ou null pour toute la journée.
+  heure       String?
+  /// Visible de la direction seule : « Vacances », « Repos »...
+  motif       String?
+  createdAt   DateTime  @default(now())
+
+  @@index([operateurId, jour])
+  @@index([jour])
 }
 
 // Prestation (« Lavage intérieur », « Lavage intérieur + extérieur »...).

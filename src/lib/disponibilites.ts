@@ -11,6 +11,7 @@
 // le RDV est ensuite attribué.
 import { EQUIPE } from "@/lib/reseau";
 import { db, type Tx } from "@/lib/db";
+import { blocagesDuJour, estBloque } from "@/lib/indisponibilites";
 import { dateParis, decalerJour, jourSemaineParis } from "@/lib/heure";
 
 // Heures de départ proposées aux clients (celles du site X Detailing).
@@ -126,6 +127,9 @@ export async function creneauxDisponibles(
   const operateurs = await tx.operateur.findMany({
     where: { statut: "ACTIF", ...(ailleurs ? { licencie: { secteurs: { some: { id: ailleurs } } } } : EQUIPE) }, select: { id: true, heureDebut: true, heureFin: true } });
   if (operateurs.length === 0) return [];
+  // Congés et repos : un opérateur bloqué ne compte plus comme libre, et le
+  // créneau disparaît du site si personne d'autre ne peut le prendre.
+  const blocages = await blocagesDuJour(jour, tx);
 
     const creneaux: string[] = [];
     for (const heure of heures) {
@@ -138,6 +142,7 @@ export async function creneauxDisponibles(
         (o) =>
           minutes(o.heureDebut) <= t &&
           t + dureeMinutes <= minutes(o.heureFin) &&
+          !estBloque(blocages, o.id, heure) &&
           !rdvDuJour.some((r) => r.operateurId === o.id && chevauche(debut, fin, r, marge))
       ).length;
       const enAttente = rdvDuJour.filter((r) => !r.operateurId && (r.secteur?.reseau ? r.secteurId : null) === ailleurs && chevauche(debut, fin, r, marge)).length;

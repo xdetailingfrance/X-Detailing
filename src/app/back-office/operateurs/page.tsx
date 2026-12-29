@@ -13,6 +13,10 @@ import DomicileForm from "./DomicileForm";
 import { EQUIPE } from "@/lib/reseau";
 import SecteursPanel from "./SecteursPanel";
 import { lireTranches } from "@/lib/deplacement";
+import Indisponibilites from "@/components/Indisponibilites";
+import { indisponibilitesOperateur } from "@/lib/indisponibilites";
+import { HEURES_CRENEAUX, HEURES_CRENEAUX_DIMANCHE, HEURES_CRENEAUX_SAMEDI } from "@/lib/disponibilites";
+import { jourParis } from "@/lib/heure";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +29,12 @@ export default async function OperateursPage() {
   const reglages = await lireReglages();
   const secteurs = await db.secteur.findMany({ where: { reseau: false }, include: { operateurs: true }, orderBy: { nom: "asc" } });
   const attente = await db.inscriptionAttente.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
+  // Congés à venir : le passé ne se bloque plus, et l'écran n'a pas à le
+  // montrer.
+  const aujourdhui = jourParis(new Date());
+  const congés = await Promise.all(
+    operateurs.map(async (o) => ({ id: o.id, blocages: await indisponibilitesOperateur(o.id, aujourdhui) }))
+  );
   const lignesSecteurs = secteurs.map((s) => ({
     id: s.id,
     nom: s.nom,
@@ -142,6 +152,31 @@ export default async function OperateursPage() {
             </tbody>
           </table>
         </div>
+
+        <section className="flex flex-col gap-4">
+          <div>
+            <h2 className="font-medium">Congés et repos</h2>
+            <p className="text-sm text-[var(--muted)] mt-0.5">
+              Un jour ou un créneau bloqué ici disparaît du site : personne ne peut plus le
+              réserver, et l&apos;affectation ne le propose plus. Les rendez-vous déjà pris, eux,
+              restent au planning.
+            </p>
+          </div>
+          {operateurs.map((op) => (
+            <div key={op.id} className="rounded-lg border border-[var(--border)] p-4 flex flex-col gap-3">
+              <h3 className="text-sm font-medium">
+                {op.prenom} {op.nom}
+              </h3>
+              <Indisponibilites
+                base={`/api/operateurs/${op.id}/indisponibilites`}
+                blocages={congés.find((c) => c.id === op.id)?.blocages ?? []}
+                heuresSemaine={HEURES_CRENEAUX}
+                heuresSamedi={HEURES_CRENEAUX_SAMEDI}
+                heuresDimanche={HEURES_CRENEAUX_DIMANCHE}
+              />
+            </div>
+          ))}
+        </section>
       </div>
     );
 }

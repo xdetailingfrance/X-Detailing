@@ -1,5 +1,6 @@
 import { db, versRdv } from "@/lib/db";
-import { dateParis, debutJourParis, finJourParis, jourParis } from "@/lib/heure";
+import { blocagesDuJour, estBloque } from "@/lib/indisponibilites";
+import { dateParis, debutJourParis, finJourParis, heureParis, jourParis } from "@/lib/heure";
 import { haversineKm, estimerTrajetMinutes } from "@/lib/geo";
 import { EQUIPE, laveurDuSecteur, secteurReseau } from "@/lib/reseau";
 import { geocoderDansLaZone } from "@/lib/zone";
@@ -58,6 +59,10 @@ export async function evaluerCandidats(
 
    // Dans un secteur du réseau, seul son licencié ; ailleurs, l'équipe.
    const reseau = await secteurReseau(latitude, longitude);
+   // En congé ou en repos, on ne reçoit pas de mission : le blocage vaut
+   // pour l'affectation comme pour le site, sinon la direction attribuerait
+   // un rendez-vous à quelqu'un qui n'est pas là.
+   const blocages = await blocagesDuJour(jourParis(dateHeure));
    const lignes = await db.operateur.findMany({
      where: { statut: "ACTIF", ...(reseau ? { id: laveurDuSecteur(reseau)?.id ?? "aucun" } : EQUIPE) },
      include: {
@@ -86,6 +91,7 @@ export async function evaluerCandidats(
      if (operateur.latitudeDomicile == null || operateur.longitudeDomicile == null) {
        continue;
      }
+     if (estBloque(blocages, operateur.id, heureParis(dateHeure))) continue;
 
       const rdvJour = operateur.rendezVous;
       const precedent = [...rdvJour]
