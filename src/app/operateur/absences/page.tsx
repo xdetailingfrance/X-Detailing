@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getSession } from "@/lib/session";
 import { jourParis } from "@/lib/heure";
 import { indisponibilitesOperateur } from "@/lib/indisponibilites";
-import { HEURES_CRENEAUX, HEURES_CRENEAUX_DIMANCHE, HEURES_CRENEAUX_SAMEDI } from "@/lib/disponibilites";
+import { lireGrille } from "@/lib/grilleCreneaux";
 import Indisponibilites from "@/components/Indisponibilites";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +15,7 @@ export default async function MesAbsencesPage() {
   if (!session?.operateurId) redirect("/login");
 
   const blocages = await indisponibilitesOperateur(session.operateurId, jourParis(new Date()));
+  const grille = await lireGrille();
 
   return (
     <div className="flex flex-col gap-6 max-w-3xl">
@@ -33,9 +34,7 @@ export default async function MesAbsencesPage() {
       <Indisponibilites
         base="/api/operateur/absences"
         blocages={blocages}
-        heuresSemaine={HEURES_CRENEAUX}
-        heuresSamedi={HEURES_CRENEAUX_SAMEDI}
-        heuresDimanche={HEURES_CRENEAUX_DIMANCHE}
+        grille={grille}
       />
     </div>
   );

@@ -7,7 +7,8 @@
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { db } from "@/lib/db";
-import { creneauxDisponibles, HEURES_CRENEAUX } from "@/lib/disponibilites";
+import { creneauxDisponibles } from "@/lib/disponibilites";
+import { heuresDuJourSemaine } from "@/lib/grilleCreneaux";
 import { dateParis, decalerJour, jourParis } from "@/lib/heure";
 import { creerRendezVous } from "@/lib/rendezVous";
 import {
@@ -77,8 +78,11 @@ test("une journée bloquée n'est plus réservable, et se rouvre quand on la lib
   const o = await creer("Mathieu");
   const jour = prochainMardi();
 
+  // La grille réglée au back-office, pas une liste recopiée ici : le jour
+  // où les horaires changent, le test suit au lieu de figer les anciens.
+  const grilleDuJour = await heuresDuJourSemaine(2);
   const avant = await creneauxDisponibles(jour, 60);
-  assert.deepEqual(avant, HEURES_CRENEAUX, "au départ, les trois créneaux sont ouverts");
+  assert.deepEqual(avant, grilleDuJour, "au départ, tous les créneaux du jour sont ouverts");
 
   const pose = await poserIndisponibilite({ operateurId: o.id, jour, motif: "Vacances" });
   assert.ok(pose.ok, !pose.ok ? pose.erreur : "");
@@ -95,20 +99,22 @@ test("une journée bloquée n'est plus réservable, et se rouvre quand on la lib
   assert.equal(liste[0].motif, "Vacances");
 
   assert.ok((await retirerIndisponibilite(liste[0].id)).ok);
-  assert.deepEqual(await creneauxDisponibles(jour, 60), HEURES_CRENEAUX, "tout rouvre");
+  assert.deepEqual(await creneauxDisponibles(jour, 60), grilleDuJour, "tout rouvre");
 });
 
 test("un seul créneau bloqué laisse les autres ouverts", async () => {
   const o = await creer("Repos");
   const jour = prochainMardi();
 
-  assert.ok((await poserIndisponibilite({ operateurId: o.id, jour, heure: "11:30" })).ok);
+  const grilleDuJour = await heuresDuJourSemaine(2);
+  const bloquee = grilleDuJour[1];
+  assert.ok((await poserIndisponibilite({ operateurId: o.id, jour, heure: bloquee })).ok);
   const restants = await creneauxDisponibles(jour, 60);
-  assert.deepEqual(restants, HEURES_CRENEAUX.filter((h) => h !== "11:30"));
+  assert.deepEqual(restants, grilleDuJour.filter((h) => h !== bloquee));
 
   // Et l'affectation voit la même chose que le site.
-  assert.equal(await operateurIndisponible(o.id, dateParis(jour, "11:30")), true);
-  assert.equal(await operateurIndisponible(o.id, dateParis(jour, "08:30")), false);
+  assert.equal(await operateurIndisponible(o.id, dateParis(jour, bloquee)), true);
+  assert.equal(await operateurIndisponible(o.id, dateParis(jour, grilleDuJour[0])), false);
 });
 
 test("le même blocage ne se pose pas deux fois", async () => {
@@ -165,7 +171,7 @@ test("le congé d'un seul opérateur ne ferme pas la journée si un autre travai
   assert.ok((await poserIndisponibilite({ operateurId: absent.id, jour })).ok);
   assert.deepEqual(
     await creneauxDisponibles(jour, 60),
-    HEURES_CRENEAUX,
+    await heuresDuJourSemaine(2),
     "le collègue libre garde les créneaux ouverts"
   );
 });

@@ -30,16 +30,13 @@ function libelleJour(jour: string) {
 export default function Indisponibilites({
   base,
   blocages,
-  heuresSemaine,
-  heuresSamedi,
-  heuresDimanche,
+  grille,
 }: {
   /** « /api/operateurs/<id>/indisponibilites ». */
   base: string;
   blocages: Blocage[];
-  heuresSemaine: string[];
-  heuresSamedi: string[];
-  heuresDimanche: string[];
+  /** Heures de départ par jour de semaine : 0 = dimanche, 6 = samedi. */
+  grille: Record<number, string[]>;
 }) {
   const router = useRouter();
   const [jour, setJour] = useState("");
@@ -49,15 +46,9 @@ export default function Indisponibilites({
   const [erreur, setErreur] = useState<string | null>(null);
   const [avis, setAvis] = useState<string | null>(null);
 
-  // Les heures proposées sont celles du jour choisi : le samedi ne part pas
-  // à 8h30, et le dimanche n'a qu'un départ.
-  const heuresDuJour = !jour
-    ? []
-    : midi(jour).getUTCDay() === 0
-      ? heuresDimanche
-      : midi(jour).getUTCDay() === 6
-        ? heuresSamedi
-        : heuresSemaine;
+  // Les heures proposées sont celles du jour choisi : chaque jour de la
+  // semaine a les siennes, réglées au back-office.
+  const heuresDuJour = jour ? (grille[midi(jour).getUTCDay()] ?? []) : [];
 
   async function bloquer() {
     if (!jour) return;

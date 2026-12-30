@@ -4,7 +4,9 @@ import { fournisseurSms } from "@/lib/sms";
 import { LIBELLE_ROLE } from "@/lib/permissions";
 import { formatParis } from "@/lib/heure";
 import { EnTete, Panneau, Section } from "@/components/backoffice/ui";
-import { HEURES_CRENEAUX, HEURES_CRENEAUX_DIMANCHE, HEURES_CRENEAUX_SAMEDI } from "@/lib/disponibilites";
+import { heuresDeLaSemaine, lireGrille } from "@/lib/grilleCreneaux";
+import { EQUIPE } from "@/lib/reseau";
+import GrilleCreneaux from "./GrilleCreneaux";
 import ReglageDelai from "./ReglageDelai";
 import ReglagesPro from "./ReglagesPro";
 
@@ -24,6 +26,13 @@ export default async function ParametresPage() {
   // Réglages qui pilotent les disponibilités professionnelles.
   const reglages = await db.reglages.findUnique({ where: { verrou: 1 }, select: { tamponTrajetMinutes: true, delaiAcceptationMinutes: true } });
   const plagesPro = await db.plageReserveePro.findMany({ orderBy: [{ jourSemaine: "asc" }, { heure: "asc" }] });
+  const grille = await lireGrille();
+  // De quoi dire si une heure de départ est tenable : la fin de journée la
+  // plus tardive de l'équipe, et la plus courte des prestations.
+  const laveurs = await db.operateur.findMany({ where: { statut: "ACTIF", ...EQUIPE }, select: { heureFin: true } });
+  const finJournee = laveurs.map((l) => l.heureFin).sort().at(-1) ?? "18:00";
+  const packs = await db.pack.findMany({ where: { actif: true }, select: { dureeMinMinutes: true } });
+  const dureeMinimale = packs.length > 0 ? Math.min(...packs.map((p) => p.dureeMinMinutes)) : 60;
 
   const integrations = [
     { nom: "Base de données", ok: Boolean(process.env.DATABASE_URL), detail: "PostgreSQL" },
@@ -58,12 +67,18 @@ export default async function ParametresPage() {
         </Panneau>
       </Section>
 
+      <Section titre="Heures de départ" aide="Ce que le site propose à la réservation">
+        <Panneau>
+          <GrilleCreneaux grilleInitiale={grille} finJournee={finJournee} dureeMinimale={dureeMinimale} />
+        </Panneau>
+      </Section>
+
       <Section titre="Espaces Pro" aide="Temps de route et créneaux réservés">
         <Panneau>
           <ReglagesPro
             tamponInitial={reglages?.tamponTrajetMinutes ?? 0}
             plagesInitiales={plagesPro.map((p) => ({ id: p.id, jourSemaine: p.jourSemaine, heure: p.heure }))}
-            heuresPossibles={[...new Set([...HEURES_CRENEAUX, ...HEURES_CRENEAUX_SAMEDI, ...HEURES_CRENEAUX_DIMANCHE])].sort()}
+            heuresPossibles={heuresDeLaSemaine(grille)}
           />
         </Panneau>
       </Section>

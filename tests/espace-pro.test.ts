@@ -92,6 +92,19 @@ function jourOuvre(decalage = 10) {
   return jour;
 }
 
+/**
+ * Le jour ouvré qui suit celui-ci, strictement.
+ *
+ * Demander « dix jours plus tard » puis « onze jours plus tard » ne donne
+ * pas deux jours : quand les deux tombent sur le week-end, ils glissent sur
+ * le même lundi, et le second véhicule se cogne au créneau du premier.
+ */
+function jourOuvreApres(jour: string) {
+  let suivant = decalerJour(jour, 1);
+  while ([0, 6].includes(jourSemaineParis(dateParis(suivant, "12:00")))) suivant = decalerJour(suivant, 1);
+  return suivant;
+}
+
 /** Les heures de départ réelles de X Detailing, en semaine. */
 const MATIN = "08:30";
 const MIDI = "11:30";
@@ -347,11 +360,12 @@ test("quatre véhicules à 110 € HT font 440 € HT et 528 € TTC, et le règ
 
   // Trois départs par jour de semaine : les quatre véhicules tiennent sur
   // deux jours, comme dans la vraie vie.
+  const premierJour = jourOuvre();
   const creneaux: [string, string, string][] = [
-    [jourOuvre(), MATIN, "AA-001-AA"],
-    [jourOuvre(), MIDI, "AA-002-AA"],
-    [jourOuvre(), APRES_MIDI, "AA-003-AA"],
-    [jourOuvre(11), MATIN, "AA-004-AA"],
+    [premierJour, MATIN, "AA-001-AA"],
+    [premierJour, MIDI, "AA-002-AA"],
+    [premierJour, APRES_MIDI, "AA-003-AA"],
+    [jourOuvreApres(premierJour), MATIN, "AA-004-AA"],
   ];
   const poses = [];
   for (const [jour, heure, plaque] of creneaux) {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { dateParis, debutSemaineParis, decalerJour, formatParis, jourParis } from "@/lib/heure";
-import { HEURES_CRENEAUX } from "@/lib/disponibilites";
+import { heuresDeLaSemaine, lireGrille } from "@/lib/grilleCreneaux";
 import PlanningSemaine from "@/components/backoffice/PlanningSemaine";
 import { listerRendezVousAvecRelations } from "@/lib/queries";
 
@@ -61,6 +61,7 @@ export default async function PlanningPage({
   const operateurs = await db.operateur.findMany({ where: { statut: "ACTIF" }, orderBy: { nom: "asc" } });
 
   const jours = Array.from({ length: nbJours }, (_, i) => decalerJour(debut, i));
+  const heuresSemaine = heuresDeLaSemaine(await lireGrille());
   const suffixe = `${vueJour ? "&vue=jour" : ""}${clientele === "tous" ? "" : `&clientele=${clientele}`}`;
   const lien = (d: string) => `/back-office/planning?date=${d}${suffixe}`;
 
@@ -122,7 +123,7 @@ export default async function PlanningPage({
            autre question — qui fait quoi. */
         <PlanningSemaine
           jours={jours}
-          heures={HEURES_CRENEAUX}
+          heures={heuresSemaine}
           rendezVous={rendezVous}
           aujourdhui={aujourdhui}
         />

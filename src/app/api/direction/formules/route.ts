@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const jour = new URL(request.url).searchParams.get("jour") ?? "";
   const [packs, options] = await Promise.all([listerFormulesAVendre(), listerOptionsActives()]);
   return NextResponse.json({
-    heures: /^\d{4}-\d{2}-\d{2}$/.test(jour) ? heuresDuJour(jour) : [],
+    heures: /^\d{4}-\d{2}-\d{2}$/.test(jour) ? await heuresDuJour(jour) : [],
     formules: packs.map((p) => ({
       id: p.id,
       nom: p.nom,

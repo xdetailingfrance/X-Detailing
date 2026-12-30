@@ -37,7 +37,7 @@ export default async function PlanningPro({
   const semaine = await Promise.all(
     jours.map(async (jour) => ({
       jour,
-      heures: heuresDuJour(jour),
+      heures: await heuresDuJour(jour),
       libres: contrat
         ? await creneauxDisponibles(jour, duree, undefined, {
             pro: true,

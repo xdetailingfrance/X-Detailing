@@ -1,7 +1,6 @@
 // Créneaux réellement disponibles pour la réservation en ligne. Les heures
-// de départ sont celles du site X Detailing (8h30, 11h30, 15h ; le samedi
-// 9h et 12h ; le dimanche un seul départ à 10h), en heure de Paris ;
-// chacune n'est
+// de départ se règlent au back-office (src/lib/grilleCreneaux.ts) et vivent
+// en base, un jeu par jour de semaine, en heure de Paris ; chacune n'est
 // proposée que si, à cette heure, il reste au moins un opérateur libre
 // pendant toute la durée du pack (marge de sécurité comprise), une fois
 // retirés les RDV déjà affectés et ceux encore en attente d'opérateur.
@@ -12,14 +11,9 @@
 import { EQUIPE } from "@/lib/reseau";
 import { db, type Tx } from "@/lib/db";
 import { blocagesDuJour, estBloque } from "@/lib/indisponibilites";
+import { heuresDuJourSemaine } from "@/lib/grilleCreneaux";
 import { dateParis, decalerJour, jourSemaineParis } from "@/lib/heure";
 
-// Heures de départ proposées aux clients (celles du site X Detailing).
-export const HEURES_CRENEAUX = ["08:30", "11:30", "15:00"];
-export const HEURES_CRENEAUX_SAMEDI = ["09:00", "12:00"];
-// Un seul rendez-vous le dimanche, et un seul : c'est une ouverture
-// exceptionnelle, pas une journée de travail ordinaire.
-export const HEURES_CRENEAUX_DIMANCHE = ["10:00"];
 const MARGE_MINUTES = 15; // même marge que le moteur d'affectation
 // Un créneau libre se réserve jusqu'à la dernière minute. La valeur doit
 // rester STRICTEMENT supérieure à DUREE_BLOCAGE_MINUTES (src/lib/paiement.ts,
@@ -39,11 +33,8 @@ export const JOURS_RESERVABLES = 21;
  * Sans cette fonction il recopierait les horaires, et les deux listes
  * divergeraient au premier changement.
  */
-export function heuresDuJour(jour: string): string[] {
-  const jourSemaine = jourSemaineParis(dateParis(jour, "12:00"));
-  if (jourSemaine === 0) return HEURES_CRENEAUX_DIMANCHE;
-  if (jourSemaine === 6) return HEURES_CRENEAUX_SAMEDI;
-  return HEURES_CRENEAUX;
+export async function heuresDuJour(jour: string, tx: Tx = db): Promise<string[]> {
+  return heuresDuJourSemaine(jourSemaineParis(dateParis(jour, "12:00")), tx);
 }
 
 function minutes(hhmm: string) {
@@ -105,12 +96,9 @@ export async function creneauxDisponibles(
   if (debutJour.getTime() > horizon) return [];
 
     const jourSemaine = jourSemaineParis(new Date(debutJour.getTime() + 12 * 3600000));
-    const heuresDuJour =
-      jourSemaine === 0
-        ? HEURES_CRENEAUX_DIMANCHE
-        : jourSemaine === 6
-          ? HEURES_CRENEAUX_SAMEDI
-          : HEURES_CRENEAUX;
+    const heuresDuJour = await heuresDuJourSemaine(jourSemaine, tx);
+    // Jour fermé : la grille le dit, et rien d'autre n'a à le deviner.
+    if (heuresDuJour.length === 0) return [];
 
     // Plages que la direction a réservées aux professionnels : retirées aux
     // particuliers, offertes aux pros. Table vide = rien ne change.

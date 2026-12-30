@@ -3,12 +3,8 @@ import type { Metadata } from "next";
 import LogoMarque from "@/components/accueil/LogoMarque";
 import "@/components/accueil/accueil.css";
 import { prestationsPubliques } from "@/lib/prestationsPubliques";
-import {
-  DELAI_MINIMUM_MINUTES,
-  HEURES_CRENEAUX,
-  HEURES_CRENEAUX_DIMANCHE,
-  HEURES_CRENEAUX_SAMEDI,
-} from "@/lib/disponibilites";
+import { DELAI_MINIMUM_MINUTES } from "@/lib/disponibilites";
+import { lireGrille, phraseGrille } from "@/lib/grilleCreneaux";
 import { TRANCHES_DEPLACEMENT } from "@/lib/deplacement";
 import { ENTREPRISE, adresseComplete, mentionsManquantes } from "@/lib/entreprise";
 import { dureeLisible } from "@/lib/heure";
@@ -48,6 +44,10 @@ const CONSERVATION_ANS = 2;
 export default async function ConditionsGenerales() {
   const prestations = await prestationsPubliques();
   const manquantes = mentionsManquantes();
+  // Les horaires annoncés sont ceux que le site pratique vraiment : une
+  // phrase recopiée dans les conditions générales deviendrait un engagement
+  // faux au premier changement d'horaire.
+  const grille = await lireGrille();
 
   return (
     <div className="site-clair min-h-screen bg-white">
@@ -139,9 +139,8 @@ export default async function ConditionsGenerales() {
 
         <Article titre="5. Réservation et créneaux">
           <p>
-            Les départs sont fixes : {HEURES_CRENEAUX.join(", ")} du lundi au vendredi,{" "}
-            {HEURES_CRENEAUX_SAMEDI.join(" et ")} le samedi, {HEURES_CRENEAUX_DIMANCHE.join(" et ")} le
-            dimanche. Un créneau n&apos;est proposé que si un opérateur peut le tenir en entier.
+            Les départs sont fixes : {phraseGrille(grille)}. Un créneau n&apos;est proposé que si
+            un opérateur peut le tenir en entier.
           </p>
           <p>
             Un créneau se réserve en ligne jusqu&apos;à {dureeLisible(DELAI_MINIMUM_MINUTES)} avant

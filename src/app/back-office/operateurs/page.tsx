@@ -15,7 +15,7 @@ import SecteursPanel from "./SecteursPanel";
 import { lireTranches } from "@/lib/deplacement";
 import Indisponibilites from "@/components/Indisponibilites";
 import { indisponibilitesOperateur } from "@/lib/indisponibilites";
-import { HEURES_CRENEAUX, HEURES_CRENEAUX_DIMANCHE, HEURES_CRENEAUX_SAMEDI } from "@/lib/disponibilites";
+import { lireGrille } from "@/lib/grilleCreneaux";
 import { jourParis } from "@/lib/heure";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +32,7 @@ export default async function OperateursPage() {
   // Congés à venir : le passé ne se bloque plus, et l'écran n'a pas à le
   // montrer.
   const aujourdhui = jourParis(new Date());
+  const grille = await lireGrille();
   const congés = await Promise.all(
     operateurs.map(async (o) => ({ id: o.id, blocages: await indisponibilitesOperateur(o.id, aujourdhui) }))
   );
@@ -170,9 +171,7 @@ export default async function OperateursPage() {
               <Indisponibilites
                 base={`/api/operateurs/${op.id}/indisponibilites`}
                 blocages={congés.find((c) => c.id === op.id)?.blocages ?? []}
-                heuresSemaine={HEURES_CRENEAUX}
-                heuresSamedi={HEURES_CRENEAUX_SAMEDI}
-                heuresDimanche={HEURES_CRENEAUX_DIMANCHE}
+                grille={grille}
               />
             </div>
           ))}

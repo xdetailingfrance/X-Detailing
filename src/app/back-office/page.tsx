@@ -10,7 +10,7 @@ import {
   formatParis,
   jourParis,
 } from "@/lib/heure";
-import { HEURES_CRENEAUX } from "@/lib/disponibilites";
+import { heuresDeLaSemaine, lireGrille } from "@/lib/grilleCreneaux";
 import { getSession } from "@/lib/session";
 import { aLaPermission } from "@/lib/permissions";
 import { prenomInterlocuteur } from "@/lib/lola";
@@ -128,6 +128,8 @@ export default async function VueEnsemblePage({
   const vueJour = params.vue === "jour";
   const debutPlanning = vueJour ? jourVise : jourParis(debutSemaineParis(dateParis(jourVise, "12:00")));
   const joursPlanning = Array.from({ length: vueJour ? 1 : 7 }, (_, i) => decalerJour(debutPlanning, i));
+  // Une seule colonne d'heures pour toute la semaine : l'union de la grille.
+  const heuresSemaine = heuresDeLaSemaine(await lireGrille());
   const rdvPlanning = await listerRendezVousAvecRelations({
     dateHeure: {
       gte: dateParis(debutPlanning),
@@ -258,7 +260,7 @@ export default async function VueEnsemblePage({
 
         <PlanningSemaine
           jours={joursPlanning}
-          heures={HEURES_CRENEAUX}
+          heures={heuresSemaine}
           rendezVous={rdvPlanning}
           aujourdhui={aujourdhui}
         />

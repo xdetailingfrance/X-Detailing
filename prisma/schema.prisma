@@ -1172,6 +1172,25 @@ model NotificationPro {
 
 /// Créneau que seuls les professionnels peuvent prendre (ex. tous les
 /// lundis matin). Les particuliers ne le voient pas.
+/// Une heure de départ proposée à la réservation, pour un jour de semaine.
+///
+/// Ces heures étaient écrites en dur ; elles se règlent désormais au
+/// back-office. La table porte TOUTE la vérité : un jour sans aucune ligne
+/// est un jour fermé, et non un jour qui retombe sur d'anciennes valeurs.
+/// La migration y a recopié la grille historique, pour que rien ne change
+/// tant que personne n'y touche.
+model CreneauHoraire {
+  id          String   @id @default(cuid())
+  /// 0 = dimanche, 6 = samedi.
+  jourSemaine Int
+  /// « HH:mm », heure de Paris.
+  heure       String
+  createdAt   DateTime @default(now())
+
+  @@unique([jourSemaine, heure])
+  @@index([jourSemaine])
+}
+
 model PlageReserveePro {
   id          String   @id @default(cuid())
   /// 0 = dimanche, 6 = samedi.
