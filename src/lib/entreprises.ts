@@ -638,39 +638,63 @@ export async function supprimerEntreprise(
   });
   if (!entreprise) return { ok: false, erreur: "Société inconnue." };
 
-  const rendezVous = await db.rendezVous.count({ where: { entrepriseId } });
-  if (rendezVous > 0) {
-    const factures = await db.rendezVous.count({
-      where: { entrepriseId, numeroFacture: { not: null } },
-    });
-    const detail = factures > 0 ? `, dont ${factures} facturé${factures > 1 ? "s" : ""}` : "";
+  /*
+   * Ce qui se conserve, ce sont les pièces comptables, pas les traces. Une
+   * facture émise, un avoir, un acompte débité : la loi les garde dix ans et
+   * rien ne les efface. Un rendez-vous jamais facturé ni encaissé n'est
+   * aucune de ces choses — refuser l'effacement pour lui enfermerait les
+   * sociétés d'essai dans la base à vie.
+   */
+  const [factures, avoirs, encaisses, rendezVous] = await Promise.all([
+    db.rendezVous.count({ where: { entrepriseId, numeroFacture: { not: null } } }),
+    db.avoir.count({ where: { rendezVous: { entrepriseId } } }),
+    db.rendezVous.count({ where: { entrepriseId, acompteStatut: "PAYE" } }),
+    db.rendezVous.count({ where: { entrepriseId } }),
+  ]);
+  const pieces = [
+    factures > 0 && `${factures} facture${factures > 1 ? "s" : ""}`,
+    avoirs > 0 && `${avoirs} avoir${avoirs > 1 ? "s" : ""}`,
+    encaisses > 0 && `${encaisses} acompte${encaisses > 1 ? "s" : ""} encaissé${encaisses > 1 ? "s" : ""}`,
+  ].filter(Boolean);
+  if (pieces.length > 0) {
     return {
       ok: false,
       erreur:
-        `Cette société porte ${rendezVous} rendez-vous${detail}. Ces pièces se conservent : ` +
+        `Cette société porte ${pieces.join(" et ")}. Ces pièces se conservent : ` +
         "retirez-la plutôt, ses accès tombent et son historique reste.",
     };
   }
 
   // Effacer la fiche client suffit : la société, ses contrats, ses
   // invitations, ses comptes, ses sites et ses véhicules la suivent par
-  // cascade. Le journal d'audit ne référence rien de tout cela — il reste,
-  // et c'est la seule trace que l'effacement ne doit pas emporter.
-  await db.client.delete({ where: { id: entreprise.clientId } });
+  // cascade. Les rendez-vous, eux, ne cascadent pas — et c'est voulu : rien
+  // ne doit pouvoir emporter une prestation par ricochet. Ici ils partent
+  // explicitement, et seulement parce qu'on vient de vérifier qu'aucun ne
+  // porte de pièce comptable. Le journal d'audit ne référence rien de tout
+  // cela — il reste, et c'est la seule trace que l'effacement n'emporte pas.
+  await db.$transaction(async (tx) => {
+    if (rendezVous > 0) await tx.rendezVous.deleteMany({ where: { entrepriseId } });
+    await tx.client.delete({ where: { id: entreprise.clientId } });
+  });
   return { ok: true, valeur: { raisonSociale: entreprise.raisonSociale, siret: entreprise.siret } };
 }
 
 /** Ce qu'une suppression emporterait, pour le dire avant de la faire. */
 export async function porteeDuRetrait(entrepriseId: string) {
-  const [rendezVous, factures, comptes, vehicules] = await Promise.all([
+  const [rendezVous, factures, avoirs, encaisses, comptes, vehicules] = await Promise.all([
     db.rendezVous.count({ where: { entrepriseId } }),
     db.rendezVous.count({ where: { entrepriseId, numeroFacture: { not: null } } }),
+    db.avoir.count({ where: { rendezVous: { entrepriseId } } }),
+    db.rendezVous.count({ where: { entrepriseId, acompteStatut: "PAYE" } }),
     db.utilisateur.count({ where: { entrepriseId, actif: true } }),
     db.entreprise
       .findUnique({ where: { id: entrepriseId }, select: { client: { select: { _count: { select: { vehicules: true } } } } } })
       .then((e) => e?.client._count.vehicules ?? 0),
   ]);
-  return { rendezVous, factures, comptes, vehicules };
+  // Le même critère que supprimerEntreprise, pour que l'écran ne propose
+  // jamais un effacement que la règle refusera.
+  const effacable = factures + avoirs + encaisses === 0;
+  return { rendezVous, factures, avoirs, encaisses, comptes, vehicules, effacable };
 }
 
 // --- Invitations -----------------------------------------------------------

@@ -12,7 +12,7 @@ import { Ajouter } from "@/ui/formulaire";
 type Reponse = {
   totaux: { vehicules: number; ht: number; ttc: number; resteDu: number; enRetard: number; actifs: number; enAttente: number };
   entreprises: {
-    id: string; nom: string; demo: boolean; statut: "EN_ATTENTE" | "ACTIVE" | "SUSPENDUE"; nbRdv: number; prochain: string | null;
+    id: string; nom: string; demo: boolean; statut: "EN_ATTENTE" | "ACTIVE" | "SUSPENDUE"; nbRdv: number; effacable: boolean; prochain: string | null;
     contrat: { statut: string; dureeMois: number | null; exclusivite: boolean; volumeMensuel: number | null; joursAvantFin: number | null } | null;
   }[];
 };
@@ -22,6 +22,7 @@ const dureeContrat = (m: number | null) => (m == null ? "Libre" : m % 12 === 0 ?
 export default function Contrats() {
   const { donnees: d, erreur, chargement, recharger } = useRequete<Reponse>("/api/direction/contrats");
   const [ouverture, setOuverture] = useState<string | null>(null);
+  const [retrait, setRetrait] = useState<string | null>(null);
   const activer = async (e: Reponse["entreprises"][number]) => {
     if (!(await confirmer("Ouvrir cet espace ?", `${e.nom} reçoit son accès à l'adresse e-mail de facturation, et peut réserver si son contrat est en cours.`, "Ouvrir"))) return;
     setOuverture(e.id);
@@ -32,6 +33,31 @@ export default function Contrats() {
     }
     await recharger();
     setOuverture(null);
+  };
+  /*
+   * Deux gestes, pas un. « Retirer » coupe les accès et garde l'historique :
+   * c'est ce qu'on veut dans presque tous les cas. « Effacer » ne s'affiche
+   * que si la société ne porte aucune pièce comptable, et il ne reste rien.
+   * Confondre les deux ferait disparaître des factures sur un geste de
+   * pouce.
+   */
+  const retirer = async (e: Reponse["entreprises"][number], definitif: boolean) => {
+    const question = definitif
+      ? [
+          `${e.nom} disparaît : sa fiche, ses contrats, ses comptes, ses véhicules`,
+          e.nbRdv > 0 ? ` et ses ${e.nbRdv} rendez-vous` : "",
+          ". Rien n'en restera et c'est sans retour.",
+        ].join("")
+      : `${e.nom} ne pourra plus réserver et ses comptes seront révoqués. Ses factures et son historique restent. Si elle redemande un espace, sa fiche se rouvrira telle quelle.`;
+    if (!(await confirmer(definitif ? "Effacer définitivement ?" : "Retirer cette société ?", question, definitif ? "Effacer" : "Retirer", true))) return;
+    setRetrait(e.id);
+    try {
+      await api(`/api/entreprises/${e.id}${definitif ? "?definitif=1" : ""}`, { methode: "DELETE" });
+    } catch (x) {
+      avertir(definitif ? "Société non effacée" : "Société non retirée", x instanceof Error ? x.message : undefined);
+    }
+    await recharger();
+    setRetrait(null);
   };
   return (
     <Page rafraichir={() => void recharger()} enCours={chargement} barre={<Barre titre="Contrats pro" droite={<Ajouter label="Nouveau contrat" onPress={() => router.push("/direction/nouveau-contrat")} />} />}>
@@ -69,6 +95,16 @@ export default function Contrats() {
                   ))}
                 </View>
                 {e.statut === "EN_ATTENTE" && <Bouton genre="pale" enCours={ouverture === e.id} onPress={() => void activer(e)}>Ouvrir son espace</Bouton>}
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Bouton genre="pale" enCours={retrait === e.id} onPress={() => void retirer(e, false)}>Retirer</Bouton>
+                  </View>
+                  {e.effacable && (
+                    <View style={{ flex: 1 }}>
+                      <Bouton genre="danger" enCours={retrait === e.id} onPress={() => void retirer(e, true)}>Effacer</Bouton>
+                    </View>
+                  )}
+                </View>
               </Carte>
             );
           })}

@@ -925,7 +925,40 @@ test("une société sans aucune trace s'efface vraiment", async () => {
   assert.equal(retour.ok && retour.valeur.reouverte, false);
 });
 
-test("une société qui porte des pièces comptables refuse l'effacement", async () => {
+test("un rendez-vous jamais facturé part avec la société", async () => {
+  const a = await societe("India Essai", "12121212100099", 90);
+  const siteEssai = await db.adresse.findFirstOrThrow({
+    where: { client: { entreprise: { id: a.entrepriseId } } },
+  });
+  const contratEssai = await contratApplicable(a.entrepriseId);
+  const entrepriseEssai = await entrepriseDuContexte(a.ctx);
+  assert.ok(contratEssai && entrepriseEssai);
+  assert.equal(
+    (
+      await creerReservationPro(a.ctx, entrepriseEssai, contratEssai, {
+        jour: jourOuvre(),
+        heure: MATIN,
+        packId: a.packId,
+        categorie: "BERLINE",
+        plaque: "DD-444-DD",
+        modele: "Kangoo",
+        siteId: siteEssai.id,
+      })
+    ).ok,
+    true
+  );
+  const avant = await db.entreprise.findUniqueOrThrow({ where: { id: a.entrepriseId } });
+
+  // Aucune facture, aucun avoir, aucun acompte : rien à conserver. Le
+  // rendez-vous d'essai ne doit pas enfermer la société dans la base.
+  const efface = await supprimerEntreprise(a.entrepriseId);
+  assert.equal(efface.ok, true);
+  assert.equal(await db.rendezVous.count({ where: { entrepriseId: a.entrepriseId } }), 0);
+  assert.equal(await db.entreprise.count({ where: { id: a.entrepriseId } }), 0);
+  assert.equal(await db.client.count({ where: { id: avant.clientId } }), 0);
+});
+
+test("une facture émise refuse l'effacement", async () => {
   const a = await societe("India Pieces", "99999999900099", 90);
   const site = await db.adresse.findFirstOrThrow({
     where: { client: { entreprise: { id: a.entrepriseId } } },
@@ -943,10 +976,13 @@ test("une société qui porte des pièces comptables refuse l'effacement", async
     siteId: site.id,
   });
   assert.equal(pose.ok, true);
+  const facture = await db.rendezVous.findFirstOrThrow({ where: { entrepriseId: a.entrepriseId } });
+  await db.rendezVous.update({ where: { id: facture.id }, data: { numeroFacture: "PRO-TEST-0011" } });
 
   const efface = await supprimerEntreprise(a.entrepriseId);
   assert.equal(efface.ok, false);
-  // Le refus dit quoi faire à la place.
+  // Le refus nomme la pièce et dit quoi faire à la place.
+  assert.match(efface.ok ? "" : efface.erreur, /1 facture/i);
   assert.match(efface.ok ? "" : efface.erreur, /retirez-la plutôt/i);
 
   // Et rien n'a bougé.

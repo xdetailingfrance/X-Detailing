@@ -24,7 +24,7 @@ export default function StatutEspace({
   id: string;
   statut: StatutEntreprise;
   raisonSociale: string;
-  porte: { rendezVous: number; factures: number; comptes: number; vehicules: number };
+  porte: { rendezVous: number; factures: number; comptes: number; vehicules: number; effacable: boolean };
 }) {
   const router = useRouter();
   const [occupe, setOccupe] = useState(false);
@@ -32,9 +32,10 @@ export default function StatutEspace({
   const [retraitOuvert, setRetraitOuvert] = useState(false);
   const [confirmation, setConfirmation] = useState("");
 
-  // Rien à conserver : l'effacement est alors une vraie option, et le
-  // SIRET redevient libre pour une nouvelle demande.
-  const rienAConserver = porte.rendezVous === 0;
+  // Aucune pièce comptable à conserver : l'effacement est alors une vraie
+  // option, et le SIRET redevient libre pour une nouvelle demande. Des
+  // rendez-vous peuvent exister — ils partiront avec elle, et on le dit.
+  const rienAConserver = porte.effacable;
 
   async function retirer(definitif: boolean) {
     if (occupe || confirmation.trim().toLowerCase() !== raisonSociale.trim().toLowerCase()) return;
@@ -117,9 +118,15 @@ export default function StatutEspace({
           </ul>
           {rienAConserver && (
             <p className="rounded-lg border border-[var(--border)] p-2 text-xs text-[var(--muted)]">
-              Cette société n&apos;a aucun rendez-vous et aucune facture : vous pouvez aussi{" "}
+              Aucune facture, aucun avoir, aucun acompte encaissé : vous pouvez aussi{" "}
               <strong className="text-[var(--texte)]">effacer sa fiche</strong>. Rien n&apos;en restera, pas même
               dans les sociétés retirées, et son SIRET redeviendra libre.
+              {porte.rendezVous > 0 && (
+                <>
+                  {" "}
+                  Ses {porte.rendezVous} rendez-vous partiront avec elle.
+                </>
+              )}
             </p>
           )}
           <label className="flex flex-col gap-1 text-xs">
