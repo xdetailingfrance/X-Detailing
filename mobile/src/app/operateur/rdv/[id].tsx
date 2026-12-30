@@ -16,7 +16,7 @@ import { useRequete } from "@/lib/requete";
 import { c } from "@/lib/theme";
 import { arreterPartage, demarrerPartage, partageActif } from "@/lib/trajet";
 import type { Dossier } from "@/lib/types";
-import { Barre, Bouton, Carte, Champ, Encart, Etat, Info, Ligne, Liste, Page, Pastille, Puce, Puces, Rubrique, T, Titre } from "@/ui/base";
+import { Barre, Bouton, Carte, Champ, Choix, Encart, Etat, Info, Ligne, Liste, Page, Pastille, Puce, Puces, Rubrique, T, Titre } from "@/ui/base";
 import { GrillePhotos, vuesManquantes } from "@/ui/Photos";
 import { imageSignature, Signature, signee, traceVide } from "@/ui/Signature";
 import type { Tournee } from "../(onglets)/index";
@@ -477,36 +477,65 @@ function MotAuClient({ rdv, enCours, envoyer }: { rdv: Dossier; enCours: boolean
   );
 }
 
+/**
+ * Le prix corrigé devant le client, dans les deux sens.
+ *
+ * En plus quand la prestation déborde — poils, sable, une heure de trop. En
+ * moins quand une partie n'a pas été faite, ou qu'on fait un geste. Deux
+ * boutons plutôt qu'un signe moins à saisir : sur un pavé numérique de
+ * téléphone, le « − » se cherche, et un montant négatif tapé de travers se
+ * lit mal.
+ *
+ * Chaque correction reste une ligne de facture à part : les fondre ferait
+ * disparaître la raison, et c'est la raison qui justifie l'écart au client.
+ */
 function Supplement({ rdv, enCours, poser }: { rdv: Dossier; enCours: boolean; poser: (montant: number, motif: string) => Promise<void> }) {
   const [ouvert, setOuvert] = useState(false);
+  const [sens, setSens] = useState<"plus" | "moins">("plus");
   const [motif, setMotif] = useState("");
   const [montant, setMontant] = useState("");
   const valeur = Number(montant.replace(",", "."));
   const valide = motif.trim().length >= 3 && Number.isFinite(valeur) && valeur > 0;
   const unite = rdv.pro ? "€ HT" : "€";
+  const ecrit = `${sens === "moins" ? "−" : "+"}${valeur.toFixed(2).replace(".", ",")} ${unite}`;
+  const fermer = () => {
+    setOuvert(false);
+    setSens("plus");
+    setMotif("");
+    setMontant("");
+  };
   return (
     <>
       {rdv.ajustements.length > 0 && (
         <Carte style={{ gap: 8 }}>{rdv.ajustements.map((a, i) => <Info key={i} nom={a.motif} valeur={`${a.montant > 0 ? "+" : ""}${euros(a.montant)}`} />)}</Carte>
       )}
-      {!ouvert ? <Bouton genre="pale" onPress={() => setOuvert(true)}>Ajouter un supplément (poils, sable…)</Bouton> : (
+      {!ouvert ? <Bouton genre="pale" onPress={() => setOuvert(true)}>Corriger le prix</Bouton> : (
         <Carte style={{ gap: 14 }}>
-          <Champ nom="Motif, imprimé sur la facture" placeholder="Ex. Poils d'animaux" value={motif} onChangeText={setMotif} maxLength={80} />
+          <Choix
+            valeur={sens}
+            onChange={setSens}
+            options={[{ valeur: "plus", libelle: "Ajouter" }, { valeur: "moins", libelle: "Retirer" }]}
+          />
+          <Champ
+            nom="Motif, imprimé sur la facture"
+            placeholder={sens === "plus" ? "Ex. Poils d'animaux" : "Ex. Jantes non faites"}
+            value={motif}
+            onChangeText={setMotif}
+            maxLength={80}
+          />
           <Champ nom={`Montant (${unite})`} placeholder="20" keyboardType="decimal-pad" value={montant} onChangeText={setMontant} />
           <Bouton
             enCours={enCours}
             inactif={!valide}
             onPress={async () => {
-              if (!(await confirmer("Ajouter ce supplément ?", `${motif.trim()} : ${valeur.toFixed(2).replace(".", ",")} ${unite}. Le client doit être d'accord.`, "Ajouter"))) return;
-              await poser(valeur, motif.trim());
-              setOuvert(false);
-              setMotif("");
-              setMontant("");
+              if (!(await confirmer(sens === "plus" ? "Ajouter ce supplément ?" : "Retirer ce montant ?", `${motif.trim()} : ${ecrit}. Le client doit être d'accord.`, sens === "plus" ? "Ajouter" : "Retirer"))) return;
+              await poser(sens === "moins" ? -valeur : valeur, motif.trim());
+              fermer();
             }}
           >
-            Ajouter
+            {sens === "plus" ? "Ajouter" : "Retirer"}
           </Bouton>
-          <Bouton genre="pale" onPress={() => setOuvert(false)}>Annuler</Bouton>
+          <Bouton genre="pale" onPress={fermer}>Annuler</Bouton>
         </Carte>
       )}
     </>
